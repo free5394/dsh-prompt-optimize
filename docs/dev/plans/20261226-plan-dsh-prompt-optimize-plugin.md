@@ -1,9 +1,10 @@
 # DeepSeek Harness 提示词优化与评估插件 — 定稿任务规划
 
-> **状态**：定稿待开工指令（已完成三方调研与三轮 `/grill-me` 全部 18 项决策确认；**当前阶段禁止编写任何源码/脚手架**）
+> **状态**：定稿待开工指令（已完成三方调研、三轮 `/grill-me` 与双端修订共 19 项决策确认；**当前阶段禁止编写任何源码/脚手架**）
 > **目标仓库**：`free5394/dsh-prompt-optimize`
 > **规划日期**：2026-12-26
 > **目标宿主**：`@deepseek-ai/dsh` `>=0.3.0-rc.1 <0.4.0-0`（本机实测基线 `0.3.0-rc.5`）
+> **目标运行面**：Web + Desktop 双端稳定支持（硬目标）
 > **参考上游**：`linshenkx/prompt-optimizer@v2.19.4`（`AGPL-3.0-only`；仅借鉴架构与领域设计，**零依赖、零源码搬运、零模板正文搬运**，100% 独立原创）
 
 ---
@@ -15,7 +16,7 @@
 ### 1.1 顶层架构判断
 
 1. **产品形态**：以 DSH 原生独立整页工作台（`main` + `sidebar.panellist` Slot（插槽））为主，辅以对话输入框快捷入口（`conversation.input.left`）以及 2 个内聚 Agent Tool（智能体工具）+ 1 个按需加载 Skill（技能）。放弃旧项目「仅挂输入框的 `document.body` Portal（传送门）浮层」形态，既满足多区对比与评估报告的空间需求，又符合 DSH 0.3.x 禁止向 `document.body` 挂载 DOM 的官方实践。
-2. **宿主能力复用**：100% 复用宿主 `ctx.llm`、`ctx.modelController`、`ctx.agentDefaultModel`、`ctx.storageDomain`、`ctx.webServer`、`ctx.configEditor`、`ctx.tools`、`ctx.skills`，零自建 Provider（模型服务商）适配器与明文密钥存储。
+2. **宿主能力复用**：100% 复用宿主 `ctx.llm`、`ctx.modelController`、`ctx.agentDefaultModel`、`ctx.storageDomain`、`ctx.connection`（Web/Desktop 载体无关通信）、`ctx.webServer`、`ctx.configEditor`、`ctx.tools`、`ctx.skills`，零自建 Provider（模型服务商）适配器与明文密钥存储。
 3. **AGPL-3.0-only 合规红线**：
    - 严禁安装或引用 `@prompt-optimizer/core`；
    - 严禁复制或改写上游 `.ts` 源码实现；
@@ -25,9 +26,9 @@
 
 ---
 
-## 2. 已确认决策总表（18 条台账）
+## 2. 已确认决策总表（19 条台账）
 
-以下台账汇总顶层 5 项决策与三轮 `/grill-me`（Q1–Q13）全部定稿结论，后续实施阶段不得擅自偏离。
+以下台账汇总顶层 6 项决策（含 T6 双端硬目标修订）与三轮 `/grill-me`（Q1–Q13）全部定稿结论，后续实施阶段不得擅自偏离。
 
 | 编号 | 决策主题 | 定稿结论 | 核心理由与约束 |
 | --- | --- | --- | --- |
@@ -36,6 +37,7 @@
 | **T3** | 包名与核心标识 | **方案 A**：npm 包名 `@free5394/dsh-prompt-optimize`；工具名 `prompt_optimize` / `prompt_evaluate`；持久化领域名 `prompt-optimize` | 与仓库名一致，命名空间清晰无冲突 |
 | **T4** | 首版评估模式范围 | **方案 A**：首版落地三态完整评估（`prompt-only` + `result` + `compare`）+ Layer 1 静态检查 + `patchPlan` + 评估驱动重写 | 首版即形成可信闭环；多模型 3–4 列对比与 SPO（自提示词优化）自动循环留至 v0.2 |
 | **T5** | 规划文档落地位置 | 同步写入本仓库 `docs/dev/plans/` 与 OpenViking（资源副本 + `notes/` 进展记录） | 满足双端留档与后续跨会话可追溯 |
+| **T6** | Web + Desktop 双端稳定支持 | 列为硬目标：非流式请求统一走载体无关 `ctx.connection.rpc`；流式 SSE 经 M0 短 Spike 实测 Desktop 载体后锁定唯一双端方案；M5 补入 Desktop 实机核验项 | 避免 Desktop 静态页/私有 IPC 鉴权下相对路径 `fetch` 返回 `401/403`；无 Desktop 环境时须显式列为未验项，禁止以 Web 验收代替 Desktop |
 | **Q1** | 输入框快捷入口行为 | 带当前草稿切入工作台并保持就绪（**不自动消耗 token**）；空草稿时直接打开空白工作台 | 避免误点触发 LLM 计费，让用户自主选择先优化还是先评估 |
 | **Q2** | `compare` 评估深度与成本 | **双档可选**：默认「标准档（1 次综合 Judge）」；可一键切换「严格档（Pairwise（成对评判）+ 确定性 `conflictSignals`/`stopSignals` + 综合汇总）」 | 兼顾日常速度/成本与关键场景稳健性 |
 | **Q3** | 评估裁判模型选型 | 默认跟随工作台当前主模型，并在评估区提供独立的「裁判模型（Judge Model）」可选覆写 | 支持强模型评弱模型输出，避免同模型自评偏置 |
@@ -107,13 +109,13 @@ src/
 │   ├── llm-gateway.ts    # 薄封装 ctx.llm.stream / listProviders / listModels / modelController / agentDefaultModel
 │   ├── storage.ts        # 薄封装 ctx.storageDomain（templates / chains / evaluations 三表）+ 隐私内存适配 + 100 条 LRU 淘汰
 │   ├── builtin-templates.ts  # 100% 原创双语内置模板（user 2 / system 2 / iterate 1 / evaluate 3 / rewrite 1）
-│   ├── routes.ts         # ctx.webServer.register（前缀 /api/plugins/prompt-optimize，全量 auth: 'required'，SSE 监听 res.on('close')）
+│   ├── routes.ts         # 非流式走 ctx.connection.rpc；流式 SSE 走 M0 Spike 锁定的双端通道（支持 res.on('close') 或等价流中止）
 │   ├── tools.ts          # ctx.tools.register（prompt_optimize、prompt_evaluate，薄壳调用 service.ts，有界输出）
 │   ├── skill.ts          # ctx.skills.register（prompt-engineering-workflow 延迟加载技能）
 │   └── config.ts         # Schemastery Config（4 项顶层 .volatile()，自存走 ctx.configEditor.edit）
 └── client/               # DSH Web UI 层（React 19，零导入宿主私有 UI 包）
     ├── index.ts          # 注册 main / sidebar.panellist / conversation.input.left，挂载 ErrorBoundary，接入 SyncedConfig 与 ctx.locale
-    ├── api.ts            # 同源 fetch + SSE 流式消费 + AbortController
+    ├── api.ts            # 非流式走 ctx.connection.rpc.call；流式 SSE 消费 M0 Spike 锁定的双端通道 + AbortController
     ├── primitives/       # 自建基础控件（100% --dsw-alias-* token、Escape/焦点管理、role="switch" 无障碍语义）
     ├── workbench/        # 拆分组件（TopBar、InputPane、ResultPane、EvalPane、ComparePane、HistoryDrawer、TemplateModal）
     └── quick-entry/      # 输入框快捷按钮（冻结源会话草稿快照、跳入工作台、快照比对安全回填）
@@ -139,8 +141,9 @@ src/
    - `ctx.storageDomain.open(defineDomain({ name: 'prompt-optimize', version: 1, layout: 'per-record', tables: { templates, chains, evaluations } }))`，键名符合 `[a-zA-Z0-9_-]+`。
    - `persistHistory: true`（默认）时最多保留最近 100 条版本链及关联评估，超限按最近活跃时间淘汰；切换为 `false` 后新操作仅走纯内存适配，不自动销毁既有已存数据。
    - 4 项顶层 `.volatile()` 配置：`defaultMode`（`'user' | 'system'`）、`defaultTemplateId`（`string`）、`maxInputChars`（`number`，默认 `20000`）、`persistHistory`（`boolean`，默认 `true`）；前端修改经 Host `ctx.configEditor.edit(ctx.fiber.entry, ...)` 写回，严禁直接读写 profile 的 `cordis.patch.yml`。
-4. **鉴权与双调用方契约**：
-   - 所有 HTTP/SSE 路由挂载于 `/api/plugins/prompt-optimize/*` 且统一 `auth: 'required'`，由宿主 `dsh-host-webserver` 完成 Host/Origin 与 HttpOnly Cookie 准入（Fail-closed（默认拒绝），绝不引用已删除的 `connection.requestRejection`）。
+4. **双端载体无关传输、鉴权与双调用方契约**：
+   - **非流式接口**（bootstrap、模板 CRUD、历史查询/删除、补丁应用、同步评估等）：统一走载体无关的 `ctx.connection.rpc.handle('/rpc/prompt-optimize', ...)` ↔ `ctx.connection.rpc.call(...)`（无需 `dsh-typert-generator`，天然跨 Web 与 Desktop 载体）。
+   - **流式 SSE**（优化流、对比实测流）：在 M0 先以短 Spike（验证探针）实测本机 Desktop 载体下 `ctx.connection.fetch.register`（共享 `/api` 精确 Fetch 路由）与 `ctx.webServer.register({ auth: 'required' })`（配合 `__DSH_TRANSPORT__.streamBaseUrl`）的连通与鉴权行为后再锁定实现；若走 HTTP 路由，保持全量 `auth: 'required'`、Fail-closed（默认拒绝，绝不引用已删除的 `connection.requestRejection`）与 `res.on('close')` 中止监听。
    - 不使用 `ctx.commands` 承载高频 UI 交互，也不依赖未发布的 `dsh-typert-generator` 新增自定义 Remote 命名空间。
    - `prompt_optimize` 与 `prompt_evaluate` 均直接调用 `service.ts`，参数约束写在 JSON Schema（`ValueSchemaSpec`）字段描述上，不在工具描述中重复；默认 `saveToHistory: false`，绝不暴露删除/改配置工具。
 5. **回填草稿安全流程（Q5）**：
@@ -208,13 +211,14 @@ src/
 - **交付物**：
   - `package.json`、`tsconfig.json`、`cordis.patch.yml`、`.oxlintrc.json`、`.prettierrc.json`、`scripts/build.mjs`（esbuild 双端构建，强制校验 0 生产依赖与 ≤256 KiB 体积预算）。
   - 仅 2 个自建校验脚本：`scripts/check-host-deps.mjs`、`scripts/check-locale-keys.mjs`。
-  - 4 份活文档初稿：`README.md`、`DESIGN.md`（导出 0.3.0-rc.5 真实 `--dsw-alias-*` token 表）、`GLOSSARY.md`、`docs/architecture.md`（含 ADR-001 持久化/隐私与版本边界）。
+  - 4 份活文档初稿：`README.md`、`DESIGN.md`（导出 0.3.0-rc.5 真实 `--dsw-alias-*` token 表）、`GLOSSARY.md`、`docs/architecture.md`（含 ADR-001 持久化/隐私与版本边界、ADR-002 Desktop 传输层 Spike 结论）。
+  - **Desktop 传输层短 Spike**：实测 `ctx.connection.rpc` 与流式 SSE 候选方案（`ctx.connection.fetch.register` vs `ctx.webServer.register`）在 Web/Desktop 下的连通与鉴权行为并写入 ADR-002（本机未装 Desktop 时保留探针脚本并标注待真机复测）。
   - 展示资源：`icon.svg`、`locale/{en,zh}.json`、`docs/DETAIL.md`、`docs/DETAIL.zh.md`、`docs/preview.svg`。
   - `.github/workflows/ci.yml`（并同步补全仓库 `protect-main` ruleset 的 `required_status_checks`）。
 - **验收与反例**：
   - 7 条门禁 `pnpm verify` 全绿（`format`、`lint`、`typecheck`、`test`、`build`、`check-host-deps`、`check-locale-keys`）；
   - 独立临时 profile 实测 `dsh plugin --profile <tmp> add <dir>` 与 `--dump-config`，确认零 `incompatible-version` 报错并成功挂载 `main` + `sidebar.panellist`；
-  - 反例：验证伪造非白名单 external 或缺漏 locale 键时门禁必转红。
+  - 反例：验证伪造非白名单 external 或缺漏 locale 键时门禁必转红；Desktop Spike 结论与 ADR-002 绑定原始实测输出或明确标注未装 Desktop 的待复测项。
 
 ### M1：纯领域核心 `src/core/` 与离线黄金评测集（预计 2 天）
 - **目标**：零宿主依赖完成核心算法，内置离线黄金评测集与区分度单测。
@@ -237,13 +241,13 @@ src/
 ### M3：HTTP/SSE 传输层、Agent Tool 与延迟加载 Skill（预计 1.5 天）
 - **目标**：打通 UI 与 Agent 双调用方（One operation, two callers），建立真机无 Mock 防线。
 - **交付物**：
-  - `server/routes.ts`（全量 `auth: 'required'`，SSE 监听 `res.on('close')`，脱敏错误日志）；
+  - `server/routes.ts`（非流式走 `ctx.connection.rpc`；流式 SSE 走 M0 Spike 锁定的双端通道并保持全量 `auth: 'required'`、`res.on('close')` 或等价流中止与脱敏错误日志）；
   - `server/tools.ts`（`prompt_optimize` / `prompt_evaluate`，默认 `saveToHistory: false`，无破坏性工具）；
   - `server/skill.ts`（`prompt-engineering-workflow`）；
-  - `scripts/host-smoke.mjs`（启动独立临时 profile 真实宿主，零路由拦截验证）。
+  - `scripts/host-smoke.mjs`（启动独立临时 profile 真实宿主，零路由拦截验证，同时覆盖 `ctx.connection.rpc` 非流式通道与 M0 锁定的流式 SSE 通道）。
 - **验收与反例**：
   - `pnpm verify` + `pnpm smoke:host` 全绿；
-  - 反例：未鉴权请求被宿主拒绝（Fail-closed）；对比 Tool 与 HTTP 路径状态、返回及错误一致性；记录注册 Tool 前后的首轮 prompt token 增量。
+  - 反例：未鉴权请求被宿主拒绝（Fail-closed）；同时验证 RPC 与 SSE 通道连通及 Tool 与 UI 路径状态、返回及错误一致性；记录注册 Tool 前后的首轮 prompt token 增量。
 
 ### M4：Web UI 工作台与输入框快入口（预计 3 天）
 - **目标**：按 `DESIGN.md` 与布局草图实现 React 19 UI，零导入宿主私有 UI 包。
@@ -256,7 +260,8 @@ src/
 ### M5：真实宿主集成验收、实时评测基准与 UX 评审（预计 1.5 天）
 - **目标**：消除 Mock 假绿与模板零评测盲区，完成官方要求 UX 审查。
 - **交付物**：
-  - 真实宿主端到端验证：亮/暗双主题、中/英双语、390px 窄屏无溢出、插件管理器图标与详情页核查、控制台零 `slot entry crashed`、流式中断与回填全链路实测；
+  - 真实宿主端到端验证（Web profile）：亮/暗双主题、中/英双语、390px 窄屏无溢出、插件管理器图标与详情页核查、控制台零 `slot entry crashed`、流式中断与回填全链路实测；
+  - **Desktop profile（`DSH_PROFILE=desktop`）实机核验项**：插件加载、RPC/SSE 全链路连通、Windows 原生标题栏 `data-windows-titlebar` 与 macOS 顶带 `--dsh-frame-top-clearance`/`--dsh-frame-leading-clearance` 无遮挡；**若运行环境未安装 DSH Desktop，须按交付证明标准显式列为未验项，严禁以 Web 结果冒充 Desktop 通过**；
   - 手动执行 `pnpm eval:live`（不进 CI）产出一份精简质量基线报告（证明内置模板正向改进且评估器能区分好/坏/注入样本）；
   - 派发独立只读子代理完成 1 轮官方 **UI/UX 专家评审**并闭环修复实质问题。
 
@@ -280,3 +285,4 @@ src/
 | 测试子进程继承 linked worktree（工作树）的 `GIT_DIR` | 意外破坏仓库文件或配置 | 任何子进程测试强制独立临时目录并清除 `GIT_DIR`/`GIT_WORK_TREE`；彻底放弃造 git 夹具的 `quality-probe` 套娃自检 |
 | `setDraft` 静默覆盖用户已编辑草稿或丢失引用 chip | 用户草稿数据不可逆丢失 | 冻结进入时草稿快照，回填前强制比对并在变更/切会话时二次确认，始终明示不支持撤销 |
 | 模板正文或代码与 AGPL 上游雷同 | 开源许可证污染风险 | 全部模板 100% 独立原创，内置单测执行连续 ≥20 汉字 / ≥12 英文词查重门禁 |
+| Desktop 静态页/私有 IPC 鉴权下相对路径 `fetch` 失效或标题栏遮挡 | Desktop 端 `401/403` 断连、顶部控件被窗口 chrome 遮挡 | 非流式统一走载体无关 `ctx.connection.rpc`；流式 SSE 先经 M0 Desktop Spike 验证后锁定方案；M5 增补 Desktop 实机核验（无环境则显式记为未验项），严格适配 `--dsh-frame-top-clearance` / `--dsh-frame-leading-clearance` |
