@@ -35,7 +35,7 @@ test('服务端 apply 是宿主加载器接缝，可接收实时 volatile 配置
   assert.equal(host.config.defaultMode.get(), CONFIG_DEFAULTS.defaultMode)
 })
 
-test('运行期修改 volatile 设置只替换快照，不再次加载插件', () => {
+test('Config 产出的 Volatile 引用可经 updateVolatile 就地刷新，且不触发夹具销毁', () => {
   const host = createServerHost()
   host.load()
   const originalCtx = host.ctx
@@ -48,6 +48,7 @@ test('运行期修改 volatile 设置只替换快照，不再次加载插件', (
     disposals += 1
   })
 
+  // 当前 apply 为空壳：这里验证 Config 产出的 Volatile 引用可被就地刷新，不宣称宿主真实热更新行为。
   host.update({ maxInputChars: 43, defaultMode: 'system' })
 
   assert.equal(host.applyCount, 1)
@@ -56,6 +57,18 @@ test('运行期修改 volatile 设置只替换快照，不再次加载插件', (
   assert.equal(host.config.maxInputChars.get(), 43)
   assert.equal(host.config.defaultMode.get(), 'system')
   assert.equal(host.config.defaultTemplateId.get(), CONFIG_DEFAULTS.defaultTemplateId)
+  assert.equal(disposals, 0)
   host.dispose()
   assert.equal(disposals, 2)
+})
+
+test('非法 volatile 更新被 Config 拒绝，不污染原快照', () => {
+  const host = createServerHost()
+  host.load()
+
+  assert.throws(() => host.update({ maxInputChars: 0 }), /maxInputChars/)
+
+  assert.equal(host.applyCount, 1)
+  assert.equal(host.config.maxInputChars.get(), CONFIG_DEFAULTS.maxInputChars)
+  assert.equal(host.config.defaultMode.get(), CONFIG_DEFAULTS.defaultMode)
 })
