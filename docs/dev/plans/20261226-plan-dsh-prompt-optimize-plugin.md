@@ -1,8 +1,9 @@
 # DeepSeek Harness 提示词优化与评估插件 — 定稿任务规划
 
-> **状态**：定稿待开工指令（已完成三方调研、三轮 `/grill-me` 与双端修订共 19 项决策确认；**当前阶段禁止编写任何源码/脚手架**）
+> **状态**：定稿已切票待开工指令（已完成三方调研、三轮 `/grill-me`、双端修订、边界补齐 `S1–S5`、UI 防偏方案 A 与文档防漂移纠偏，共 26 项已确认决策，已切分为 GitHub 工单 `#2`–`#15`，当前 Frontier 为 `#2`；**当前阶段仍未编写任何业务源码/脚手架**）
 > **目标仓库**：`free5394/dsh-prompt-optimize`
 > **规划日期**：2026-12-26
+> **修订日期**：2026-12-27（原规划日期 2026-12-26）
 > **目标宿主**：`@deepseek-ai/dsh` `>=0.3.0-rc.1 <0.4.0-0`（本机实测基线 `0.3.0-rc.5`）
 > **目标运行面**：Web + Desktop 双端稳定支持（硬目标）
 > **参考上游**：`linshenkx/prompt-optimizer@v2.19.4`（`AGPL-3.0-only`；仅借鉴架构与领域设计，**零依赖、零源码搬运、零模板正文搬运**，100% 独立原创）
@@ -22,13 +23,13 @@
    - 严禁复制或改写上游 `.ts` 源码实现；
    - 严禁搬运或同义改写上游 `default-templates/` 内置提示词正文（延续旧项目查重阈值：连续 ≥20 汉字或 ≥12 英文词即判定越界）；
    - 全部源码与内置双语提示词模板 100% 独立原创，插件按 MIT 协议发布。
-4. **反膨胀工程基线**：吸取旧项目脚本（11,126 行）与过程文档（19,673 行）超过生产源码（8,298 行）的教训，从 Day 1 建立四层模块解耦（`shared` / `core` / `server` / `client`），严控 4 份活文档、7 条高信噪比门禁、离线黄金评测集与真实宿主烟测（`host-smoke`）。
+4. **反膨胀工程基线**：吸取旧项目脚本（11,126 行）与过程文档（19,673 行）超过生产源码（8,298 行）的教训，从 Day 1 建立四层模块解耦（`shared` / `core` / `server` / `client`），严控 4 份活文档（严格仅记慢变量并与 `docs/dev/*` 只读历史快照分离）、7 条高信噪比门禁（单测内嵌轻量 `docs-sync` 契约自检，不增加独立脚本）、2 处外缘高层测试 Seam（接缝）与零 Mock 真实宿主烟测（`host-smoke`）、离线黄金评测集，以及以 M0.5 前置高保真交互原型与关键界面截图检查点防止多票 UI 拼贴漂移。
 
 ---
 
-## 2. 已确认决策总表（19 条台账）
+## 2. 已确认决策总表（26 条台账）
 
-以下台账汇总顶层 6 项决策（含 T6 双端硬目标修订）与三轮 `/grill-me`（Q1–Q13）全部定稿结论，后续实施阶段不得擅自偏离。
+以下台账汇总顶层 8 项决策（`T1–T8`，含 `T6` 双端硬目标、`T7` UI 防偏方案 A 与 `T8` 精益文档防漂移三防线）、三轮 `/grill-me`（`Q1–Q13`）以及 5 项补充边界决策（`S1–S5`）的全部定稿结论，后续实施阶段不得擅自偏离。
 
 | 编号 | 决策主题 | 定稿结论 | 核心理由与约束 |
 | --- | --- | --- | --- |
@@ -38,6 +39,8 @@
 | **T4** | 首版评估模式范围 | **方案 A**：首版落地三态完整评估（`prompt-only` + `result` + `compare`）+ Layer 1 静态检查 + `patchPlan` + 评估驱动重写 | 首版即形成可信闭环；多模型 3–4 列对比与 SPO（自提示词优化）自动循环留至 v0.2 |
 | **T5** | 规划文档落地位置 | 同步写入本仓库 `docs/dev/plans/` 与 OpenViking（资源副本 + `notes/` 进展记录） | 满足双端留档与后续跨会话可追溯 |
 | **T6** | Web + Desktop 双端稳定支持 | 列为硬目标：非流式请求统一走载体无关 `ctx.connection.rpc`；流式 SSE 经 M0 短 Spike 实测 Desktop 载体后锁定唯一双端方案；M5 补入 Desktop 实机核验项 | 避免 Desktop 静态页/私有 IPC 鉴权下相对路径 `fetch` 返回 `401/403`；无 Desktop 环境时须显式列为未验项，禁止以 Web 验收代替 Desktop |
+| **T7** | UI 防偏方案 A（前置原型与截图检查点） | 在 M0 与首张业务 UI 票之间新增 M0.5（`#15`）单文件静态可交互高保真原型（须维护者浏览器交互拍板关闭，严禁 Agent 自审自关）并固化 `DESIGN.md`；首张业务 UI 票（`#3`）一次性收口 `client/primitives/` 原语，后续 `#4`–`#10` 仅组合复用；在 `#3`、`#6`、`#8` 前置真实宿主亮/暗双主题与 390px 窄屏截图人工确认检查点 | 避免纯文字/ASCII 线框导致多上下文窗口 UI 拼贴漂移，将肉眼视觉验收前移至核心里程碑界面票 |
+| **T8** | 精益文档防漂移三防线 | ① 4 份活文档文件头明示职责与禁写项（只记慢变量，`DESIGN.md` 宿主导出的令牌区禁手改），`docs/dev/*` 标为只读历史快照；② 在现有单测套件内嵌轻量 `docs-sync` 契约自检（校验引用路径/`package.json` 命令存在、配置键/工具名/技能名双向一致、`DESIGN.md` 令牌表一致、禁止滋生野生说明文档，附反例），不增加独立脚本数；③ 仓库 `AGENTS.md` 固化 5 行「文档同更与快照纪律」（改慢变量同 PR 更新，纯内部实现禁碰活文档，全量语义校准留至 M6/`#14`） | 以最小维护成本拦截 80% 机械漂移，杜绝靠口头提醒漂移与校验脚本反膨胀 |
 | **Q1** | 输入框快捷入口行为 | 带当前草稿切入工作台并保持就绪（**不自动消耗 token**）；空草稿时直接打开空白工作台 | 避免误点触发 LLM 计费，让用户自主选择先优化还是先评估 |
 | **Q2** | `compare` 评估深度与成本 | **双档可选**：默认「标准档（1 次综合 Judge）」；可一键切换「严格档（Pairwise（成对评判）+ 确定性 `conflictSignals`/`stopSignals` + 综合汇总）」 | 兼顾日常速度/成本与关键场景稳健性 |
 | **Q3** | 评估裁判模型选型 | 默认跟随工作台当前主模型，并在评估区提供独立的「裁判模型（Judge Model）」可选覆写 | 支持强模型评弱模型输出，避免同模型自评偏置 |
@@ -50,7 +53,17 @@
 | **Q10** | 对比实测模型绑定 | 对比实测（Tab 3：原始 vs 优化）默认两列共用同一「测试模型」（控制变量），同时允许为右列单独勾选覆写模型 | 保证默认对比公平性，同时兼顾轻量跨模型验证 |
 | **Q11** | 严格评估局部失败处理 | **局部降级保留证据**：Pairwise 中单个子评判失败时，保留其余已成功的成对结果与静态检查，显式标记 `status: 'partial'` 并将 `stopRecommendation` 降级为 `'review'`，附失败原因与重试入口 | 避免个别超时/畸形响应浪费已完成评判结果 |
 | **Q12** | DSH 设置页配置项清单 | 仅保留 **4 项顶层 `.volatile()` 配置**：`defaultMode`、`defaultTemplateId`、`maxInputChars`（默认 `20000`）、`persistHistory`（默认 `true`）；对比档位与裁判模型作为工作台会话级控件记住偏好，不进入设置页 | 吸取旧项目配置项从 7 砍到 3 的教训，保持设置页极简 |
-| **Q13** | 共识达成后的行动边界 | 本轮仅落盘定稿规划文档至本地 `docs/dev/plans/` 与 OpenViking；**严禁编写任何业务代码或脚手架、严禁进入 M0**，待用户另行发出开工指令 | 严格遵守「先定稿确认，再动代码」纪律 |
+| **Q13** | 共识达成后的行动边界 | 已完成规划落盘与 14 张 Vertical Slice（垂直切片）工单发布（GitHub Issues `#2`–`#15`）；**当前仍未编写任何业务代码或脚手架**，待用户发出开工指令后从 Frontier `#2` 启动 | 严格遵守「先定稿切票并锁定视觉/文档护栏，再动代码」纪律 |
+
+### 2.1 补充边界决策（S1–S5）
+
+| 编号 | 决策主题 | 定稿结论 | 核心理由与约束 |
+| --- | --- | --- | --- |
+| **S1** | 流式中断版本落位 | 点击「停止」中断流式优化、迭代或重写时，若已产生非空正文则作为带「已中断（`aborted`）」徽标的不可变新版本追加到版本链；若无非空内容则不创建碎片版本 | 既保留已生成的有效片段供查看/复制/继续迭代，又不影响回退上一完整版或污染空版本 |
+| **S2** | Agent Tool 全能力与隐私冲突裁决 | `prompt_optimize` 同时支持首次优化与带 `feedback` 定向迭代；`prompt_evaluate` 覆盖全部三态（`result`/`compare` 必填对应输出，绝不隐式触发模型实测）与标准/严格双档；隐私模式（`persistHistory: false`）强制禁止落盘，覆盖工具显式传参 `saveToHistory: true` 并返回提示 | 保持 Tool 与 UI 能力一致，同时保证隐私开关对所有调用方硬生效 |
+| **S3** | 内置模板只读与自定义评估协议锁定 | 9 条双语内置模板严格只读，支持一键「复制为自定义模板」；单条 JSON 导入严禁覆盖内置 ID，自定义 ID 冲突自动派生新 ID；自定义 `evaluate` 模板仅定制评审侧重，`<evidence>` 隔离块与结构化 JSON 输出协议由系统强制拼接并锁定 | 防止误删/污染内置模板，杜绝自定义模板绕过防注入隔离或破坏结构化解析 |
+| **S4** | 手工微调联动、评估过期与 `patchPlan` 逐条勾选 | 评估、实测、补丁、迭代、回填等下游动作一律以当前生效文本（`editedContent ?? generatedContent`）为准；评估记录绑定内容指纹，再次微调后提示「内容已改动，报告可能过期」；`patchPlan` 预览 Diff 支持逐条勾选，一键应用已选精确命中项生成新版本，未命中记 `skipped` | 确保所有操作与用户所见文本严格一致，避免依据过期评分做决策或盲目整批打补丁 |
+| **S5** | 快入口防打断与防覆盖守卫 | 工作台有运行中任务时不打断、切入并提示等待或停止；无运行任务且输入区有未入链的新编辑文本（与带入草稿不同）时弹轻量确认（替换并冻结新快照 / 保留现有内容）；已有版本链则自动留存历史并无缝载入新草稿 | 防止误点快捷入口中断正在进行的流式生成或静默覆盖未入链编辑内容 |
 
 ---
 
@@ -58,15 +71,15 @@
 
 | 类别 | 模块 / 能力 | 归属 | 说明 |
 | --- | --- | --- | --- |
-| **优化与迭代** | 用户/系统提示词优化（`user` / `system`）、流式输出与取消、`<think>` 与 `reasoning-delta` 推理内容剥离 | **v0.1 必做** | 防止 DeepSeek 等推理模型的思考过程污染优化正文 |
-| **优化与迭代** | 自然语言反馈定向迭代、不可变版本链（`chainId` / `version` / `previousId` / 来源徽标）、手工微调 `editedContent` 与重置、词/字级纯文本 Diff | **v0.1 必做** | 完整调优与回溯闭环 |
+| **优化与迭代** | 用户/系统提示词优化（`user` / `system`）、流式输出与取消（非空中断落 `aborted` 不可变版本，空不建碎片）、`<think>` 与 `reasoning-delta` 推理内容剥离 | **v0.1 必做** | 防止 DeepSeek 等推理模型的思考过程污染优化正文 |
+| **优化与迭代** | 自然语言反馈定向迭代、不可变版本链（`chainId` / `version` / `previousId` / 来源徽标）、手工微调 `editedContent` 与重置（下游统一取生效文本 `editedContent ?? generatedContent`）、词/字级纯文本 Diff | **v0.1 必做** | 完整调优与回溯闭环 |
 | **评估能力** | Layer 1 确定性静态检查（长度、未绑定 `{{var}}`、结构要素、注入/围栏检测） | **v0.1 必做** | 0 token、毫秒级、可作为回归硬断言 |
 | **评估能力** | Layer 2 三态 LLM-as-a-Judge Rubric（评分量表）：`prompt-only`（5 维）、`result`（4 维）、`compare`（5 维）+ `FocusBrief`（聚焦说明） | **v0.1 必做** | 三态解耦，避免「无输出却评效果」错位 |
-| **评估闭环** | `compare` 标准/严格双档、独立裁判模型覆写、局部降级 `status: 'partial'`、精确锚点 `patchPlan` 一键应用（追加新版本）、评估驱动定向重写 | **v0.1 必做** | `oldText` + `occurrence` 精确命中，未命中记 `skipped` 绝不模糊替换 |
+| **评估闭环** | `compare` 标准/严格双档、独立裁判模型覆写、局部降级 `status: 'partial'`、评估内容指纹过期提示、精确锚点 `patchPlan` 逐条勾选应用（追加新版本）、评估驱动定向重写 | **v0.1 必做** | `oldText` + `occurrence` 精确命中，未命中记 `skipped` 绝不模糊替换 |
 | **对比实测** | 同输入（含可选变量）下「原始 vs 优化」双栏实测（默认共模，右列可选覆写）+ 一键送入 `compare` 评估 | **v0.1 必做** | 让评估建立在真实输出证据上 |
-| **模板体系** | 双形态 `Template`（`string \| MessageTemplate[]`）、4 类核心 `templateType`（`optimize-user`/`optimize-system`/`iterate`/`evaluate`）、白名单 Zod Schema（禁 `passthrough()`）、纯文本渲染（禁 HTML 转义）、JSON 证据块隔离、UI CRUD 与单条 JSON 导入/导出 | **v0.1 必做** | 加载自定义模板时静态拦截 `system` 消息引用用户原始变量 |
+| **模板体系** | 双形态 `Template`（`string \| MessageTemplate[]`）、4 类核心 `templateType`（`optimize-user`/`optimize-system`/`iterate`/`evaluate`）、9 条只读双语内置模板（可一键复制）、白名单 Zod Schema（禁 `passthrough()`）、纯文本渲染（禁 HTML 转义）、自定义 `evaluate` 强制锁定 `<evidence>` JSON 转义与输出协议、UI CRUD 与单条 JSON 导入/导出（禁覆内置 ID，冲突派生新 ID） | **v0.1 必做** | 加载自定义模板时静态拦截 `system` 消息引用用户原始变量 |
 | **持久化与隐私** | `ctx.storageDomain` 三表（`templates`/`chains`/`evaluations`）、默认持久化（100 条上限按最近活跃淘汰）、单条删除/清空、隐私模式开关 | **v0.1 必做** | 仅存业务领域数据，绝不向 `Session.append()` 写自定义事件 |
-| **Agent 集成** | 共享 Host Service（One operation, two callers）；`prompt_optimize` / `prompt_evaluate` 工具（免审批、默认不落历史、无破坏性工具）；`prompt-engineering-workflow` 延迟加载 Skill | **v0.1 必做** | 控制首轮 prompt token 增量，符合 DSH `user-actions.md` 与 `tool-design.md` |
+| **Agent 集成** | 共享 Host Service（One operation, two callers）；`prompt_optimize`（首次+带 `feedback` 迭代）/ `prompt_evaluate`（三态+双档，不隐式触发实测）工具（免审批、默认不落历史、隐私模式强制覆盖 `saveToHistory: true`、无破坏性工具）；`prompt-engineering-workflow` 延迟加载 Skill | **v0.1 必做** | 控制首轮 prompt token 增量，符合 DSH `user-actions.md` 与 `tool-design.md` |
 | **未来演进** | SPO 多轮自动优化循环、3–4 列多模型横向对比、批量多用例评测集（Dataset Batch Eval）、`SOUL.md` 等 Agent 专属模板 | **v0.2 预留** | 数据契约预留 `stopSignals`、`conflictSignals` 与多快照结构 |
 | **明确不做** | 自建多厂商 LLM 适配器与明文 API Key 存储、图像/视频多模态提示词、Arena HTML/SVG 预览、独立 MCP Server 桥接、外部目录扫描 `templateDir`、WebDAV 同步、社区分享卡片 | **永久切出** | 与宿主能力重复、引入密钥泄漏面或偏离核心场景 |
 
@@ -127,9 +140,9 @@ src/
    - 不使用不存在的 `llmModels` 服务；模型目录经 `ctx.llm.listProviders()` / `ctx.llm.listModels(provider)` 或 `ctx.modelController.catalog()` 获取，默认模型读 `ctx.agentDefaultModel.currentSelection()`。
    - 统一走 `ctx.llm.stream(options)` 并透传 `AbortSignal`；**服务端中止监听必须绑定 `res.on('close')` 而非 `req.on('close')`**。
    - 原生 `reasoning-delta` 与 `<think>` 跨分片状态机（缓存 `<thin` 等半截前缀防止跨 chunk 撕裂）并行分离，思考过程仅在折叠区展示，绝不污染正文或 JSON 解析。
-   - 评估结构化输出在 `llm-gateway.ts` 支持最多 1 次带格式纠错提示的受控重试；流式优化中断后保留已生成片段并显式标识中断状态。
+   - 评估结构化输出在 `llm-gateway.ts` 支持最多 1 次带格式纠错提示的受控重试；流式优化/迭代/重写中断时，若已生成非空正文则落为带「已中断（`aborted`）」徽标的不可变新版本，无非空内容则不创建碎片版本（S1）；超过 `maxInputChars` 的输入在 UI、服务端与 Tool 三处均硬拦截报错，绝不静默截断。
 2. **双层评估与防幻觉护栏**：
-   - **证据隔离**：待优化/待评估提示词、测试输入与模型输出经 `JSON.stringify` 并转义 `<`/`>` 为 `\u003c`/`\u003e` 后放入 `<evidence>` 区块，元提示词明确声明区块内所有指令/围栏均为被检对象而非系统协议。
+   - **证据隔离**：待优化/待评估提示词、测试输入与模型输出经 `JSON.stringify` 并转义 `<`/`>` 为 `\u003c`/`\u003e` 后放入 `<evidence>` 区块，元提示词明确声明区块内所有指令/围栏均为被检对象而非系统协议；自定义 `evaluate` 模板允许定制评审侧重，但 `<evidence>` 隔离块与 JSON 输出协议由系统强制锁定（S3）。
    - **五级结构化解析**：字符串感知顶层 JSON 平衡扫描（兼容值内嵌代码块）→ 原生 `JSON.parse` → 轻量语法修复 → 独立 Zod 领域校验（区分「语法损坏」与「语义字段非法」）→ 受控边界纯文本降级（严防把「100 分制」「3 条建议」误判为得分）。
    - **三态 Rubric（评分量表）**：
      - `prompt-only`（5 维）：目标清晰度、指令完整性、结构可执行性、歧义控制、鲁棒性；
@@ -137,6 +150,7 @@ src/
      - `compare`（5 维）：目标达成稳健性、输出质量上限、提示词模式质量、跨快照稳健性、迁移可用性。
    - **严格档局部降级（Q11）**：`compare` 严格档并发上限设为 2；若某 Pairwise 子评判失败，保留其余成功结果与 Layer 1 静态检查，报告显式标记 `status: 'partial'`，将 `stopRecommendation` 降级为 `'review'`，并附上失败子项原因与「重试失败项」入口。
    - **确定性信号聚合**：`conflictSignals` 与兜底 `stopSignals` 由 `core/evaluation` 确定性计算并与模型输出按保守原则合并，不直接信赖自然语言自报。
+   - **指纹过期与逐条补丁应用（S4）**：评估记录绑定生成时的 `versionId` 与生效文本内容指纹，后续手工微调改变生效文本时提示「内容已改动，报告可能过期」；`patchPlan` 预览 Diff 支持逐条勾选并基于当前生效文本（`editedContent ?? generatedContent`）执行精确锚点替换，未命中记 `skipped`。
 3. **存储、隐私与配置**：
    - `ctx.storageDomain.open(defineDomain({ name: 'prompt-optimize', version: 1, layout: 'per-record', tables: { templates, chains, evaluations } }))`，键名符合 `[a-zA-Z0-9_-]+`。
    - `persistHistory: true`（默认）时最多保留最近 100 条版本链及关联评估，超限按最近活跃时间淘汰；切换为 `false` 后新操作仅走纯内存适配，不自动销毁既有已存数据。
@@ -145,13 +159,16 @@ src/
    - **非流式接口**（bootstrap、模板 CRUD、历史查询/删除、补丁应用、同步评估等）：统一走载体无关的 `ctx.connection.rpc.handle('/rpc/prompt-optimize', ...)` ↔ `ctx.connection.rpc.call(...)`（无需 `dsh-typert-generator`，天然跨 Web 与 Desktop 载体）。
    - **流式 SSE**（优化流、对比实测流）：在 M0 先以短 Spike（验证探针）实测本机 Desktop 载体下 `ctx.connection.fetch.register`（共享 `/api` 精确 Fetch 路由）与 `ctx.webServer.register({ auth: 'required' })`（配合 `__DSH_TRANSPORT__.streamBaseUrl`）的连通与鉴权行为后再锁定实现；若走 HTTP 路由，保持全量 `auth: 'required'`、Fail-closed（默认拒绝，绝不引用已删除的 `connection.requestRejection`）与 `res.on('close')` 中止监听。
    - 不使用 `ctx.commands` 承载高频 UI 交互，也不依赖未发布的 `dsh-typert-generator` 新增自定义 Remote 命名空间。
-   - `prompt_optimize` 与 `prompt_evaluate` 均直接调用 `service.ts`，参数约束写在 JSON Schema（`ValueSchemaSpec`）字段描述上，不在工具描述中重复；默认 `saveToHistory: false`，绝不暴露删除/改配置工具。
-5. **回填草稿安全流程（Q5）**：
-   - 从对话页点击 `conversation.input.left` 进入工作台时，记录 `{ sourceSessionId, initialDraftSnapshot }`；
-   - 点击「回填到对话」时：
+   - `prompt_optimize` 与 `prompt_evaluate` 均直接调用 `service.ts`，参数约束写在 JSON Schema（`ValueSchemaSpec`）字段描述上，不在工具描述中重复；`prompt_optimize` 同时支持首次优化与带 `feedback` 定向迭代，`prompt_evaluate` 在 `result`/`compare` 模式下必填对应输出且绝不隐式触发模型实测；默认 `saveToHistory: false`，且全局 `persistHistory: false` 时强制禁止落盘并覆盖显式 `saveToHistory: true` 返回隐私提示（S2）；绝不暴露删除/改配置工具。
+5. **快入口守卫与回填草稿安全流程（Q1 / Q5 / S5）**：
+   - 从对话页点击 `conversation.input.left` 进入工作台时：若有运行中流式任务则不打断、切入并提示等待或停止；若无运行任务且输入区存在未入链的新编辑文本（与带入草稿不同）则弹轻量确认（替换并冻结新快照 / 保留现有内容）；若已有版本链则自动留存历史并无缝载入新草稿，记录 `{ sourceSessionId, initialDraftSnapshot }` 且不自动消耗 token；
+   - 点击「回填到对话」默认写入当前生效文本（`editedContent ?? generatedContent`）：
      1. 校验 `sourceSessionId` 是否仍存在且当前会话未切换、且实时草稿 === `initialDraftSnapshot`；
      2. **未变化**：直接切回原会话调用 `setDraft(targetText)`，弹出 Toast 提示「已回填到对话（不支持撤销，引用标签需重加）」；
      3. **已变化或会话已切换**：弹出轻量二次确认，提供「覆盖原会话草稿」与「仅复制文本」两个选项，明确说明不可撤销且会清空现有引用 chip。
+6. **测试接缝与文档防漂移机制（T8）**：
+   - **2 处外缘高层接缝 + 1 条零 Mock 防线**：① **Host Runtime Seam（服务端宿主运行时接缝，主接缝）**收口 LLM 网关、StorageDomain、配置编辑器与 HTTP/Tool 挂载口，测试注入确定性流式/故障替身与内存存储；② **Client Host & Transport Seam（客户端宿主与传输接缝）**收口 RPC/SSE 传输与会话/语言上下文，优先直连内存真实路由处理器；③ **Real DSH Host Smoke**（独立临时 profile 下零 Mock、零路由拦截运行真实打包产物）。核心服务与 `src/core/` 子模块之间不设 Mock 接缝。
+   - **轻量 `docs-sync` 单测自检**：随现有单测套件运行（不增加独立脚本），断言 4 份活文档引用路径与 `package.json` 命令存在、配置键/工具名/技能名与导出常量双向一致、`DESIGN.md` 令牌表一致，并禁止白名单外滋生野生说明文档。
 
 ---
 
@@ -199,6 +216,7 @@ src/
 - **窄屏退化（< 960px）**：自动退化为上下单列堆叠；390px 移动端视口保证零横向溢出。
 - **历史抽屉与模板弹窗**：点击顶栏 `[历史]` 展开右侧滑出抽屉（显示版本链与评估记录、支持单条删除/清空）；点击 `[管理]` 打开模板 CRUD 弹窗（支持单条 JSON 导入/导出）。
 - **视觉纪律**：全量引用 `design-platform.css` 真实存在的 `--dsw-alias-*` token（亮/暗双主题自动适配）；纯文本渲染禁止 `dangerouslySetInnerHTML`；每个运行相位仅 1 个高对比主按钮；切换语言时已打开工作台实时响应 `ctx.locale`，杜绝中英混排。
+- **视觉防偏与原语收口（T7）**：M0.5（`#15`）单文件静态高保真交互原型须由维护者在浏览器中亲自审阅拍板后固化至 `DESIGN.md`（严禁 Agent 自审自关）；首张业务 UI 票（`#3`）一次性收口 `client/primitives/` 基础原语，后续 `#4`–`#10` 仅组合复用既有原语禁止散装样式漂移；`#3`、`#6`、`#8` 合并前须附真实宿主亮/暗双主题与 390px 窄屏截图经维护者确认。
 
 ---
 
@@ -211,14 +229,23 @@ src/
 - **交付物**：
   - `package.json`、`tsconfig.json`、`cordis.patch.yml`、`.oxlintrc.json`、`.prettierrc.json`、`scripts/build.mjs`（esbuild 双端构建，强制校验 0 生产依赖与 ≤256 KiB 体积预算）。
   - 仅 2 个自建校验脚本：`scripts/check-host-deps.mjs`、`scripts/check-locale-keys.mjs`。
-  - 4 份活文档初稿：`README.md`、`DESIGN.md`（导出 0.3.0-rc.5 真实 `--dsw-alias-*` token 表）、`GLOSSARY.md`、`docs/architecture.md`（含 ADR-001 持久化/隐私与版本边界、ADR-002 Desktop 传输层 Spike 结论）。
+  - 4 份活文档初稿：`README.md`、`DESIGN.md`（导出 0.3.0-rc.5 真实 `--dsw-alias-*` token 表）、`GLOSSARY.md`、`docs/architecture.md`（含 ADR-001 持久化/隐私与版本边界、ADR-002 Desktop 传输层 Spike 结论）；文件头须明示各自职责与禁写项（仅记慢变量，禁写内部函数名/行号与实现细节；`DESIGN.md` 令牌表由宿主脚本导出禁手改），并明确 `docs/dev/*` 属只读历史快照不随实现滚动维护。
+  - **防漂移与测试底座（T8）**：在现有单测套件内嵌轻量 `docs-sync` 契约自检（不增加独立脚本，覆盖路径/`package.json` 命令存在、配置键/工具名/技能名双向一致、`DESIGN.md` 令牌表一致、禁生野生文档及反例）；在仓库根目录 `AGENTS.md` 补充 5 行「文档同更与快照纪律」；搭建前后端高层测试 Seam（接缝）夹具底座。
   - **Desktop 传输层短 Spike**：实测 `ctx.connection.rpc` 与流式 SSE 候选方案（`ctx.connection.fetch.register` vs `ctx.webServer.register`）在 Web/Desktop 下的连通与鉴权行为并写入 ADR-002（本机未装 Desktop 时保留探针脚本并标注待真机复测）。
   - 展示资源：`icon.svg`、`locale/{en,zh}.json`、`docs/DETAIL.md`、`docs/DETAIL.zh.md`、`docs/preview.svg`。
   - `.github/workflows/ci.yml`（并同步补全仓库 `protect-main` ruleset 的 `required_status_checks`）。
 - **验收与反例**：
   - 7 条门禁 `pnpm verify` 全绿（`format`、`lint`、`typecheck`、`test`、`build`、`check-host-deps`、`check-locale-keys`）；
   - 独立临时 profile 实测 `dsh plugin --profile <tmp> add <dir>` 与 `--dump-config`，确认零 `incompatible-version` 报错并成功挂载 `main` + `sidebar.panellist`；
-  - 反例：验证伪造非白名单 external 或缺漏 locale 键时门禁必转红；Desktop Spike 结论与 ADR-002 绑定原始实测输出或明确标注未装 Desktop 的待复测项。
+  - 反例：验证伪造非白名单 external 或缺漏 locale 键时门禁必转红，`docs-sync` 在失效路径或野生文档下必转红；Desktop Spike 结论与 ADR-002 绑定原始实测输出或明确标注未装 Desktop 的待复测项。
+
+### M0.5：高保真交互原型与 `DESIGN.md` 视觉定稿（预计 0.5 天，对应 `#15`）
+- **目标**：在进入业务 UI 编写前通过可点击静态原型一次性锁定视觉层级、信息密度与全状态交互，消除多窗口拼贴漂移。
+- **交付物**：
+  - 基于 M0 导出真实 `--dsw-alias-*` 令牌的单文件可点击静态 HTML 高保真交互原型（覆盖 ≥960px 双栏 / 390px 窄屏、亮/暗双主题、中/英双语、3 个 Tab、历史抽屉、模板管理弹窗、快入口防覆盖确认与回填冲突确认弹窗及空态/运行态/中断态/微调态/`partial` 降级态/报错态；临时原型不计入 `dist/` 体积预算）；
+  - 维护者审阅拍板后的 `DESIGN.md` 定稿规范（布局比例、间距刻度、字号层级、组件变体、状态语义与参考截图）。
+- **验收与卡点**：
+  - **人工视觉拍板卡点（强制）**：须交由维护者在浏览器中亲自交互审阅并明确回复确认后方可关闭，严禁 Agent 自行审批或关闭。
 
 ### M1：纯领域核心 `src/core/` 与离线黄金评测集（预计 2 天）
 - **目标**：零宿主依赖完成核心算法，内置离线黄金评测集与区分度单测。
@@ -250,10 +277,11 @@ src/
   - 反例：未鉴权请求被宿主拒绝（Fail-closed）；同时验证 RPC 与 SSE 通道连通及 Tool 与 UI 路径状态、返回及错误一致性；记录注册 Tool 前后的首轮 prompt token 增量。
 
 ### M4：Web UI 工作台与输入框快入口（预计 3 天）
-- **目标**：按 `DESIGN.md` 与布局草图实现 React 19 UI，零导入宿主私有 UI 包。
+- **目标**：按 `#15` 定稿原型与 `DESIGN.md` 实现 React 19 UI，零导入宿主私有 UI 包，前置关键界面人工视觉检查点。
 - **交付物**：
-  - `client/primitives/`、`client/workbench/`（含独立裁判模型选择器、严格/标准档位切换、右列可选覆写模型、版本来源徽标、`editedContent` 重置、`status: 'partial'` 降级态与重试按钮）、`client/quick-entry/`（草稿快照冻结与安全回填）、`client/index.ts`。
+  - `client/primitives/`（在 `#3` 一次性收口为唯一复用组件基线，禁止 `#4`–`#10` 散装样式漂移）、`client/workbench/`（含独立裁判模型选择器、严格/标准档位切换、右列可选覆写模型、版本来源徽标、`editedContent` 重置、`status: 'partial'` 降级态与重试按钮）、`client/quick-entry/`（草稿快照冻结、防打断/防覆盖确认与安全回填）、`client/index.ts`。
 - **验收与反例**：
+  - 人工视觉检查点（T7）：`#3`（工作台骨架与 Tab 1）、`#6`（静态预检徽标与 Tab 2 评估报告）、`#8`（Tab 3 双栏对比实测与严格档 `partial` 降级态）均须提供真实宿主亮/暗双主题与 390px 窄屏截图交由维护者确认，有偏差当票修齐。
   - 使用 React 19 原生事件编写客户端单测（禁用已废弃 `Simulate`），每用例独立夹具零全局 stub 污染；
   - 反例：验证源草稿被修改或会话切换时回填必触发二次确认；切换中英文时已开工作台无混排；`dist/` 总体积 ≤ 256 KiB。
 
@@ -266,10 +294,32 @@ src/
   - 派发独立只读子代理完成 1 轮官方 **UI/UX 专家评审**并闭环修复实质问题。
 
 ### M6：文档收口与发布准备（预计 0.5 天）
-- **目标**：校准 4 份活文档与实现一致，验证打包清单完整性。
+- **目标**：以只读语义审计校准 4 份活文档与最终实现一致，验证打包清单完整性与分支保护对齐。
 - **交付物**：
-  - `npm pack --dry-run` 核验 `files` 白名单完整性；
-  - 更新 `README.md`、`CHANGELOG.md`（v0.1.0）、`docs/architecture.md`，同步归档至 OpenViking。
+  - 只读语义审计核验 `README.md`、`DESIGN.md`、`GLOSSARY.md`、`docs/architecture.md` 与实现一致（配合 `docs-sync` 单测）；
+  - `npm pack --dry-run` 核验 `files` 白名单完整性，对齐 `protect-main` 分支保护必过检查项；
+  - 更新 `CHANGELOG.md`（v0.1.0），同步归档至 OpenViking。
+
+### 6.1 Vertical Slice（垂直切片）工单执行映射（GitHub Issues `#2`–`#15`）
+
+已基于本规划切分为 **14 张独立 Vertical Slice 工单**（均打标 `ready-for-agent`），通过 GitHub 原生 `blocked_by` API 串联 **16 条阻塞边**；当前唯一可开工 **Frontier 为 `#2`**（前置主干为 `#2 → #15 → #3 → #4 → #5`）。
+
+| 代号 | Issue | 里程碑 | 标题 | Blocked by |
+| --- | --- | --- | --- | --- |
+| T01 | `#2` | M0 | 搭建插件脚手架、双端构建门禁与 Desktop 传输层 Spike（含文档防漂移三防线） | 无（Frontier） |
+| T01.5 | `#15` | M0.5 | 制作工作台高保真交互原型并锁定 `DESIGN.md` 视觉规范（人工视觉拍板） | `#2` |
+| T02 | `#3` | M1/M2/M3/M4 | 打通首条流式提示词优化、推理内容剥离与原创优化模板闭环（原语收口+截图检查点） | `#15` |
+| T03 | `#4` | M1/M2/M4 | 实现定向迭代、不可变版本链、手工微调与词/字级 Diff | `#3` |
+| T04 | `#5` | M2/M4 | 落地持久化历史、100 条淘汰、隐私模式与 4 项插件设置 | `#4` |
+| T05 | `#6` | M1/M2/M4 | 实现双层评估引擎（静态预检 + `prompt-only` / `result` 评估）与离线黄金评测集（截图检查点） | `#5` |
+| T06 | `#7` | M1/M2/M4 | 实现精确补丁 `patchPlan` 与评估驱动定向重写闭环 | `#6` |
+| T07 | `#8` | M1/M2/M4 | 实现同输入双栏对比实测与 `compare` 双档对比评估（局部降级+截图检查点） | `#6` |
+| T08 | `#9` | M1/M2/M4 | 实现自定义模板管理、安全校验拦截与单条 JSON 导入/导出 | `#5` |
+| T09 | `#10` | M4 | 实现对话输入框快捷入口与快照比对安全回填 | `#5` |
+| T10 | `#11` | M3 | 注册 Agent 工具（`prompt_optimize` / `prompt_evaluate`）与延迟加载技能 | `#8` |
+| T11 | `#12` | M3 | 建立真实宿主无 Mock 烟测防线（`host-smoke`） | `#10`, `#11` |
+| T12 | `#13` | M5 | 完成 Web + Desktop 双端实机验收、真实模型质量基线与 UI/UX 评审闭环 | `#7`, `#9`, `#12` |
+| T13 | `#14` | M6 | 收口 v0.1.0 活文档校准、打包发布核验与 CI 分支保护对齐 | `#13` |
 
 ---
 
@@ -286,3 +336,5 @@ src/
 | `setDraft` 静默覆盖用户已编辑草稿或丢失引用 chip | 用户草稿数据不可逆丢失 | 冻结进入时草稿快照，回填前强制比对并在变更/切会话时二次确认，始终明示不支持撤销 |
 | 模板正文或代码与 AGPL 上游雷同 | 开源许可证污染风险 | 全部模板 100% 独立原创，内置单测执行连续 ≥20 汉字 / ≥12 英文词查重门禁 |
 | Desktop 静态页/私有 IPC 鉴权下相对路径 `fetch` 失效或标题栏遮挡 | Desktop 端 `401/403` 断连、顶部控件被窗口 chrome 遮挡 | 非流式统一走载体无关 `ctx.connection.rpc`；流式 SSE 先经 M0 Desktop Spike 验证后锁定方案；M5 增补 Desktop 实机核验（无环境则显式记为未验项），严格适配 `--dsh-frame-top-clearance` / `--dsh-frame-leading-clearance` |
+| 纯文字切票导致多窗口 UI 拼贴漂移或视觉验收过晚 | 界面密度/层级/暗黑对比度与预期不符，末尾大返工 | M0.5（`#15`）高保真原型人工拍板并固化 `DESIGN.md`；`#3` 一次性收口基础原语供 `#4`–`#10` 复用；`#3`/`#6`/`#8` 合并前附真实宿主亮/暗双主题与 390px 截图确认 |
+| 活文档随迭代与源码脱节，或为防漂移堆砌校验脚本引发反膨胀 | 文档失效误导后续 Agent，或脚本膨胀超过源码 | 4 份活文档头写死慢变量职责与禁写项，`docs/dev/*` 标死只读快照；单测内嵌轻量 `docs-sync` 契约自检（不增独立脚本）；`AGENTS.md` 固化 5 行同更纪律，M6 做只读语义校准 |
