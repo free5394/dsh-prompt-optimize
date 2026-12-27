@@ -54,6 +54,25 @@ const redact = (value) =>
     .replace(/Bearer\s+\S+/g, 'Bearer [redacted]')
 const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
 const sha256 = (value) => createHash('sha256').update(value).digest('hex')
+const sidebarQueryExpression = ({ click = false } = {}) => `(() => {
+  const wanted = '提示词工坊'
+  const norm = (value) => (value ?? '').replace(/\\s+/g, ' ').trim()
+  const matches = [...document.querySelectorAll('button, a, [role="button"], [role="tab"]')].filter((element) =>
+    [norm(element.textContent), norm(element.getAttribute('aria-label')), norm(element.getAttribute('title'))].some((text) => text.includes(wanted)))
+  const hit = matches[0]
+  if (${click}) {
+    if (!hit) throw new Error('侧栏入口未找到')
+    hit.click()
+    return null
+  }
+  return {
+    found: Boolean(hit),
+    text: hit ? norm(hit.textContent) : null,
+    tag: hit?.tagName ?? null,
+    ariaCurrent: hit?.getAttribute('aria-current') ?? null,
+    matches: matches.length,
+  }
+})()`
 
 function run(command, args, options = {}) {
   return new Promise((resolveRun) => {
@@ -348,34 +367,12 @@ try {
     (value) => value === 'complete',
     '真实宿主页面加载',
   )
-  const sidebarExpression = `(() => {
-    const wanted = '提示词工坊'
-    const norm = (value) => (value ?? '').replace(/\\s+/g, ' ').trim()
-    const matches = [...document.querySelectorAll('button, a, [role="button"], [role="tab"]')].filter((element) =>
-      [norm(element.textContent), norm(element.getAttribute('aria-label')), norm(element.getAttribute('title'))].some((text) => text.includes(wanted)))
-    const hit = matches[0]
-    return {
-      found: Boolean(hit),
-      text: hit ? norm(hit.textContent) : null,
-      tag: hit?.tagName ?? null,
-      ariaCurrent: hit?.getAttribute('aria-current') ?? null,
-      matches: matches.length,
-    }
-  })()`
   const sidebar = await waitForValue(
-    () => evaluate(sidebarExpression),
+    () => evaluate(sidebarQueryExpression()),
     (value) => value.found,
     'sidebar.panellist 入口出现',
   )
-  await evaluate(`(() => {
-    const label = '提示词工坊'
-    const normalize = (value) => (value ?? '').replace(/\\s+/g, ' ').trim()
-    const hit = [...document.querySelectorAll('button, a, [role="button"], [role="tab"]')].find((element) =>
-      [normalize(element.textContent), normalize(element.getAttribute('aria-label')), normalize(element.getAttribute('title'))]
-        .some((text) => text.includes(label)))
-    if (!hit) throw new Error('侧栏入口未找到')
-    hit.click()
-  })()`)
+  await evaluate(sidebarQueryExpression({ click: true }))
   const main = await waitForValue(
     () =>
       evaluate(`(() => {
@@ -401,7 +398,7 @@ try {
       .map((name) => new URL(name).pathname),
     moduleLoaderKeys: Object.keys(globalThis.__ModuleLoader__ ?? {}).sort(),
   })`)
-  const sidebarAfter = await evaluate(sidebarExpression)
+  const sidebarAfter = await evaluate(sidebarQueryExpression())
 
   const consoleText = consoleEvents.map((event) => event.text).join('\n')
   const serverText = `${serverStdout}\n${serverStderr}`
