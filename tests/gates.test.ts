@@ -13,16 +13,24 @@ const metadata = (language: string) => ({
 })
 
 test('生产依赖、私有模块和声明 external 不允许越过宿主边界', async () => {
-  assert.deepEqual((await checkHostDeps({ root })).errors, [])
   const fixture = await mkdtemp(path.join(tmpdir(), 'po-deps-'))
   try {
     await mkdir(path.join(fixture, 'dist'))
+    await writeFile(
+      path.join(fixture, 'package.json'),
+      JSON.stringify({
+        dependencies: {},
+        dsh: { client: { external: ['react'], inject: ['@deepseek-ai/dsh-client-locale'] } },
+      }),
+    )
     await writeFile(path.join(fixture, 'dist/index.js'), 'import "./own.js"; import "node:fs";')
-    await writeFile(path.join(fixture, 'dist/client.js'), 'require("@deepseek-ai/dsh-client-ui-slots")')
+    await writeFile(path.join(fixture, 'dist/client.js'), 'require("react")')
+    assert.deepEqual((await checkHostDeps({ root: fixture })).errors, [])
     await writeFile(
       path.join(fixture, 'package.json'),
       JSON.stringify({ dependencies: { slip: '1' }, dsh: { client: { external: ['@acme/ui'] } } }),
     )
+    await writeFile(path.join(fixture, 'dist/client.js'), 'require("@deepseek-ai/dsh-client-ui-slots")')
     const errors = (await checkHostDeps({ root: fixture })).errors
     assert.ok(errors.some((error: string) => error.includes('production dependencies')))
     assert.ok(errors.some((error: string) => error.includes('@acme/ui')))
