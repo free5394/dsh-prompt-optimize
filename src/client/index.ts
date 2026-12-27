@@ -1,10 +1,10 @@
-import { Component, createElement as h, Fragment, type ComponentType, type ErrorInfo, type ReactNode } from 'react'
+import { Component, createElement as h, type ComponentType, type ErrorInfo, type ReactNode } from 'react'
 import { PANEL_ID } from '../shared/contract.ts'
 import { en, NS, zh, type MessageKey, type Translate } from './locales.ts'
 
 type Disposer = () => void
 
-type ClientContext = {
+export type ClientContext = {
   effect(callback: () => Disposer | void, label?: string): void
   locale: {
     register(namespace: string, dictionaries: { en: typeof en; zh: typeof zh }): Disposer
@@ -12,7 +12,7 @@ type ClientContext = {
   }
   slots: {
     inject(name: string, factory: () => Disposer): Disposer
-    register(options: Record<string, unknown>, component: ComponentType<never>): Disposer
+    register(options: Record<string, unknown>, component: ComponentType<SlotProps & IconProps>): Disposer
   }
 }
 
@@ -98,16 +98,20 @@ const styles = `
 }
 `
 
-function injectStyles(): string {
-  if (typeof document === 'undefined') return styles
+function injectStyles(): Disposer {
+  if (typeof document === 'undefined') return () => {}
   let style = document.getElementById(STYLE_ID) as HTMLStyleElement | null
+  const fresh = style === null
   if (!style) {
     style = document.createElement('style')
     style.id = STYLE_ID
     document.head.append(style)
   }
   if (style.textContent !== styles) style.textContent = styles
-  return styles
+  const installed = style
+  return () => {
+    if (fresh) installed.remove()
+  }
 }
 
 function fallbackTranslate(key: MessageKey): string {
@@ -132,7 +136,7 @@ function Mark({ size = 21 }: { size?: number }): ReactNode {
   )
 }
 
-/** Decorative prompt sheet: every color resolves through a host alias token. */
+/** 装饰性提示词纸面：所有颜色都通过宿主别名令牌解析。 */
 function PromptSketch(): ReactNode {
   return h(
     'svg',
@@ -154,16 +158,16 @@ function PromptSketch(): ReactNode {
 type BoundaryProps = { t: Translate; children?: ReactNode }
 type BoundaryState = { failed: boolean }
 
-/** Keeps a rendering failure inside the workspace instead of taking down the host shell. */
+/** 把渲染失败留在工作台内部，避免拖垮宿主外壳。 */
 export class StudioErrorBoundary extends Component<BoundaryProps, BoundaryState> {
   state: BoundaryState = { failed: false }
 
-  static getDerivedStateFromError(): BoundaryState {
+  static getDerivedStateFromError(_error: unknown): BoundaryState {
     return { failed: true }
   }
 
   componentDidCatch(_error: Error, _info: ErrorInfo): void {
-    // The fallback is the visible report; the host console remains free of boundary noise.
+    // 兜底界面已是可见报告，宿主控制台不再额外输出边界噪音。
   }
 
   render(): ReactNode {
@@ -270,21 +274,19 @@ export function PromptStudioIcon({ size = 20 }: IconProps): ReactNode {
   )
 }
 
-/** Browser entry: registers live bilingual dictionaries, the keyed main view, and its sidebar row. */
 /** Read the host-owned style text for contrast checks without duplicating it. */
 export function shellStyles(): string {
   return styles
 }
 
+/** 浏览器入口：注册实时双语字典、按 key 绑定的主视图及其侧栏入口。 */
 export function apply(ctx: ClientContext): void {
-  injectStyles()
+  ctx.effect(() => injectStyles(), 'prompt-studio: styles')
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'prompt-studio: dictionaries')
   const t = ctx.locale.bind(NS)
   ctx.effect(
     () =>
-      ctx.slots.inject('main', () =>
-        ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS }, PromptStudioPage as ComponentType<never>),
-      ),
+      ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS }, PromptStudioPage)),
     'prompt-studio: main view',
   )
   ctx.effect(
@@ -292,11 +294,9 @@ export function apply(ctx: ClientContext): void {
       ctx.slots.inject('sidebar.panellist', () =>
         ctx.slots.register(
           { name: 'sidebar.panellist', id: PANEL_ID, order: 20, locale: NS, label: () => t('panelTitle') },
-          PromptStudioIcon as ComponentType<never>,
+          PromptStudioIcon,
         ),
       ),
     'prompt-studio: sidebar entry',
   )
 }
-
-export { Fragment }

@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { apply, PromptStudioIcon, PromptStudioPage, shellStyles, StudioErrorBoundary } from '../src/client/index.ts'
 import { en, NS, zh, type Translate } from '../src/client/locales.ts'
 import { PANEL_ID } from '../src/shared/contract.ts'
+import { createClientHost } from './fixtures/client-host.ts'
 
 const translateZh: Translate = (key) => zh[key]
 const translateEn: Translate = (key) => en[key]
@@ -53,56 +54,28 @@ test('渲染错误保留壳内兜底，正常内容可提取', () => {
 })
 
 test('主面板与侧栏同键注册，生命周期可分离释放', () => {
-  type Registered = { name?: string; key?: string; id?: string; locale?: string; label?: () => string }
-  const registrations: Registered[] = []
-  const scrapped: (() => void)[] = []
-  let dictionaryCount = 0
-  type Disposer = () => void
-  const ctx = {
-    effect(callback: () => Disposer | void) {
-      const dispose = callback()
-      if (dispose) scrapped.push(dispose)
-    },
-    locale: {
-      register(namespace: string, dictionaries: { en: object; zh: object }): Disposer {
-        assert.equal(namespace, NS)
-        assert.equal(dictionaries.en, en)
-        assert.equal(dictionaries.zh, zh)
-        dictionaryCount += 1
-        return () => {
-          dictionaryCount -= 1
-        }
-      },
-      bind(namespace: string): Translate {
-        assert.equal(namespace, NS)
-        return translateZh
-      },
-    },
-    slots: {
-      inject(name: string, factory: () => Disposer): Disposer {
-        assert.ok(['main', 'sidebar.panellist'].includes(name))
-        return factory()
-      },
-      register(options: Registered): Disposer {
-        registrations.push(options)
-        return () => {
-          registrations.splice(registrations.indexOf(options), 1)
-        }
-      },
-    },
-  }
-  apply(ctx)
-  assert.equal(dictionaryCount, 1)
-  assert.equal(registrations.length, 2)
-  assert.equal(registrations[0].name, 'main')
-  assert.equal(registrations[0].key, PANEL_ID)
-  assert.equal(registrations[1].name, 'sidebar.panellist')
-  assert.equal(registrations[1].id, PANEL_ID)
-  assert.equal(registrations[1].label?.(), zh.panelTitle)
-  assert.equal(registrations[0]?.locale, NS)
-  for (const dispose of scrapped.toReversed()) dispose()
-  assert.equal(dictionaryCount, 0)
-  assert.equal(registrations.length, 0)
+  const host = createClientHost(translateZh)
+  apply(host.ctx)
+  assert.equal(host.dictionaryCount, 1)
+  assert.equal(host.registrations.length, 2)
+  assert.equal(host.registrations[0]?.name, 'main')
+  assert.equal(host.registrations[0]?.key, PANEL_ID)
+  assert.equal(host.registrations[1]?.name, 'sidebar.panellist')
+  assert.equal(host.registrations[1]?.id, PANEL_ID)
+  assert.equal(host.registrations[1]?.label?.(), zh.panelTitle)
+  assert.equal(host.registrations[0]?.locale, NS)
+  assert.deepEqual(host.effectLabels, [
+    'prompt-studio: styles',
+    'prompt-studio: dictionaries',
+    'prompt-studio: main view',
+    'prompt-studio: sidebar entry',
+  ])
+  host.disposeOne('prompt-studio: main view')
+  assert.equal(host.registrations.length, 1)
+  assert.equal(host.dictionaryCount, 1)
+  host.dispose()
+  assert.equal(host.dictionaryCount, 0)
+  assert.equal(host.registrations.length, 0)
 })
 
 test('渲染内容保持语义化章节和装饰隐藏', () => {
