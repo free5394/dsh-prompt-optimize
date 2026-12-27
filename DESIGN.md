@@ -1,0 +1,180 @@
+# 视觉规范
+
+> 活文档。只记跨版本稳定的界面方向、语义配色与来源纪律；不写内部函数、行号或不稳定的布局实现。此处是 M0 视觉初稿，#15 负责高保真定稿与人工拍板。
+
+## 视觉方向
+
+深海蓝深色画布配蓝色主强调，界面像一间安静的写作与校对台。背景用低对比渐变与留白，正文用高对比中性色；装饰只在边缘出现，不挤占阅读区。全部颜色经由宿主语义令牌跟随亮暗主题。
+
+## 结构约定
+
+- 侧栏条：短名与单色线条/实心混合图标；选中状态继承宿主底色，不画独立侧栏。
+- 工作台：左对齐，叙事区最大宽度约 1040px。标题紧字距，说明低一级文字色。
+- 第一屏：品牌标记 → 双列 Hero → 底部状态说明；390px 窄屏收为单列。
+- 视觉隐喻：纸张、注意力星芒与输入光标。预览与窗口内壳不替代未来业务组件。
+- 本票不实现业务表单、结果卡片、版本列表；这些随业务票在共享原语上组合。
+
+## 令牌纪律
+
+- 颜色、表面、文字、描边、状态与按钮只引用宿主实际导出的 `--dsw-alias-*` 令牌。
+- 先选语义角色（base、card、label、border、brand、state），不靠明暗各自补色。
+- `DESIGN.md` 令牌区由 `pnpm run export:tokens` 从实际宿主版本导出，不手改；docs-sync 将声明集合与真实宿主导出的 `docs/evidence/host-tokens.json` 基线逐项比对。
+- 字体、字号与圆角刻度在 #15 借真实亮/暗截图定稿；本票只给定方向，不冻结像素刻度。
+
+## 宿主 0.3.0-rc.5 令牌基线
+
+<!-- tokens:start -->
+<!-- 以下内容由 pnpm run export:tokens 从实际 DSH 安装导出；禁止手改令牌表。 -->
+<!-- @deepseek-ai/dsh 0.3.0-rc.5 · @deepseek-ai/dsh-client-ui-theme 0.3.0-rc.5 -->
+
+| 令牌                                                   | 源声明值                                                                                       | 源表                  |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------- | --------------------- |
+| `--dsw-alias-settings-card-fill`                       | `var(--dsw-alias-bg-layer-2)`                                                                  | `base.css`            |
+| `--dsw-alias-settings-card-stroke`                     | `var(--dsw-alias-border-l4)`                                                                   | `base.css`            |
+| `--dsw-alias-bg-base`                                  | `var(--dsw-static-neutral-bluish-950)`                                                         | `design-platform.css` |
+| `--dsw-alias-bg-document-preview`                      | `var(--dsw-static-neutral-bluish-950)`                                                         | `design-platform.css` |
+| `--dsw-alias-bg-document-selection`                    | `color-mix(in srgb, var(--dsw-static-blue-500) 40%, transparent)`                              | `design-platform.css` |
+| `--dsw-alias-bg-presentation-stage`                    | `var(--dsw-static-neutral-1000)`                                                               | `design-platform.css` |
+| `--dsw-alias-label-document-preview`                   | `var(--dsw-static-neutral-bluish-300)`                                                         | `design-platform.css` |
+| `--dsw-alias-bg-layer-1`                               | `var(--dsw-static-neutral-bluish-875)`                                                         | `design-platform.css` |
+| `--dsw-alias-bg-layer-2`                               | `var(--dsw-static-neutral-bluish-850)`                                                         | `design-platform.css` |
+| `--dsw-alias-bg-layer-3`                               | `var(--dsw-static-neutral-bluish-800)`                                                         | `design-platform.css` |
+| `--dsw-alias-bg-mask-1`                                | `rgba(0, 0, 0, 0.5)`                                                                           | `design-platform.css` |
+| `--dsw-alias-bg-mask-2`                                | `rgba(0, 0, 0, 0.2)`                                                                           | `design-platform.css` |
+| `--dsw-alias-bg-mask-3`                                | `rgba(0, 0, 0, 0.48)`                                                                          | `design-platform.css` |
+| `--dsw-alias-bg-mask-photo`                            | `rgba(0, 0, 0, 0.88)`                                                                          | `design-platform.css` |
+| `--dsw-alias-bg-mask-drop`                             | `rgba(39, 39, 48, 0.7)`                                                                        | `design-platform.css` |
+| `--dsw-alias-bg-module-platform`                       | `var(--dsw-static-neutral-bluish-800)`                                                         | `design-platform.css` |
+| `--dsw-alias-appearance-selected-fill`                 | `var(--dsw-alias-button-ghost-active-fill)`                                                    | `design-platform.css` |
+| `--dsw-alias-appearance-selected-border`               | `var(--dsw-static-neutral-bluish-500)`                                                         | `design-platform.css` |
+| `--dsw-alias-bg-multi-select`                          | `var(--dsw-static-neutral-850)`                                                                | `design-platform.css` |
+| `--dsw-alias-bg-overlay`                               | `var(--dsw-static-neutral-bluish-700)`                                                         | `design-platform.css` |
+| `--dsw-alias-bg-skeleton`                              | `rgba(255, 255, 255, 0.08)`                                                                    | `design-platform.css` |
+| `--dsw-alias-border-inverted2`                         | `rgba(255, 255, 255, 0.08)`                                                                    | `design-platform.css` |
+| `--dsw-alias-border-inverted`                          | `rgba(255, 255, 255, 0.06)`                                                                    | `design-platform.css` |
+| `--dsw-alias-border-l1`                                | `rgba(255, 255, 255, 0.06)`                                                                    | `design-platform.css` |
+| `--dsw-alias-border-l2-darkmode-thin`                  | `rgba(255, 255, 255, 0.06)`                                                                    | `design-platform.css` |
+| `--dsw-alias-border-l2`                                | `rgba(255, 255, 255, 0.12)`                                                                    | `design-platform.css` |
+| `--dsw-alias-border-l3`                                | `rgba(255, 255, 255, 0.16)`                                                                    | `design-platform.css` |
+| `--dsw-alias-border-l4`                                | `rgba(255, 255, 255, 0.2)`                                                                     | `design-platform.css` |
+| `--dsw-alias-border-selected`                          | `var(--dsw-static-neutral-bluish-400)`                                                         | `design-platform.css` |
+| `--dsw-alias-brand-primary-invert`                     | `var(--dsw-static-neutral-bluish-50)`                                                          | `design-platform.css` |
+| `--dsw-alias-brand-primary-new-colorprimary-new-color` | `var(--dsw-static-deepseek-450)`                                                               | `design-platform.css` |
+| `--dsw-alias-brand-primary`                            | `var(--dsw-static-neutral-bluish-50)`                                                          | `design-platform.css` |
+| `--dsw-alias-brand-text`                               | `var(--dsw-static-neutral-bluish-50)`                                                          | `design-platform.css` |
+| `--dsw-alias-button-contrast-fill`                     | `var(--dsw-static-neutral-bluish-50)`                                                          | `design-platform.css` |
+| `--dsw-alias-button-elevated-fill`                     | `var(--dsw-static-neutral-bluish-750)`                                                         | `design-platform.css` |
+| `--dsw-alias-button-floating-fill`                     | `var(--dsw-static-neutral-bluish-850)`                                                         | `design-platform.css` |
+| `--dsw-alias-button-floating-hover`                    | `var(--dsw-static-neutral-bluish-800)`                                                         | `design-platform.css` |
+| `--dsw-alias-button-ghost-active-border`               | `var(--dsw-static-neutral-bluish-600)`                                                         | `design-platform.css` |
+| `--dsw-alias-button-ghost-active-fill`                 | `var(--dsw-static-neutral-bluish-750)`                                                         | `design-platform.css` |
+| `--dsw-alias-button-ghost-active-hover`                | `var(--dsw-static-neutral-bluish-700)`                                                         | `design-platform.css` |
+| `--dsw-alias-button-info-fill`                         | `var(--dsw-static-deepseek-400)`                                                               | `design-platform.css` |
+| `--dsw-alias-button-info-hover`                        | `var(--dsw-static-deepseek-500)`                                                               | `design-platform.css` |
+| `--dsw-alias-button-primary-dimmed`                    | `var(--dsw-static-neutral-bluish-750)`                                                         | `design-platform.css` |
+| `--dsw-alias-button-primary-fill`                      | `var(--dsw-alias-brand-primary)`                                                               | `design-platform.css` |
+| `--dsw-alias-button-primary-hover`                     | `var(--dsw-static-neutral-bluish-100)`                                                         | `design-platform.css` |
+| `--dsw-alias-button-tool-bar-fill-invisible`           | `rgba(31, 31, 31, 0.36)`                                                                       | `design-platform.css` |
+| `--dsw-alias-button-tool-bar-fill`                     | `rgba(84, 85, 87, 0.5)`                                                                        | `design-platform.css` |
+| `--dsw-alias-button-tool-bar-hover`                    | `rgba(84, 85, 87, 0.6)`                                                                        | `design-platform.css` |
+| `--dsw-alias-card-fill`                                | `var(--dsw-static-neutral-850)`                                                                | `design-platform.css` |
+| `--dsw-alias-card-fill-hover`                          | `var(--dsw-static-neutral-800)`                                                                | `design-platform.css` |
+| `--dsw-alias-card-tile-fill`                           | `color-mix(in srgb, var(--dsw-static-neutral-00) 5%, transparent)`                             | `design-platform.css` |
+| `--dsw-alias-chart-messages`                           | `var(--dsw-static-blue-450)`                                                                   | `design-platform.css` |
+| `--dsw-alias-chart-system`                             | `var(--dsw-static-neutral-bluish-400)`                                                         | `design-platform.css` |
+| `--dsw-alias-chart-tools`                              | `var(--dsw-static-violet-400)`                                                                 | `design-platform.css` |
+| `--dsw-alias-hovercard-bg`                             | `var(--dsw-static-neutral-bluish-850)`                                                         | `design-platform.css` |
+| `--dsw-alias-hovercard-label-primary`                  | `var(--dsw-static-neutral-bluish-00)`                                                          | `design-platform.css` |
+| `--dsw-alias-hovercard-label-secondary`                | `var(--dsw-static-neutral-bluish-300)`                                                         | `design-platform.css` |
+| `--dsw-alias-hovercard-label-tertiary`                 | `var(--dsw-static-neutral-bluish-400)`                                                         | `design-platform.css` |
+| `--dsw-alias-hovercard-state-done`                     | `var(--dsw-static-violet-400)`                                                                 | `design-platform.css` |
+| `--dsw-alias-hovercard-state-error`                    | `var(--dsw-static-red-400)`                                                                    | `design-platform.css` |
+| `--dsw-alias-illustration-background`                  | `var(--dsw-static-neutral-bluish-850)`                                                         | `design-platform.css` |
+| `--dsw-alias-illustration-backing`                     | `var(--dsw-static-neutral-bluish-750)`                                                         | `design-platform.css` |
+| `--dsw-alias-illustration-detail`                      | `var(--dsw-static-neutral-bluish-600)`                                                         | `design-platform.css` |
+| `--dsw-alias-illustration-inset`                       | `var(--dsw-alias-illustration-backing)`                                                        | `design-platform.css` |
+| `--dsw-alias-illustration-shadow`                      | `var(--dsw-alias-illustration-backing)`                                                        | `design-platform.css` |
+| `--dsw-alias-illustration-surface`                     | `var(--dsw-static-neutral-bluish-700)`                                                         | `design-platform.css` |
+| `--dsw-alias-interactive-bg-active`                    | `rgba(255, 255, 255, 0.14)`                                                                    | `design-platform.css` |
+| `--dsw-alias-interactive-bg-hover-accent`              | `rgba(255, 255, 255, 0.24)`                                                                    | `design-platform.css` |
+| `--dsw-alias-interactive-bg-hover-danger`              | `rgba(242, 90, 90, 0.15)`                                                                      | `design-platform.css` |
+| `--dsw-alias-interactive-bg-hover-solid`               | `var(--dsw-static-neutral-bluish-800)`                                                         | `design-platform.css` |
+| `--dsw-alias-interactive-bg-hover`                     | `rgba(255, 255, 255, 0.08)`                                                                    | `design-platform.css` |
+| `--dsw-alias-json-tree-hover`                          | `rgb(232 234 237 / 5%)`                                                                        | `design-platform.css` |
+| `--dsw-alias-json-tree-icon`                           | `#9aa0a6`                                                                                      | `design-platform.css` |
+| `--dsw-alias-json-tree-keyword`                        | `#99c8ff`                                                                                      | `design-platform.css` |
+| `--dsw-alias-json-tree-number`                         | `#99c8ff`                                                                                      | `design-platform.css` |
+| `--dsw-alias-json-tree-property`                       | `#5db0d7`                                                                                      | `design-platform.css` |
+| `--dsw-alias-json-tree-punctuation`                    | `#e8eaed`                                                                                      | `design-platform.css` |
+| `--dsw-alias-json-tree-string`                         | `#f28b82`                                                                                      | `design-platform.css` |
+| `--dsw-alias-label-caption`                            | `var(--dsw-static-neutral-bluish-600)`                                                         | `design-platform.css` |
+| `--dsw-alias-label-deep-diving`                        | `color-mix(in srgb, var(--dsw-static-deepseek-450) 55%, var(--dsw-static-neutral-bluish-400))` | `design-platform.css` |
+| `--dsw-alias-label-deep-diving-shimmer`                | `color-mix(in srgb, var(--dsw-static-blue-300) 65%, var(--dsw-static-deepseek-400))`           | `design-platform.css` |
+| `--dsw-alias-label-dimmed`                             | `var(--dsw-static-neutral-bluish-750)`                                                         | `design-platform.css` |
+| `--dsw-alias-label-on-color`                           | `var(--dsw-static-neutral-bluish-00)`                                                          | `design-platform.css` |
+| `--dsw-alias-label-primary-bluish`                     | `var(--dsw-static-neutral-bluish-50)`                                                          | `design-platform.css` |
+| `--dsw-alias-label-primary-dimmed`                     | `var(--dsw-static-neutral-bluish-100)`                                                         | `design-platform.css` |
+| `--dsw-alias-label-primary-foreground`                 | `var(--dsw-static-neutral-bluish-1000)`                                                        | `design-platform.css` |
+| `--dsw-alias-label-primary-inverted`                   | `var(--dsw-static-neutral-bluish-800)`                                                         | `design-platform.css` |
+| `--dsw-alias-label-primary`                            | `var(--dsw-static-neutral-bluish-50)`                                                          | `design-platform.css` |
+| `--dsw-alias-label-secondary`                          | `var(--dsw-static-neutral-bluish-300)`                                                         | `design-platform.css` |
+| `--dsw-alias-label-shimmer`                            | `color-mix(in srgb, var(--dsw-static-neutral-00) 45%, transparent)`                            | `design-platform.css` |
+| `--dsw-alias-label-tertiary`                           | `var(--dsw-static-neutral-bluish-400)`                                                         | `design-platform.css` |
+| `--dsw-alias-menu-icon`                                | `var(--dsw-alias-label-primary-dimmed)`                                                        | `design-platform.css` |
+| `--dsw-alias-link`                                     | `var(--dsw-static-deepseek-400)`                                                               | `design-platform.css` |
+| `--dsw-alias-markdown-citation`                        | `var(--dsw-static-neutral-bluish-800)`                                                         | `design-platform.css` |
+| `--dsw-alias-markdown-code-block-banner`               | `var(--dsw-static-neutral-bluish-850)`                                                         | `design-platform.css` |
+| `--dsw-alias-markdown-code-block`                      | `var(--dsw-static-neutral-bluish-900)`                                                         | `design-platform.css` |
+| `--dsw-alias-markdown-code-segment-selected`           | `var(--dsw-static-neutral-bluish-800)`                                                         | `design-platform.css` |
+| `--dsw-alias-markdown-code-segment-unselected`         | `var(--dsw-static-neutral-bluish-900)`                                                         | `design-platform.css` |
+| `--dsw-alias-markdown-inline-code`                     | `var(--dsw-static-neutral-800)`                                                                | `design-platform.css` |
+| `--dsw-alias-markdown-placeholder`                     | `var(--dsw-static-neutral-bluish-850)`                                                         | `design-platform.css` |
+| `--dsw-alias-markdown-tag`                             | `var(--dsw-static-neutral-bluish-850)`                                                         | `design-platform.css` |
+| `--dsw-alias-scrollbar-bg-l1`                          | `var(--dsw-static-neutral-700)`                                                                | `design-platform.css` |
+| `--dsw-alias-scrollbar-bg-l2`                          | `var(--dsw-static-neutral-600)`                                                                | `design-platform.css` |
+| `--dsw-alias-scrollbar-hover-l1`                       | `var(--dsw-static-neutral-600)`                                                                | `design-platform.css` |
+| `--dsw-alias-scrollbar-hover-l2`                       | `var(--dsw-static-neutral-550)`                                                                | `design-platform.css` |
+| `--dsw-alias-state-business-primary`                   | `var(--dsw-static-deepseek-400)`                                                               | `design-platform.css` |
+| `--dsw-alias-state-business-tertiary`                  | `var(--dsw-static-deepseek-800)`                                                               | `design-platform.css` |
+| `--dsw-alias-code-diff-added`                          | `var(--dsw-static-green-500-a12)`                                                              | `design-platform.css` |
+| `--dsw-alias-code-diff-deleted`                        | `var(--dsw-static-red-400-a12)`                                                                | `design-platform.css` |
+| `--dsw-alias-file-diff-added-bg`                       | `rgb(31, 49, 36)`                                                                              | `design-platform.css` |
+| `--dsw-alias-file-diff-added-gutter`                   | `rgb(19, 32, 22)`                                                                              | `design-platform.css` |
+| `--dsw-alias-file-diff-added-marker`                   | `rgb(65, 201, 119)`                                                                            | `design-platform.css` |
+| `--dsw-alias-file-diff-deleted-bg`                     | `rgb(60, 31, 27)`                                                                              | `design-platform.css` |
+| `--dsw-alias-file-diff-deleted-gutter`                 | `rgb(40, 19, 14)`                                                                              | `design-platform.css` |
+| `--dsw-alias-file-diff-deleted-marker`                 | `rgb(250, 66, 62)`                                                                             | `design-platform.css` |
+| `--dsw-alias-state-done-primary`                       | `var(--dsw-static-violet-400)`                                                                 | `design-platform.css` |
+| `--dsw-alias-state-error-primary`                      | `var(--dsw-static-red-400)`                                                                    | `design-platform.css` |
+| `--dsw-alias-state-error-secondary`                    | `var(--dsw-static-red-400)`                                                                    | `design-platform.css` |
+| `--dsw-alias-state-idle-primary`                       | `var(--dsw-static-neutral-600)`                                                                | `design-platform.css` |
+| `--dsw-alias-state-success-primary`                    | `var(--dsw-static-green-500)`                                                                  | `design-platform.css` |
+| `--dsw-alias-state-success-secondary`                  | `var(--dsw-static-green-400)`                                                                  | `design-platform.css` |
+| `--dsw-alias-state-success-tertiary`                   | `var(--dsw-static-green-900)`                                                                  | `design-platform.css` |
+| `--dsw-alias-state-warn-label`                         | `var(--dsw-static-amber-600)`                                                                  | `design-platform.css` |
+| `--dsw-alias-state-warn-primary`                       | `var(--dsw-static-amber-500)`                                                                  | `design-platform.css` |
+| `--dsw-alias-state-warn-secondary`                     | `var(--dsw-static-amber-400)`                                                                  | `design-platform.css` |
+| `--dsw-alias-state-warn-tertiary`                      | `var(--dsw-static-amber-900)`                                                                  | `design-platform.css` |
+| `--dsw-alias-switch-thumb`                             | `var(--dsw-static-neutral-bluish-400)`                                                         | `design-platform.css` |
+| `--dsw-alias-toast-action`                             | `var(--dsw-static-deepseek-400)`                                                               | `design-platform.css` |
+| `--dsw-alias-toast-bg`                                 | `var(--dsw-static-neutral-bluish-750)`                                                         | `design-platform.css` |
+| `--dsw-alias-toast-label`                              | `var(--dsw-static-neutral-bluish-00)`                                                          | `design-platform.css` |
+| `--dsw-alias-tooltip-bg`                               | `var(--dsw-static-neutral-bluish-750)`                                                         | `design-platform.css` |
+| `--dsw-alias-tooltip-key-bg`                           | `color-mix(in srgb, var(--dsw-alias-tooltip-bg), white 18%)`                                   | `design-platform.css` |
+| `--dsw-alias-tooltip-label`                            | `var(--dsw-static-neutral-bluish-00)`                                                          | `design-platform.css` |
+| `--dsw-alias-trajectory-accent`                        | `var(--dsw-static-blue-500)`                                                                   | `design-platform.css` |
+| `--dsw-alias-turn-trigger-bg`                          | `var(--dsw-alias-interactive-bg-hover)`                                                        | `design-platform.css` |
+| `--dsw-alias-turn-trigger-bg-hover`                    | `var(--dsw-alias-interactive-bg-active)`                                                       | `design-platform.css` |
+| `--dsw-alias-menu-group-header-fill`                   | `rgba(48, 49, 54, 0.94)`                                                                       | `design-platform.css` |
+| `--dsw-alias-onboarding-accent`                        | `rgb(57, 100, 254)`                                                                            | `onboarding.css`      |
+| `--dsw-alias-onboarding-card-fill`                     | `color-mix(in srgb, var(--dsw-static-neutral-bluish-850) 80%, transparent)`                    | `onboarding.css`      |
+| `--dsw-alias-onboarding-secondary-fill`                | `rgb(72, 73, 76)`                                                                              | `onboarding.css`      |
+| `--dsw-alias-onboarding-checkbox-border`               | `var(--dsw-alias-border-l2)`                                                                   | `onboarding.css`      |
+
+<!-- tokens:end -->
+
+## 展示资源
+
+包图标是 36×36 蓝色底、白色星芒与加号的纯矢量；在亮暗背景上保持不变。预览为 640×360 16:9 暗色场景，无文本节点，仅表达工作台方向。
+
+历史设计与交付快照位于 `docs/dev/`，不维护、不覆盖本规范。

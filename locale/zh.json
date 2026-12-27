@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "提示词优化与评估",
+    "description": "澄清优化意图、对照修改前后，在一个独立的工作台里打磨提示词。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}

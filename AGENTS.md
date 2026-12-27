@@ -11,3 +11,11 @@ Default five-role vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `
 ### Domain docs
 
 Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+## 文档同更与快照纪律
+
+1. 改对外配置、Agent 工具、Skill、共享术语、视觉规范或架构决策时，在同一个 PR 更新相应的四份活文档。
+2. 只改内部实现或尚未成为对外语义的细节，不改四份活文档；临时阶段记录留在交付证据或 PR，不生成野生设计文档。
+3. `docs/dev/` 是只读历史快照，不随实现滚动维护；完整语义校准放在 M6/#14。所有说明资源的路径、命令和契约必须可核验。
+4. 改活文档后跑 `pnpm test`；不通过时修实现或真实语义，不能把失效引用伪装为通过。
+5. 宿主令牌由 `pnpm export:tokens` 刷新；不手改自动生成区，新增/删除配置与能力名同步可验证契约。

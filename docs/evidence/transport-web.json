@@ -1,0 +1,214 @@
+{
+  "hostVersion": "0.3.0-rc.5",
+  "nodeVersion": "v26.15.1",
+  "runtime": "Web + real DSH HTTP/Connection services",
+  "testedDesktop": false,
+  "desktopReason": "本探针未启动 Desktop 载体",
+  "checks": [
+    {
+      "transport": "rpc",
+      "name": "authenticated",
+      "status": 200,
+      "contentType": "application/json",
+      "ok": true,
+      "text": "{\"type\":\"server-response\",\"rpcId\":\"po-probe\",\"result\":{\"ok\":true,\"value\":{\"transport\":\"rpc\",\"endpoint\":\"echo\"}}}"
+    },
+    {
+      "transport": "rpc",
+      "name": "bad-value",
+      "status": 200,
+      "contentType": "application/json",
+      "ok": true,
+      "text": "{\"type\":\"server-response\",\"rpcId\":\"po-probe\",\"result\":{\"ok\":false,\"error\":{\"code\":\"probe/bad-request\",\"message\":\"Unexpected probe payload\",\"details\":{}}}}"
+    },
+    {
+      "transport": "rpc",
+      "name": "unauthenticated",
+      "status": 401,
+      "ok": true
+    },
+    {
+      "transport": "rpc",
+      "name": "wrong-method",
+      "status": 404,
+      "ok": true
+    },
+    {
+      "transport": "rpc",
+      "name": "endpoint-mismatch",
+      "status": 200,
+      "contentType": "application/json",
+      "ok": true,
+      "text": "{\"type\":\"server-response\",\"rpcId\":\"po-probe\",\"result\":{\"ok\":false,\"error\":{\"code\":\"gateway/bad-request\",\"message\":\"method \\\"other\\\" does not match endpoint \\\"echo\\\"\",\"details\":{\"issues\":[]}}}}"
+    },
+    {
+      "transport": "rpc",
+      "name": "invalid-envelope",
+      "status": 200,
+      "ok": true
+    },
+    {
+      "transport": "rpc",
+      "name": "post-disposal-session",
+      "status": 200,
+      "ok": true
+    },
+    {
+      "transport": "rpc",
+      "name": "after-dispose",
+      "status": 404,
+      "ok": true
+    },
+    {
+      "transport": "sse",
+      "name": "authenticated-sse",
+      "status": 200,
+      "contentType": "text/event-stream; charset=utf-8",
+      "ok": true,
+      "text": "id: 1\nevent: chunk\ndata: {\"text\":\"prompt-studio\"}\n\nevent: done\ndata: [DONE]\n\n"
+    },
+    {
+      "transport": "sse",
+      "name": "bad-value",
+      "status": 400,
+      "contentType": "text/plain;charset=UTF-8",
+      "ok": true,
+      "text": "invalid payload"
+    },
+    {
+      "transport": "sse",
+      "name": "bad-json",
+      "status": 400,
+      "contentType": "text/plain;charset=UTF-8",
+      "ok": true,
+      "text": "invalid JSON"
+    },
+    {
+      "transport": "sse",
+      "name": "over-route-cap",
+      "status": 413,
+      "contentType": "text/plain;charset=UTF-8",
+      "ok": true,
+      "text": "payload too large"
+    },
+    {
+      "transport": "sse",
+      "name": "unauthenticated",
+      "status": 401,
+      "ok": true
+    },
+    {
+      "transport": "sse",
+      "name": "foreign-origin",
+      "status": 403,
+      "ok": true
+    },
+    {
+      "transport": "sse",
+      "name": "tampered-cookie",
+      "status": 401,
+      "ok": true
+    },
+    {
+      "transport": "sse",
+      "name": "after-dispose",
+      "status": 404,
+      "ok": true
+    },
+    {
+      "transport": "raw",
+      "name": "authenticated-sse",
+      "status": 200,
+      "contentType": "text/event-stream; charset=utf-8",
+      "ok": true,
+      "text": "id: 1\nevent: chunk\ndata: {\"text\":\"prompt-studio\"}\n\nevent: done\ndata: [DONE]\n\n"
+    },
+    {
+      "transport": "raw",
+      "name": "bad-value",
+      "status": 400,
+      "contentType": null,
+      "ok": true,
+      "text": "invalid payload"
+    },
+    {
+      "transport": "raw",
+      "name": "bad-json",
+      "status": 400,
+      "contentType": null,
+      "ok": true,
+      "text": "invalid JSON"
+    },
+    {
+      "transport": "raw",
+      "name": "over-route-cap",
+      "status": 413,
+      "contentType": null,
+      "ok": true,
+      "text": "payload too large"
+    },
+    {
+      "transport": "raw",
+      "name": "unauthenticated",
+      "status": 401,
+      "ok": true
+    },
+    {
+      "transport": "raw",
+      "name": "foreign-origin",
+      "status": 403,
+      "ok": true
+    },
+    {
+      "transport": "raw",
+      "name": "tampered-cookie",
+      "status": 401,
+      "ok": true
+    },
+    {
+      "transport": "raw",
+      "name": "after-dispose",
+      "status": 404,
+      "ok": true
+    }
+  ],
+  "cleanup": "disposed + scratch removed",
+  "exchanges": [
+    {
+      "for": "rpc",
+      "status": 303,
+      "redirect": true,
+      "cookies": 1
+    },
+    {
+      "for": "sse",
+      "status": 303,
+      "redirect": true,
+      "cookies": 1
+    },
+    {
+      "for": "raw",
+      "status": 303,
+      "redirect": true,
+      "cookies": 1
+    }
+  ],
+  "events": [
+    {
+      "registration": ["unary", "echo"],
+      "transport": "rpc.handle"
+    },
+    {
+      "registration": ["unary", "echo"],
+      "transport": "rpc.handle"
+    },
+    {
+      "registration": ["stream", "post"],
+      "transport": "connection.fetch.register"
+    },
+    {
+      "registration": ["stream", "post"],
+      "transport": "webServer.register"
+    }
+  ]
+}

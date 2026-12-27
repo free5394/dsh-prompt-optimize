@@ -1,0 +1,22 @@
+{
+  "en": {
+    "panelTitle": "Prompt Studio",
+    "workspaceTitle": "Prompt Optimize & Evaluate",
+    "eyebrow": "Workbench",
+    "emptyTitle": "A clear place for better prompts",
+    "emptyBody": "The workspace shell is ready. Optimization and evaluation arrive in the next milestones.",
+    "privacyNote": "Local-first defaults are reserved for this workspace; no prompt is sent from this shell.",
+    "errorTitle": "Prompt Studio hit an unexpected error",
+    "retry": "Reload workspace"
+  },
+  "zh": {
+    "panelTitle": "提示词工坊",
+    "workspaceTitle": "提示词优化与评估",
+    "eyebrow": "工作台",
+    "emptyTitle": "给好提示词一个清晰的工作台",
+    "emptyBody": "工作台壳已就绪，优化与评估能力将在后续里程碑接入。",
+    "privacyNote": "本地优先的默认项已为此工作台预留；当前空壳不会发送任何提示词。",
+    "errorTitle": "提示词工坊遇到意外错误",
+    "retry": "重新加载工作台"
+  }
+}
