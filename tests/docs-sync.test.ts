@@ -15,9 +15,11 @@ const livingDocs = [
   'docs/DETAIL.md',
   'docs/DETAIL.zh.md',
 ] as const
+const adrDocs = ['docs/adr/0001-config-privacy-version.md', 'docs/adr/0002-dual-transport-streaming.md'] as const
+const contractDocs = [...livingDocs, ...adrDocs]
 const allowedDocs = new Set([
   'AGENTS.md',
-  ...livingDocs,
+  ...contractDocs,
   'docs/agents/domain.md',
   'docs/agents/issue-tracker.md',
   'docs/agents/triage-labels.md',
@@ -55,7 +57,7 @@ async function checkDocsSync(repository: string): Promise<string[]> {
   const errors: string[] = []
   const docs = new Map(
     await Promise.all(
-      livingDocs.map(async (name) => [name, await readFile(path.join(repository, name), 'utf8')] as const),
+      contractDocs.map(async (name) => [name, await readFile(path.join(repository, name), 'utf8')] as const),
     ),
   )
   const readme = docs.get('README.md') ?? ''
@@ -138,15 +140,14 @@ async function checkDocsSync(repository: string): Promise<string[]> {
   }
 
   for (const file of await markdownFiles(repository)) {
-    if (!allowedDocs.has(file) && !file.startsWith('docs/dev/') && !file.startsWith('docs/adr/'))
-      errors.push(`发现白名单外野生说明文档：${file}`)
+    if (!allowedDocs.has(file) && !file.startsWith('docs/dev/')) errors.push(`发现白名单外野生说明文档：${file}`)
   }
   return errors
 }
 
 async function fixture(): Promise<string> {
   const directory = await mkdtemp(path.join(tmpdir(), 'po-docs-'))
-  for (const file of [...livingDocs, 'package.json', 'docs/evidence/host-tokens.json']) {
+  for (const file of [...contractDocs, 'package.json']) {
     await mkdir(path.dirname(path.join(directory, file)), { recursive: true })
     await cp(path.join(root, file), path.join(directory, file))
   }
@@ -157,7 +158,7 @@ async function fixture(): Promise<string> {
   return directory
 }
 
-test('四份活文档、命令、路径、契约与宿主令牌基线与仓库一致', async () => {
+test('活文档、ADR、命令、路径、契约与宿主令牌基线与仓库一致', async () => {
   assert.deepEqual(await checkDocsSync(root), [])
 })
 
@@ -171,12 +172,21 @@ test('失效路径、伪造命令和野生说明文档会失败', async () => {
       readmePath,
       `${readme}\n[失效链接](./docs/missing.md)\n\`pnpm not-a-script\`\n\`scripts/missing.mjs\`\n`,
     )
+    const adrPath = path.join(directory, 'docs/adr/0002-dual-transport-streaming.md')
+    const adr = await readFile(adrPath, 'utf8')
+    await writeFile(adrPath, `${adr}\n[失效 ADR 链接](../missing.md)\n\`pnpm not-a-script\`\n`)
     await writeFile(path.join(directory, 'docs/wild.md'), '# 野生设计稿\n')
+    await writeFile(path.join(directory, 'docs/adr/9999-wild.md'), '# 野生 ADR\n')
     const errors = await checkDocsSync(directory)
     assert.ok(errors.some((error) => error.includes('链接目标不存在 ./docs/missing.md')))
+    assert.ok(errors.some((error) => error.includes('docs/adr/0002-dual-transport-streaming.md: 链接目标不存在')))
+    assert.ok(
+      errors.some((error) => error.includes('docs/adr/0002-dual-transport-streaming.md: package.json 缺少命令')),
+    )
     assert.ok(errors.some((error) => error.includes('package.json 缺少命令 not-a-script')))
     assert.ok(errors.some((error) => error.includes('引用路径不存在 scripts/missing.mjs')))
     assert.ok(errors.some((error) => error.includes('野生说明文档：docs/wild.md')))
+    assert.ok(errors.some((error) => error.includes('野生说明文档：docs/adr/9999-wild.md')))
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
