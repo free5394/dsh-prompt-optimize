@@ -3,6 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
+import { format as formatMarkdown } from 'prettier'
 
 // 从实际安装的 DSH 包解析，而不是本次会话的工具检出目录。
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -43,7 +44,7 @@ const start = '<!-- tokens:start -->'
 const end = '<!-- tokens:end -->'
 if (!document.includes(start) || !document.includes(end)) throw new Error('DESIGN.md 缺少令牌区边界')
 const updated = document.replace(new RegExp(`${start}[\\s\\S]*?${end}`), `${start}\n${lines.join('\n')}${end}`)
-await writeFile(pathOut, updated, 'utf8')
+await writeFile(pathOut, await formatMarkdown(updated, { filepath: pathOut }), 'utf8')
 const baselinePath = path.join(root, 'docs/evidence/host-tokens.json')
 await mkdir(path.dirname(baselinePath), { recursive: true })
 await writeFile(
