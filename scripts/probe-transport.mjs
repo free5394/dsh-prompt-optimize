@@ -12,6 +12,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { readGitState } from './lib/git-state.mjs'
 import { makeProbe, PROBE } from './lib/probe-host.mjs'
 
+for (const name of ['GIT_DIR', 'GIT_WORK_TREE']) delete process.env[name]
+
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const { commit: sourceCommit, worktreeDirty } = readGitState(repository)
 const installed = process.env.DSH_PACKAGE_PATH ? resolve(process.env.DSH_PACKAGE_PATH) : repository
@@ -28,7 +30,7 @@ const { default: LocalCredentials } = await load('@deepseek-ai/dsh-credentials-l
 const rpcBody = (value) =>
   JSON.stringify({ type: 'client-request', rpcId: 'po-probe', method: PROBE.rpcEndpoint, payload: { value } })
 
-// 独立目录避免受 git hook 与用户 DSH_HOME 影响；退出后销毁临时凭据。
+// 独立目录避免受用户 DSH_HOME 影响；退出后销毁临时凭据。
 const scratch = await mkdtemp(join(tmpdir(), 'po-probe-'))
 process.env.DSH_HOME = scratch
 const ctx = new Context()
