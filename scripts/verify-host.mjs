@@ -54,7 +54,8 @@ const redact = (value) =>
     .replace(/Bearer\s+\S+/g, 'Bearer [redacted]')
 const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
 const sha256 = (value) => createHash('sha256').update(value).digest('hex')
-const sidebarQueryExpression = ({ click = false } = {}) => `(() => {
+/** 生成侧栏入口定位表达式；click 为 true 时点击入口。 */
+const sidebarEntryExpression = ({ click = false } = {}) => `(() => {
   const wanted = '提示词工坊'
   const norm = (value) => (value ?? '').replace(/\\s+/g, ' ').trim()
   const matches = [...document.querySelectorAll('button, a, [role="button"], [role="tab"]')].filter((element) =>
@@ -368,11 +369,11 @@ try {
     '真实宿主页面加载',
   )
   const sidebar = await waitForValue(
-    () => evaluate(sidebarQueryExpression()),
+    () => evaluate(sidebarEntryExpression()),
     (value) => value.found,
     'sidebar.panellist 入口出现',
   )
-  await evaluate(sidebarQueryExpression({ click: true }))
+  await evaluate(sidebarEntryExpression({ click: true }))
   const main = await waitForValue(
     () =>
       evaluate(`(() => {
@@ -398,7 +399,7 @@ try {
       .map((name) => new URL(name).pathname),
     moduleLoaderKeys: Object.keys(globalThis.__ModuleLoader__ ?? {}).sort(),
   })`)
-  const sidebarAfter = await evaluate(sidebarQueryExpression())
+  const sidebarAfter = await evaluate(sidebarEntryExpression())
 
   const consoleText = consoleEvents.map((event) => event.text).join('\n')
   const serverText = `${serverStdout}\n${serverStderr}`
