@@ -84,6 +84,19 @@ test('主面板与侧栏同键注册，生命周期可分离释放', () => {
   assert.equal(host.registrations.length, 0)
 })
 
+test('槽位 disposer 可重复调用，不会误删相邻注册', () => {
+  const host = createClientHost(translateZh)
+  apply(host.ctx)
+  const disposeMain = host.disposeOne('prompt-studio: main view')
+  disposeMain?.()
+  const remaining = host.registrations[0]
+  assert.equal(host.registrations.length, 1)
+  assert.equal(remaining?.name, 'sidebar.panellist')
+  const disposeSidebar = host.disposeOne('prompt-studio: sidebar entry')
+  disposeSidebar?.()
+  assert.equal(host.registrations.length, 0)
+})
+
 test('渲染内容保持语义化章节和装饰隐藏', () => {
   const html = renderToStaticMarkup(React.createElement(PromptStudioPage, { t: translateZh }))
   assert.match(html, /<header class="po-masthead">/)

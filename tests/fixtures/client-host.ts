@@ -11,17 +11,17 @@ export type SlotRegistration = {
   [key: string]: unknown
 }
 
+type EffectRecord = { label: string; dispose: (() => void) | undefined }
+
 /** 可复用的客户端宿主接缝：登记生命周期、语言包与槽位注册，按逆序释放。 */
 export function createClientHost(translate: Translate = (key) => zh[key]) {
   const registrations: SlotRegistration[] = []
-  const disposers: (() => void)[] = []
-  const effectLabels: string[] = []
+  const effects: EffectRecord[] = []
   let dictionaryCount = 0
   const ctx: ClientContext = {
     effect(callback, label) {
       const dispose = callback()
-      if (dispose) disposers.push(dispose)
-      effectLabels.push(label ?? '')
+      effects.push({ label: label ?? '', dispose: dispose ?? undefined })
     },
     locale: {
       register(namespace, dictionaries) {
@@ -46,8 +46,12 @@ export function createClientHost(translate: Translate = (key) => zh[key]) {
       register(options) {
         const entry = options as SlotRegistration
         registrations.push(entry)
+        let disposed = false
         return () => {
-          registrations.splice(registrations.indexOf(entry), 1)
+          if (disposed) return
+          disposed = true
+          const index = registrations.indexOf(entry)
+          if (index !== -1) registrations.splice(index, 1)
         }
       },
     },
@@ -55,18 +59,21 @@ export function createClientHost(translate: Translate = (key) => zh[key]) {
   return {
     ctx,
     registrations,
-    effectLabels,
+    get effectLabels() {
+      return effects.map((effect) => effect.label)
+    },
     get dictionaryCount() {
       return dictionaryCount
     },
     disposeOne(label: string) {
-      const index = effectLabels.indexOf(label)
+      const index = effects.findIndex((effect) => effect.label === label)
       assert.notEqual(index, -1)
-      effectLabels.splice(index, 1)
-      disposers.splice(index, 1)[0]?.()
+      const dispose = effects.splice(index, 1)[0]?.dispose
+      dispose?.()
+      return dispose
     },
     dispose() {
-      for (const dispose of disposers.splice(0).toReversed()) dispose()
+      for (const effect of effects.splice(0).toReversed()) effect.dispose?.()
     },
   }
 }
