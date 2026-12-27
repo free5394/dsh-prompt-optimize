@@ -1,0 +1,1607 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prompt Studio · 工作台高保真交互原型 · #15</title>
+<style>
+/* =====================================================================
+   #15 高保真交互原型 — 单文件静态原型（可丢弃）
+   所有颜色取自本机 DSH 0.3.0-rc.5 @deepseek-ai/dsh-client-ui-theme
+   design-platform.css 的真实 --dsw-alias-* / --dsw-static-* 声明。
+   ===== 以下 TOKENS 区由脚本原样注入，不要手改 ===== */
+/* --dsw-static-* 变量（design-platform.css body{} 原样）*/
+:root {
+  --dsw-static-amber-100: rgb(254, 245, 231);
+  --dsw-static-amber-400: rgb(247, 173, 49);
+  --dsw-static-amber-500: rgb(245, 158, 11);
+  --dsw-static-amber-600: rgb(221, 134, 41);
+  --dsw-static-amber-900: rgb(39, 36, 31);
+  --dsw-static-blue-100: rgb(219, 234, 254);
+  --dsw-static-blue-300: rgb(147, 197, 253);
+  --dsw-static-blue-400: rgb(96, 165, 250);
+  --dsw-static-blue-450: rgb(77, 147, 248);
+  --dsw-static-blue-500: rgb(59, 130, 246);
+  --dsw-static-blue-50: rgb(239, 246, 255);
+  --dsw-static-blue-50p: rgb(234, 243, 255);
+  --dsw-static-blue-600: rgb(37, 99, 235);
+  --dsw-static-blue-75: rgb(229, 240, 255);
+  --dsw-static-blue-800: rgb(30, 64, 175);
+  --dsw-static-blue-900: rgb(14, 48, 116);
+  --dsw-static-blue-950: rgb(23, 37, 84);
+  --dsw-static-deepseek-100: rgb(228, 237, 253);
+  --dsw-static-deepseek-200: rgb(211, 226, 255);
+  --dsw-static-deepseek-300: rgb(183, 200, 254);
+  --dsw-static-deepseek-400: rgb(122, 170, 255);
+  --dsw-static-deepseek-450: rgb(86, 134, 254);
+  --dsw-static-deepseek-500: rgb(65, 118, 230);
+  --dsw-static-deepseek-50: rgb(237, 243, 254);
+  --dsw-static-deepseek-600: rgb(72, 104, 178);
+  --dsw-static-deepseek-700-delete: rgb(47, 76, 143);
+  --dsw-static-deepseek-800: rgb(52, 65, 91);
+  --dsw-static-deepseek-900: rgb(40, 49, 66);
+  --dsw-static-green-100: rgb(230, 250, 237);
+  --dsw-static-green-400: rgb(78, 209, 126);
+  --dsw-static-green-500: rgb(34, 197, 94);
+  --dsw-static-green-500-a08: rgb(34 197 94 / 8%);
+  --dsw-static-green-500-a12: rgb(34 197 94 / 12%);
+  --dsw-static-green-900: rgb(35, 60, 44);
+  --dsw-static-neutral-00: rgb(255, 255, 255);
+  --dsw-static-neutral-1000: rgb(0, 0, 0);
+  --dsw-static-neutral-100: rgb(245, 245, 245);
+  --dsw-static-neutral-150: rgb(237, 237, 237);
+  --dsw-static-neutral-200: rgb(229, 229, 229);
+  --dsw-static-neutral-250: rgb(220, 220, 220);
+  --dsw-static-neutral-300: rgb(212, 212, 212);
+  --dsw-static-neutral-400: rgb(162, 164, 166);
+  --dsw-static-neutral-500: rgb(127, 130, 135);
+  --dsw-static-neutral-50: rgb(250, 250, 250);
+  --dsw-static-neutral-550: rgb(101, 103, 107);
+  --dsw-static-neutral-600: rgb(84, 85, 87);
+  --dsw-static-neutral-700: rgb(60, 60, 61);
+  --dsw-static-neutral-800: rgb(41, 41, 41);
+  --dsw-static-neutral-850: rgb(33, 33, 35);
+  --dsw-static-neutral-900: rgb(15, 15, 15);
+  --dsw-static-neutral-bluish-00: rgb(255, 255, 255);
+  --dsw-static-neutral-bluish-1000: rgb(15, 17, 21);
+  --dsw-static-neutral-bluish-100: rgb(235, 238, 242);
+  --dsw-static-neutral-bluish-150: rgb(233, 236, 242);
+  --dsw-static-neutral-bluish-200: rgb(225, 229, 238);
+  --dsw-static-neutral-bluish-300: rgb(207, 211, 214);
+  --dsw-static-neutral-bluish-310: rgb(202, 210, 219);
+  --dsw-static-neutral-bluish-400: rgb(173, 178, 184);
+  --dsw-static-neutral-bluish-500: rgb(151, 157, 166);
+  --dsw-static-neutral-bluish-50: rgb(249, 250, 251);
+  --dsw-static-neutral-bluish-55: rgb(245, 247, 250);
+  --dsw-static-neutral-bluish-600: rgb(129, 133, 140);
+  --dsw-static-neutral-bluish-60: rgb(245, 246, 247);
+  --dsw-static-neutral-bluish-700: rgb(97, 102, 107);
+  --dsw-static-neutral-bluish-750: rgb(67, 69, 74);
+  --dsw-static-neutral-bluish-75: rgb(241, 243, 245);
+  --dsw-static-neutral-bluish-800: rgb(53, 54, 56);
+  --dsw-static-neutral-bluish-850: rgb(44, 44, 46);
+  --dsw-static-neutral-bluish-875: rgb(35, 35, 36);
+  --dsw-static-neutral-bluish-900: rgb(27, 27, 28);
+  --dsw-static-neutral-bluish-90: rgb(237, 240, 244);
+  --dsw-static-neutral-bluish-950: rgb(21, 21, 23);
+  --dsw-static-red-100: rgb(254, 226, 226);
+  --dsw-static-red-400: rgb(242, 90, 90);
+  --dsw-static-red-400-a12: rgb(242 90 90 / 12%);
+  --dsw-static-red-500: rgb(239, 68, 68);
+  --dsw-static-red-50: rgb(254, 242, 242);
+  --dsw-static-red-600: rgb(236, 19, 19);
+  --dsw-static-red-600-a08: rgb(236 19 19 / 8%);
+  --dsw-static-red-900: rgb(87, 12, 12);
+  --dsw-static-violet-400: rgb(167, 139, 250);
+  --dsw-static-violet-600: rgb(124, 58, 237);
+  --dsw-radius-xs: 4px;
+  --dsw-radius-sm: 8px;
+  --dsw-radius-md: 12px;
+  --dsw-radius-lg: 16px;
+  --dsw-radius-xl: 20px;
+  --dsw-radius-panel: 28px;
+}
+/* 亮色：design-platform.css 第 2 个 body{} 的 135 个 --dsw-alias-* 声明，原样照录 */
+html[data-theme="light"] {
+  --dsw-alias-bg-base: var(--dsw-static-neutral-bluish-00);
+  --dsw-alias-bg-document-preview: var(--dsw-static-neutral-bluish-100);
+  --dsw-alias-bg-document-selection: color-mix(in srgb, var(--dsw-static-blue-500) 40%, transparent);
+  --dsw-alias-bg-presentation-stage: var(--dsw-static-neutral-1000);
+  --dsw-alias-label-document-preview: var(--dsw-static-neutral-bluish-700);
+  --dsw-alias-bg-layer-1: var(--dsw-static-neutral-bluish-00);
+  --dsw-alias-bg-layer-2: var(--dsw-static-neutral-bluish-00);
+  --dsw-alias-bg-layer-3: var(--dsw-static-neutral-bluish-00);
+  --dsw-alias-bg-mask-1: rgba(0, 0, 0, 0.24);
+  --dsw-alias-bg-mask-2: rgba(0, 0, 0, 0.12);
+  --dsw-alias-bg-mask-3: rgba(0, 0, 0, 0.48);
+  --dsw-alias-bg-mask-photo: rgba(0, 0, 0, 0.88);
+  --dsw-alias-bg-mask-drop: rgba(255, 255, 255, 0.7);
+  --dsw-alias-bg-module-platform: var(--dsw-static-neutral-bluish-60);
+  --dsw-alias-appearance-selected-fill: var(--dsw-alias-button-ghost-active-fill);
+  --dsw-alias-appearance-selected-border: var(--dsw-static-neutral-bluish-700);
+  --dsw-alias-bg-multi-select: var(--dsw-static-neutral-bluish-60);
+  --dsw-alias-bg-overlay: var(--dsw-static-neutral-bluish-150);
+  --dsw-alias-bg-skeleton: rgba(0, 0, 0, 0.04);
+  --dsw-alias-border-inverted2: rgba(0, 0, 0, 0);
+  --dsw-alias-border-inverted: rgba(0, 0, 0, 0);
+  --dsw-alias-border-l1: rgba(0, 0, 0, 0.04);
+  --dsw-alias-border-l2-darkmode-thin: rgba(0, 0, 0, 0.1);
+  --dsw-alias-border-l2: rgba(0, 0, 0, 0.1);
+  --dsw-alias-border-l3: rgba(0, 0, 0, 0.12);
+  --dsw-alias-border-l4: rgba(0, 0, 0, 0.16);
+  --dsw-alias-border-selected: var(--dsw-static-neutral-bluish-400);
+  --dsw-alias-brand-primary-invert: var(--dsw-static-neutral-bluish-1000);
+  --dsw-alias-brand-primary-new-colorprimary-new-color: rgb(65, 118, 230);
+  --dsw-alias-brand-primary: var(--dsw-static-neutral-bluish-1000);
+  --dsw-alias-brand-text: var(--dsw-static-neutral-bluish-1000);
+  --dsw-alias-button-contrast-fill: var(--dsw-static-neutral-bluish-700);
+  --dsw-alias-button-elevated-fill: var(--dsw-static-neutral-bluish-00);
+  --dsw-alias-button-floating-fill: var(--dsw-static-neutral-bluish-00);
+  --dsw-alias-button-floating-hover: var(--dsw-static-neutral-bluish-75);
+  --dsw-alias-button-ghost-active-border: var(--dsw-static-neutral-bluish-500);
+  --dsw-alias-button-ghost-active-fill: var(--dsw-static-neutral-bluish-100);
+  --dsw-alias-button-ghost-active-hover: var(--dsw-static-neutral-bluish-150);
+  --dsw-alias-button-info-fill: var(--dsw-static-deepseek-500);
+  --dsw-alias-button-info-hover: var(--dsw-static-deepseek-400);
+  --dsw-alias-button-primary-dimmed: var(--dsw-static-neutral-bluish-100);
+  --dsw-alias-button-primary-fill: var(--dsw-alias-brand-primary);
+  --dsw-alias-button-primary-hover: var(--dsw-static-neutral-bluish-750);
+  --dsw-alias-button-tool-bar-fill-invisible: rgba(31, 31, 31, 0.36);
+  --dsw-alias-button-tool-bar-fill: rgba(84, 85, 87, 0.5);
+  --dsw-alias-button-tool-bar-hover: rgba(84, 85, 87, 0.6);
+  --dsw-alias-card-fill: var(--dsw-static-neutral-50);
+  --dsw-alias-card-fill-hover: var(--dsw-static-neutral-100);
+  --dsw-alias-card-tile-fill: color-mix(in srgb, var(--dsw-static-neutral-00) 50%, transparent);
+  --dsw-alias-chart-messages: var(--dsw-static-blue-450);
+  --dsw-alias-chart-system: var(--dsw-static-neutral-bluish-400);
+  --dsw-alias-chart-tools: var(--dsw-static-violet-400);
+  --dsw-alias-hovercard-bg: var(--dsw-static-neutral-bluish-850);
+  --dsw-alias-hovercard-label-primary: var(--dsw-static-neutral-bluish-00);
+  --dsw-alias-hovercard-label-secondary: var(--dsw-static-neutral-bluish-300);
+  --dsw-alias-hovercard-label-tertiary: var(--dsw-static-neutral-bluish-400);
+  --dsw-alias-hovercard-state-done: var(--dsw-static-violet-400);
+  --dsw-alias-hovercard-state-error: var(--dsw-static-red-400);
+  --dsw-alias-illustration-background: var(--dsw-static-neutral-bluish-55);
+  --dsw-alias-illustration-backing: var(--dsw-static-neutral-bluish-310);
+  --dsw-alias-illustration-detail: var(--dsw-static-neutral-bluish-310);
+  --dsw-alias-illustration-inset: var(--dsw-alias-illustration-surface);
+  --dsw-alias-illustration-shadow: var(--dsw-alias-illustration-surface);
+  --dsw-alias-illustration-surface: var(--dsw-static-neutral-bluish-90);
+  --dsw-alias-interactive-bg-active: rgba(38, 49, 72, 0.1);
+  --dsw-alias-interactive-bg-hover-accent: rgba(38, 49, 72, 0.14);
+  --dsw-alias-interactive-bg-hover-danger: rgba(236, 19, 19, 0.05);
+  --dsw-alias-interactive-bg-hover-solid: var(--dsw-static-neutral-bluish-75);
+  --dsw-alias-interactive-bg-hover: rgba(38, 49, 72, 0.06);
+  --dsw-alias-json-tree-hover: rgb(60 64 67 / 4%);
+  --dsw-alias-json-tree-icon: #5f6368;
+  --dsw-alias-json-tree-keyword: #1c00cf;
+  --dsw-alias-json-tree-number: #1c00cf;
+  --dsw-alias-json-tree-property: #881391;
+  --dsw-alias-json-tree-punctuation: #202124;
+  --dsw-alias-json-tree-string: #c41a16;
+  --dsw-alias-label-caption: var(--dsw-static-neutral-bluish-400);
+  --dsw-alias-label-deep-diving: color-mix(in srgb, var(--dsw-static-deepseek-500) 70%, var(--dsw-static-blue-950));
+  --dsw-alias-label-deep-diving-shimmer: color-mix(in srgb, var(--dsw-static-deepseek-500) 30%, var(--dsw-static-blue-950));
+  --dsw-alias-label-dimmed: var(--dsw-static-neutral-bluish-200);
+  --dsw-alias-label-on-color: var(--dsw-static-neutral-bluish-00);
+  --dsw-alias-label-primary-bluish: var(--dsw-static-blue-900);
+  --dsw-alias-label-primary-dimmed: var(--dsw-static-neutral-bluish-950);
+  --dsw-alias-label-primary-foreground: var(--dsw-static-neutral-bluish-00);
+  --dsw-alias-label-primary-inverted: var(--dsw-static-neutral-bluish-00);
+  --dsw-alias-label-primary: var(--dsw-static-neutral-bluish-1000);
+  --dsw-alias-label-secondary: var(--dsw-static-neutral-bluish-700);
+  --dsw-alias-label-shimmer: color-mix(in srgb, var(--dsw-static-neutral-1000) 30%, transparent);
+  --dsw-alias-label-tertiary: var(--dsw-static-neutral-bluish-600);
+  --dsw-alias-menu-icon: var(--dsw-static-neutral-bluish-800);
+  --dsw-alias-link: var(--dsw-static-deepseek-500);
+  --dsw-alias-markdown-citation: var(--dsw-static-neutral-bluish-100);
+  --dsw-alias-markdown-code-block-banner: var(--dsw-static-neutral-bluish-50);
+  --dsw-alias-markdown-code-block: var(--dsw-static-neutral-bluish-50);
+  --dsw-alias-markdown-code-segment-selected: var(--dsw-static-neutral-bluish-00);
+  --dsw-alias-markdown-code-segment-unselected: var(--dsw-static-neutral-bluish-75);
+  --dsw-alias-markdown-inline-code: var(--dsw-static-neutral-50);
+  --dsw-alias-markdown-placeholder: var(--dsw-static-neutral-bluish-60);
+  --dsw-alias-markdown-tag: var(--dsw-static-neutral-bluish-75);
+  --dsw-alias-scrollbar-bg-l1: var(--dsw-static-neutral-200);
+  --dsw-alias-scrollbar-bg-l2: var(--dsw-static-neutral-200);
+  --dsw-alias-scrollbar-hover-l1: var(--dsw-static-neutral-300);
+  --dsw-alias-scrollbar-hover-l2: var(--dsw-static-neutral-300);
+  --dsw-alias-state-business-primary: var(--dsw-static-deepseek-500);
+  --dsw-alias-state-business-tertiary: var(--dsw-static-deepseek-100);
+  --dsw-alias-code-diff-added: var(--dsw-static-green-500-a08);
+  --dsw-alias-code-diff-deleted: var(--dsw-static-red-600-a08);
+  --dsw-alias-file-diff-added-bg: rgb(230, 244, 231);
+  --dsw-alias-file-diff-added-gutter: rgb(237, 247, 237);
+  --dsw-alias-file-diff-added-marker: rgb(1, 162, 65);
+  --dsw-alias-file-diff-deleted-bg: rgb(252, 230, 226);
+  --dsw-alias-file-diff-deleted-gutter: rgb(253, 236, 233);
+  --dsw-alias-file-diff-deleted-marker: rgb(186, 39, 35);
+  --dsw-alias-state-done-primary: var(--dsw-static-violet-600);
+  --dsw-alias-state-error-primary: var(--dsw-static-red-600);
+  --dsw-alias-state-error-secondary: var(--dsw-static-red-400);
+  --dsw-alias-state-idle-primary: var(--dsw-static-neutral-300);
+  --dsw-alias-state-success-primary: var(--dsw-static-green-500);
+  --dsw-alias-state-success-secondary: var(--dsw-static-green-400);
+  --dsw-alias-state-success-tertiary: var(--dsw-static-green-100);
+  --dsw-alias-state-warn-label: var(--dsw-static-amber-600);
+  --dsw-alias-state-warn-primary: var(--dsw-static-amber-500);
+  --dsw-alias-state-warn-secondary: var(--dsw-static-amber-400);
+  --dsw-alias-state-warn-tertiary: var(--dsw-static-amber-100);
+  --dsw-alias-switch-thumb: var(--dsw-static-neutral-bluish-00);
+  --dsw-alias-toast-action: var(--dsw-static-deepseek-400);
+  --dsw-alias-toast-bg: var(--dsw-static-neutral-bluish-800);
+  --dsw-alias-toast-label: var(--dsw-static-neutral-bluish-00);
+  --dsw-alias-tooltip-bg: var(--dsw-static-neutral-bluish-850);
+  --dsw-alias-tooltip-key-bg: color-mix(in srgb, var(--dsw-alias-tooltip-bg), white 18%);
+  --dsw-alias-tooltip-label: var(--dsw-static-neutral-bluish-00);
+  --dsw-alias-trajectory-accent: var(--dsw-static-blue-500);
+  --dsw-alias-turn-trigger-bg: var(--dsw-alias-markdown-code-block);
+  --dsw-alias-turn-trigger-bg-hover: var(--dsw-alias-interactive-bg-hover);
+  --dsw-alias-menu-group-header-fill: rgba(248, 249, 250, 0.94);
+}
+/* 暗色：design-platform.css body[data-ds-dark-theme]{} 的 135 个 --dsw-alias-* 声明，原样照录 */
+html[data-theme="dark"] {
+  --dsw-alias-bg-base: var(--dsw-static-neutral-bluish-950);
+  --dsw-alias-bg-document-preview: var(--dsw-static-neutral-bluish-950);
+  --dsw-alias-bg-document-selection: color-mix(in srgb, var(--dsw-static-blue-500) 40%, transparent);
+  --dsw-alias-bg-presentation-stage: var(--dsw-static-neutral-1000);
+  --dsw-alias-label-document-preview: var(--dsw-static-neutral-bluish-300);
+  --dsw-alias-bg-layer-1: var(--dsw-static-neutral-bluish-875);
+  --dsw-alias-bg-layer-2: var(--dsw-static-neutral-bluish-850);
+  --dsw-alias-bg-layer-3: var(--dsw-static-neutral-bluish-800);
+  --dsw-alias-bg-mask-1: rgba(0, 0, 0, 0.5);
+  --dsw-alias-bg-mask-2: rgba(0, 0, 0, 0.2);
+  --dsw-alias-bg-mask-3: rgba(0, 0, 0, 0.48);
+  --dsw-alias-bg-mask-photo: rgba(0, 0, 0, 0.88);
+  --dsw-alias-bg-mask-drop: rgba(39, 39, 48, 0.7);
+  --dsw-alias-bg-module-platform: var(--dsw-static-neutral-bluish-800);
+  --dsw-alias-appearance-selected-fill: var(--dsw-alias-button-ghost-active-fill);
+  --dsw-alias-appearance-selected-border: var(--dsw-static-neutral-bluish-500);
+  --dsw-alias-bg-multi-select: var(--dsw-static-neutral-850);
+  --dsw-alias-bg-overlay: var(--dsw-static-neutral-bluish-700);
+  --dsw-alias-bg-skeleton: rgba(255, 255, 255, 0.08);
+  --dsw-alias-border-inverted2: rgba(255, 255, 255, 0.08);
+  --dsw-alias-border-inverted: rgba(255, 255, 255, 0.06);
+  --dsw-alias-border-l1: rgba(255, 255, 255, 0.06);
+  --dsw-alias-border-l2-darkmode-thin: rgba(255, 255, 255, 0.06);
+  --dsw-alias-border-l2: rgba(255, 255, 255, 0.12);
+  --dsw-alias-border-l3: rgba(255, 255, 255, 0.16);
+  --dsw-alias-border-l4: rgba(255, 255, 255, 0.2);
+  --dsw-alias-border-selected: var(--dsw-static-neutral-bluish-400);
+  --dsw-alias-brand-primary-invert: var(--dsw-static-neutral-bluish-50);
+  --dsw-alias-brand-primary-new-colorprimary-new-color: var(--dsw-static-deepseek-450);
+  --dsw-alias-brand-primary: var(--dsw-static-neutral-bluish-50);
+  --dsw-alias-brand-text: var(--dsw-static-neutral-bluish-50);
+  --dsw-alias-button-contrast-fill: var(--dsw-static-neutral-bluish-50);
+  --dsw-alias-button-elevated-fill: var(--dsw-static-neutral-bluish-750);
+  --dsw-alias-button-floating-fill: var(--dsw-static-neutral-bluish-850);
+  --dsw-alias-button-floating-hover: var(--dsw-static-neutral-bluish-800);
+  --dsw-alias-button-ghost-active-border: var(--dsw-static-neutral-bluish-600);
+  --dsw-alias-button-ghost-active-fill: var(--dsw-static-neutral-bluish-750);
+  --dsw-alias-button-ghost-active-hover: var(--dsw-static-neutral-bluish-700);
+  --dsw-alias-button-info-fill: var(--dsw-static-deepseek-400);
+  --dsw-alias-button-info-hover: var(--dsw-static-deepseek-500);
+  --dsw-alias-button-primary-dimmed: var(--dsw-static-neutral-bluish-750);
+  --dsw-alias-button-primary-fill: var(--dsw-alias-brand-primary);
+  --dsw-alias-button-primary-hover: var(--dsw-static-neutral-bluish-100);
+  --dsw-alias-button-tool-bar-fill-invisible: rgba(31, 31, 31, 0.36);
+  --dsw-alias-button-tool-bar-fill: rgba(84, 85, 87, 0.5);
+  --dsw-alias-button-tool-bar-hover: rgba(84, 85, 87, 0.6);
+  --dsw-alias-card-fill: var(--dsw-static-neutral-850);
+  --dsw-alias-card-fill-hover: var(--dsw-static-neutral-800);
+  --dsw-alias-card-tile-fill: color-mix(in srgb, var(--dsw-static-neutral-00) 5%, transparent);
+  --dsw-alias-chart-messages: var(--dsw-static-blue-450);
+  --dsw-alias-chart-system: var(--dsw-static-neutral-bluish-400);
+  --dsw-alias-chart-tools: var(--dsw-static-violet-400);
+  --dsw-alias-hovercard-bg: var(--dsw-static-neutral-bluish-850);
+  --dsw-alias-hovercard-label-primary: var(--dsw-static-neutral-bluish-00);
+  --dsw-alias-hovercard-label-secondary: var(--dsw-static-neutral-bluish-300);
+  --dsw-alias-hovercard-label-tertiary: var(--dsw-static-neutral-bluish-400);
+  --dsw-alias-hovercard-state-done: var(--dsw-static-violet-400);
+  --dsw-alias-hovercard-state-error: var(--dsw-static-red-400);
+  --dsw-alias-illustration-background: var(--dsw-static-neutral-bluish-850);
+  --dsw-alias-illustration-backing: var(--dsw-static-neutral-bluish-750);
+  --dsw-alias-illustration-detail: var(--dsw-static-neutral-bluish-600);
+  --dsw-alias-illustration-inset: var(--dsw-alias-illustration-backing);
+  --dsw-alias-illustration-shadow: var(--dsw-alias-illustration-backing);
+  --dsw-alias-illustration-surface: var(--dsw-static-neutral-bluish-700);
+  --dsw-alias-interactive-bg-active: rgba(255, 255, 255, 0.14);
+  --dsw-alias-interactive-bg-hover-accent: rgba(255, 255, 255, 0.24);
+  --dsw-alias-interactive-bg-hover-danger: rgba(242, 90, 90, 0.15);
+  --dsw-alias-interactive-bg-hover-solid: var(--dsw-static-neutral-bluish-800);
+  --dsw-alias-interactive-bg-hover: rgba(255, 255, 255, 0.08);
+  --dsw-alias-json-tree-hover: rgb(232 234 237 / 5%);
+  --dsw-alias-json-tree-icon: #9aa0a6;
+  --dsw-alias-json-tree-keyword: #99c8ff;
+  --dsw-alias-json-tree-number: #99c8ff;
+  --dsw-alias-json-tree-property: #5db0d7;
+  --dsw-alias-json-tree-punctuation: #e8eaed;
+  --dsw-alias-json-tree-string: #f28b82;
+  --dsw-alias-label-caption: var(--dsw-static-neutral-bluish-600);
+  --dsw-alias-label-deep-diving: color-mix(in srgb, var(--dsw-static-deepseek-450) 55%, var(--dsw-static-neutral-bluish-400));
+  --dsw-alias-label-deep-diving-shimmer: color-mix(in srgb, var(--dsw-static-blue-300) 65%, var(--dsw-static-deepseek-400));
+  --dsw-alias-label-dimmed: var(--dsw-static-neutral-bluish-750);
+  --dsw-alias-label-on-color: var(--dsw-static-neutral-bluish-00);
+  --dsw-alias-label-primary-bluish: var(--dsw-static-neutral-bluish-50);
+  --dsw-alias-label-primary-dimmed: var(--dsw-static-neutral-bluish-100);
+  --dsw-alias-label-primary-foreground: var(--dsw-static-neutral-bluish-1000);
+  --dsw-alias-label-primary-inverted: var(--dsw-static-neutral-bluish-800);
+  --dsw-alias-label-primary: var(--dsw-static-neutral-bluish-50);
+  --dsw-alias-label-secondary: var(--dsw-static-neutral-bluish-300);
+  --dsw-alias-label-shimmer: color-mix(in srgb, var(--dsw-static-neutral-00) 45%, transparent);
+  --dsw-alias-label-tertiary: var(--dsw-static-neutral-bluish-400);
+  --dsw-alias-menu-icon: var(--dsw-alias-label-primary-dimmed);
+  --dsw-alias-link: var(--dsw-static-deepseek-400);
+  --dsw-alias-markdown-citation: var(--dsw-static-neutral-bluish-800);
+  --dsw-alias-markdown-code-block-banner: var(--dsw-static-neutral-bluish-850);
+  --dsw-alias-markdown-code-block: var(--dsw-static-neutral-bluish-900);
+  --dsw-alias-markdown-code-segment-selected: var(--dsw-static-neutral-bluish-800);
+  --dsw-alias-markdown-code-segment-unselected: var(--dsw-static-neutral-bluish-900);
+  --dsw-alias-markdown-inline-code: var(--dsw-static-neutral-800);
+  --dsw-alias-markdown-placeholder: var(--dsw-static-neutral-bluish-850);
+  --dsw-alias-markdown-tag: var(--dsw-static-neutral-bluish-850);
+  --dsw-alias-scrollbar-bg-l1: var(--dsw-static-neutral-700);
+  --dsw-alias-scrollbar-bg-l2: var(--dsw-static-neutral-600);
+  --dsw-alias-scrollbar-hover-l1: var(--dsw-static-neutral-600);
+  --dsw-alias-scrollbar-hover-l2: var(--dsw-static-neutral-550);
+  --dsw-alias-state-business-primary: var(--dsw-static-deepseek-400);
+  --dsw-alias-state-business-tertiary: var(--dsw-static-deepseek-800);
+  --dsw-alias-code-diff-added: var(--dsw-static-green-500-a12);
+  --dsw-alias-code-diff-deleted: var(--dsw-static-red-400-a12);
+  --dsw-alias-file-diff-added-bg: rgb(31, 49, 36);
+  --dsw-alias-file-diff-added-gutter: rgb(19, 32, 22);
+  --dsw-alias-file-diff-added-marker: rgb(65, 201, 119);
+  --dsw-alias-file-diff-deleted-bg: rgb(60, 31, 27);
+  --dsw-alias-file-diff-deleted-gutter: rgb(40, 19, 14);
+  --dsw-alias-file-diff-deleted-marker: rgb(250, 66, 62);
+  --dsw-alias-state-done-primary: var(--dsw-static-violet-400);
+  --dsw-alias-state-error-primary: var(--dsw-static-red-400);
+  --dsw-alias-state-error-secondary: var(--dsw-static-red-400);
+  --dsw-alias-state-idle-primary: var(--dsw-static-neutral-600);
+  --dsw-alias-state-success-primary: var(--dsw-static-green-500);
+  --dsw-alias-state-success-secondary: var(--dsw-static-green-400);
+  --dsw-alias-state-success-tertiary: var(--dsw-static-green-900);
+  --dsw-alias-state-warn-label: var(--dsw-static-amber-600);
+  --dsw-alias-state-warn-primary: var(--dsw-static-amber-500);
+  --dsw-alias-state-warn-secondary: var(--dsw-static-amber-400);
+  --dsw-alias-state-warn-tertiary: var(--dsw-static-amber-900);
+  --dsw-alias-switch-thumb: var(--dsw-static-neutral-bluish-400);
+  --dsw-alias-toast-action: var(--dsw-static-deepseek-400);
+  --dsw-alias-toast-bg: var(--dsw-static-neutral-bluish-750);
+  --dsw-alias-toast-label: var(--dsw-static-neutral-bluish-00);
+  --dsw-alias-turn-trigger-bg: var(--dsw-alias-interactive-bg-hover);
+  --dsw-alias-turn-trigger-bg-hover: var(--dsw-alias-interactive-bg-active);
+  --dsw-alias-tooltip-bg: var(--dsw-static-neutral-bluish-750);
+  --dsw-alias-tooltip-key-bg: color-mix(in srgb, var(--dsw-alias-tooltip-bg), white 18%);
+  --dsw-alias-tooltip-label: var(--dsw-static-neutral-bluish-00);
+  --dsw-alias-trajectory-accent: var(--dsw-static-blue-500);
+  --dsw-alias-menu-group-header-fill: rgba(48, 49, 54, 0.94);
+}
+/* ===== TOKENS 结束 ===== */
+
+/* ---------- 原型本地刻度（#15 候选，DESIGN.md 定稿用） ---------- */
+:root {
+  --ps-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --ps-mono: "SF Mono", "JetBrains Mono", "Fira Code", Consolas, monospace;
+  --ps-space-1: 4px;
+  --ps-space-2: 8px;
+  --ps-space-3: 12px;
+  --ps-space-4: 16px;
+  --ps-space-5: 20px;
+  --ps-space-6: 24px;
+  --ps-space-8: 32px;
+  --ps-space-10: 40px;
+  --ps-space-12: 48px;
+  --ps-text-xs: 11px;
+  --ps-text-sm: 12px;
+  --ps-text-base: 14px;
+  --ps-text-md: 16px;
+  --ps-text-lg: 20px;
+  --ps-text-xl: 26px;
+  --ps-text-2xl: 32px;
+  --ps-leading-tight: 1.25;
+  --ps-leading-normal: 1.55;
+  --ps-control-h: 32px;
+  --ps-control-h-lg: 40px;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { color-scheme: light; }
+html[data-theme="dark"] { color-scheme: dark; }
+body {
+  margin: 0;
+  font-family: var(--ps-font);
+  font-size: var(--ps-text-base);
+  line-height: var(--ps-leading-normal);
+  background: #0a0f18;
+  color: #e8eaf0;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: inherit; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--dsw-alias-border-selected); outline-offset: 2px; }
+code, kbd { font-family: var(--ps-mono); }
+
+/* ============ 原型控制条（不属于产品界面） ============ */
+.proto-bar { position: sticky; top: 0; z-index: 200; display: flex; align-items: center; flex-wrap: wrap; gap: 12px 24px; padding: 10px 20px; background: #0d1522; border-bottom: 1px solid #29364a; font-size: 12px; color: #c7d0dc; }
+.proto-brand { display: flex; align-items: baseline; gap: 10px; }
+.proto-kicker { color: #6ea8ff; font-weight: 700; letter-spacing: .06em; }
+.proto-title { font-weight: 700; color: #f0f4fa; }
+.proto-note { color: #7e8b9e; }
+.proto-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; margin-left: auto; }
+.proto-control { display: flex; align-items: center; gap: 6px; color: #9dabbf; }
+.proto-control select { height: 28px; max-width: 240px; border: 1px solid #3a4a60; border-radius: 6px; background: #131e2e; color: #e0e7f1; padding: 0 6px; font-size: 12px; }
+.proto-seg { display: inline-flex; border: 1px solid #3a4a60; border-radius: 6px; overflow: hidden; }
+.proto-seg button { padding: 4px 11px; background: #131e2e; color: #9dabbf; font-size: 12px; border: 0; }
+.proto-seg button + button { border-left: 1px solid #3a4a60; }
+.proto-seg button.is-on { background: #2b5fd9; color: #fff; }
+.proto-note-inline { margin-left: 6px; }
+
+/* ============ 舞台 / 设备框 ============ */
+.stage { display: flex; justify-content: center; padding: 24px 24px 64px; }
+.stage[data-vp="narrow"] { padding: 24px 12px 48px; }
+.stage[data-vp="narrow"] .frame { width: 960px; max-width: 100%; }
+.stage[data-vp="phone"] { padding: 12px 0 32px; }
+.stage[data-vp="phone"] .frame { width: 390px; max-width: 100%; border-radius: 20px; }
+.frame { position: relative; width: min(1440px, 100%); background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-xl); overflow: hidden; container-type: inline-size; container-name: appframe; box-shadow: 0 32px 90px rgba(0, 0, 0, 0.42); }
+.safe-strip { display: flex; height: 22px; align-items: center; justify-content: center; border-bottom: 1px dashed var(--dsw-alias-border-l1); color: var(--dsw-alias-label-caption); font-size: 10px; letter-spacing: .14em; }
+.safe-strip .safe-line { opacity: .8; }
+
+/* ============ 顶栏 ============ */
+.topbar { display: flex; align-items: center; gap: 16px; padding: 0 20px; height: 54px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
+.tb-brand { display: flex; align-items: center; gap: 8px; flex: none; }
+.brandmark { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; color: #fff; font-size: 14px; background: linear-gradient(135deg, var(--dsw-alias-state-business-primary), var(--dsw-alias-state-done-primary)); }
+.brandname { font-weight: 700; letter-spacing: -.01em; font-size: 15px; }
+.brandsub { font-size: 11px; color: var(--dsw-alias-label-tertiary); }
+.topnav { display: flex; align-items: center; gap: 2px; margin-left: 12px; }
+.navlink { padding: 6px 10px; border-radius: var(--dsw-radius-sm); font-size: var(--ps-text-base); color: var(--dsw-alias-label-secondary); border: 0; background: transparent; }
+.navlink:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.navlink.is-active { color: var(--dsw-alias-label-primary); font-weight: 600; background: var(--dsw-alias-interactive-bg-hover); }
+.tb-right { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.ghostsmall { border: 0; background: transparent; padding: 5px 8px; border-radius: var(--dsw-radius-sm); color: var(--dsw-alias-label-secondary); font-size: var(--ps-text-sm); }
+.ghostsmall:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+.ghostsmall kbd { border: 1px solid var(--dsw-alias-border-l2); border-radius: 4px; padding: 0 4px; font-size: 10px; }
+
+/* 第二行：工作台控制区 */
+.controlbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 20px; border-bottom: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-2); font-size: var(--ps-text-sm); }
+.controlbar .spacer { flex: 1 1 24px; }
+.selectline { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--dsw-alias-border-l2); background: transparent; border-radius: var(--dsw-radius-sm); padding: 3px 8px; font-size: var(--ps-text-sm); color: var(--dsw-alias-label-secondary); }
+.selectline:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.countpill { display: inline-block; min-width: 18px; text-align: center; padding: 0 5px; border-radius: 99px; background: var(--dsw-alias-interactive-bg-active); color: var(--dsw-alias-label-secondary); font-size: 10px; }
+.textbtn { border: 0; background: transparent; color: var(--dsw-alias-link); font-size: var(--ps-text-sm); padding: 3px 4px; }
+.textbtn:hover { text-decoration: underline; }
+.linkbtn { border: 0; background: transparent; color: var(--dsw-alias-link); font-size: var(--ps-text-sm); padding: 0 2px; }
+.linkbtn:hover { text-decoration: underline; }
+
+/* seg */
+.seg { display: inline-flex; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); padding: 2px; background: var(--dsw-alias-bg-layer-2); gap: 1px; }
+.seg button { border: 0; background: transparent; padding: 3px 9px; border-radius: 5px; color: var(--dsw-alias-label-secondary); font-size: var(--ps-text-sm); line-height: 1.4; }
+.seg button.is-on { background: var(--dsw-alias-button-ghost-active-fill); color: var(--dsw-alias-label-primary); font-weight: 600; }
+.seg .mult { font-size: 10px; color: var(--dsw-alias-state-warn-label); margin-left: 3px; }
+
+/* ============ 屏 / 版心 ============ */
+.screen { display: block; }
+.pageinner { padding: 20px 20px 28px; }
+.eyebrow { margin: 0 0 8px; color: var(--dsw-alias-label-tertiary); font-size: var(--ps-text-xs); font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+.wb-h1 { margin: 0; font-size: 32px; line-height: 1.16; letter-spacing: -.035em; font-weight: 700; }
+.wb-h1 .soft { color: var(--dsw-alias-label-tertiary); font-weight: 500; }
+.wb-sub { margin: 8px 0 0; color: var(--dsw-alias-label-secondary); font-size: var(--ps-text-base); max-width: 60ch; }
+.herotop { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 2px 4px 18px; }
+.herotop .heromark { color: var(--dsw-alias-state-business-primary); font-size: 24px; line-height: 1; padding-bottom: 4px; }
+.wb-grid { display: grid; grid-template-columns: 42fr 58fr; gap: 20px; align-items: start; }
+.wb-left, .wb-right { min-width: 0; }
+
+/* ---------- 面板 ---------- */
+.panel { border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-lg); background: var(--dsw-alias-bg-layer-2); }
+.panel-input { padding: 16px; }
+.panel-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.stamp { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--dsw-alias-interactive-bg-active); font-size: 10px; font-weight: 700; color: var(--dsw-alias-label-secondary); letter-spacing: .02em; }
+.panel-title { margin: 0; font-size: var(--ps-text-md); font-weight: 700; letter-spacing: -.01em; }
+.panel-hint { color: var(--dsw-alias-label-tertiary); font-size: var(--ps-text-xs); }
+.panel-head .pushright { margin-left: auto; }
+
+/* textarea */
+.textarea-shell { border: 1px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-1); overflow: hidden; }
+.textarea-shell:focus-within { border-color: var(--dsw-alias-border-selected); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-border-selected) 22%, transparent); }
+.textarea-shell textarea { display: block; width: 100%; min-height: 188px; resize: vertical; border: 0; outline: 0; background: transparent; padding: 12px 14px; font-size: var(--ps-text-base); line-height: 1.7; }
+.textarea-shell textarea::placeholder { color: var(--dsw-alias-label-caption); }
+.field-foot { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--dsw-alias-border-l1); padding: 5px 10px; font-size: var(--ps-text-xs); color: var(--dsw-alias-label-tertiary); }
+.field-foot .pushright { margin-left: auto; }
+.counter.over { color: var(--dsw-alias-state-error-primary); font-weight: 700; }
+.textarea-shell.is-over { border-color: var(--dsw-alias-state-error-primary); }
+
+/* 零 Token 示例胶囊 */
+.sample-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.sample-cap { color: var(--dsw-alias-label-tertiary); font-size: var(--ps-text-xs); letter-spacing: .02em; margin-right: 2px; }
+.pill { border: 1px solid var(--dsw-alias-border-l2); border-radius: 99px; background: var(--dsw-alias-bg-layer-1); padding: 4px 10px; font-size: var(--ps-text-xs); color: var(--dsw-alias-label-secondary); }
+.pill:hover { border-color: var(--dsw-alias-border-selected); color: var(--dsw-alias-label-primary); background: var(--dsw-alias-interactive-bg-hover); }
+
+/* 表单行 / 折叠 */
+.fieldrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 12px; }
+.fieldlabel { width: 52px; flex: none; font-size: var(--ps-text-sm); color: var(--dsw-alias-label-secondary); }
+.fieldhint { color: var(--dsw-alias-label-tertiary); font-size: var(--ps-text-xs); flex: 1 1 100%; padding-left: 60px; }
+.fold { border-top: 1px solid var(--dsw-alias-border-l1); margin-top: 12px; padding-top: 9px; }
+.fold summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; font-size: var(--ps-text-sm); color: var(--dsw-alias-label-secondary); }
+.fold summary::-webkit-details-marker { display: none; }
+.fold summary::before { content: "▸"; color: var(--dsw-alias-label-tertiary); font-size: 10px; width: 10px; }
+.fold[open] summary::before { content: "▾"; }
+.fold-meta { margin-left: auto; color: var(--dsw-alias-label-tertiary); font-size: var(--ps-text-xs); }
+.fold-body { padding: 8px 0 2px 16px; display: flex; flex-wrap: wrap; gap: 8px; }
+.mini-input { width: 180px; height: 30px; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-1); padding: 2px 8px; font-size: var(--ps-text-sm); }
+.mini-field { display: flex; flex-direction: column; gap: 2px; font-size: var(--ps-text-xs); color: var(--dsw-alias-label-tertiary); }
+.fold-body textarea { width: 100%; height: 60px; resize: vertical; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-1); padding: 6px 8px; font-size: var(--ps-text-sm); }
+
+/* 徽标 / 提示条 */
+.badge { display: inline-flex; align-items: center; gap: 4px; border-radius: 99px; padding: 1px 7px; font-size: 10px; line-height: 1.7; white-space: nowrap; }
+.badge-ok { background: var(--dsw-alias-state-success-tertiary); color: var(--dsw-alias-state-success-primary); }
+.badge-warn { background: var(--dsw-alias-state-warn-tertiary); color: var(--dsw-alias-state-warn-label); }
+.badge-err { background: var(--dsw-alias-state-error-secondary); color: var(--dsw-alias-label-on-color); }
+.badge-ghost { border: 1px solid var(--dsw-alias-border-l2); color: var(--dsw-alias-label-secondary); }
+.badge-info { background: var(--dsw-alias-state-business-tertiary); color: var(--dsw-alias-state-business-primary); }
+.precheck { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 9px; margin-top: 4px; }
+.precheck-cap { font-size: var(--ps-text-xs); color: var(--dsw-alias-label-tertiary); letter-spacing: .02em; }
+.banner { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border-radius: var(--dsw-radius-sm); padding: 7px 10px; font-size: var(--ps-text-sm); margin: 8px 0; }
+.banner-warn { background: var(--dsw-alias-state-warn-tertiary); color: var(--dsw-alias-state-warn-label); }
+.banner-error { background: var(--dsw-alias-state-error-secondary); color: var(--dsw-alias-label-on-color); }
+.banner-info { background: var(--dsw-alias-state-business-tertiary); color: var(--dsw-alias-state-business-primary); }
+.banner-neutral { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-secondary); }
+
+/* 按钮 */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: var(--ps-control-h); padding: 0 11px; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-button-elevated-fill); color: var(--dsw-alias-label-primary); font-size: var(--ps-text-sm); white-space: nowrap; }
+.btn:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.btn-primary { background: var(--dsw-alias-button-primary-fill); color: var(--dsw-alias-label-primary-foreground); border-color: transparent; font-weight: 600; }
+.btn-primary:hover { background: var(--dsw-alias-button-primary-hover); }
+.btn-lg { height: var(--ps-control-h-lg); padding: 0 16px; font-size: var(--ps-text-base); }
+.btn-ghost { background: transparent; }
+.btn-danger { background: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-label-on-color); border-color: transparent; }
+.btn-xs { height: 24px; padding: 0 7px; font-size: 11px; }
+.btn .kbd { font-size: 10px; opacity: .62; margin-left: 5px; }
+.btn[disabled] { opacity: .42; pointer-events: none; }
+
+.actionrow { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.actionrow .hint { margin-left: auto; font-size: var(--ps-text-xs); color: var(--dsw-alias-label-tertiary); }
+.microline { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; margin-top: 10px; border-top: 1px solid var(--dsw-alias-border-l1); padding-top: 8px; color: var(--dsw-alias-label-tertiary); font-size: var(--ps-text-xs); }
+
+/* ============ 右栏 ============ */
+.tabs { display: flex; align-items: center; gap: 2px; border-bottom: 1px solid var(--dsw-alias-border-l2); margin-bottom: 12px; }
+.tab { border: 0; background: transparent; padding: 8px 12px 9px; font-size: var(--ps-text-base); color: var(--dsw-alias-label-secondary); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab:hover { color: var(--dsw-alias-label-primary); }
+.tab.is-active { color: var(--dsw-alias-label-primary); font-weight: 700; border-bottom-color: var(--dsw-alias-state-business-primary); }
+.tab .tabnum { color: var(--dsw-alias-label-tertiary); font-size: 10px; margin-right: 4px; }
+
+.pane { border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-lg); background: var(--dsw-alias-bg-layer-2); padding: 16px; }
+.pane-empty { min-height: 480px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.emptyart { width: 112px; height: 112px; margin-bottom: 12px; color: var(--dsw-alias-illustration-detail); }
+.empty-title { margin: 0; font-size: var(--ps-text-lg); font-weight: 600; letter-spacing: -.01em; }
+.empty-sub { margin: 5px 0 16px; color: var(--dsw-alias-label-secondary); font-size: var(--ps-text-sm); max-width: 42ch; }
+.empty-pills { display: flex; flex-direction: column; gap: 6px; width: min(360px, 100%); }
+.empty-pills .sample-cap { margin: 0 0 2px; text-align: left; }
+.empty-pills .pill { text-align: left; border-radius: var(--dsw-radius-sm); padding: 6px 10px; font-size: var(--ps-text-sm); display: flex; align-items: center; gap: 6px; }
+.empty-pills .pill::before { content: "→"; color: var(--dsw-alias-state-business-primary); }
+.emptyfoot { margin-top: 20px; color: var(--dsw-alias-label-caption); font-size: var(--ps-text-xs); }
+
+/* 版本链 */
+.verline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.verchain { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; font-size: var(--ps-text-sm); }
+.vnode { border: 1px solid var(--dsw-alias-border-l2); background: transparent; border-radius: var(--dsw-radius-sm); padding: 2px 7px; color: var(--dsw-alias-label-secondary); font-size: var(--ps-text-sm); }
+.vnode.is-active { background: var(--dsw-alias-button-ghost-active-fill); color: var(--dsw-alias-label-primary); border-color: var(--dsw-alias-border-selected); font-weight: 600; }
+.varrow { color: var(--dsw-alias-label-caption); font-size: 11px; padding: 0 1px; }
+.varstate { color: var(--dsw-alias-label-tertiary); font-size: var(--ps-text-xs); margin-left: 6px; }
+.origin { display: inline-flex; align-items: center; font-size: 10px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 4px; padding: 0 5px; color: var(--dsw-alias-label-tertiary); margin-left: 4px; }
+.verline .push { margin-left: auto; display: flex; gap: 4px; }
+
+/* 思考折叠 */
+details.think { margin: 4px 0 8px; border: 1px dashed var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); padding: 4px 8px; font-size: var(--ps-text-sm); }
+details.think summary { cursor: pointer; color: var(--dsw-alias-label-tertiary); }
+details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: var(--ps-text-sm); padding: 4px 0 2px 14px; }
+
+/* 结果正文 */
+.resulttext { border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-1); padding: 14px 16px; font-size: var(--ps-text-base); line-height: 1.75; white-space: pre-wrap; outline: 0; }
+.resulttext:focus { border-color: var(--dsw-alias-border-selected); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-border-selected) 20%, transparent); }
+.resulttext .rtph { color: var(--dsw-alias-label-tertiary); }
+.resulttext .rtsec { display: block; margin-top: 8px; font-weight: 700; }
+.resulttext .rtedit { background: var(--dsw-alias-code-diff-added); border-radius: 2px; }
+.editbanner { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 4px 8px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-state-business-tertiary); color: var(--dsw-alias-state-business-primary); font-size: var(--ps-text-sm); }
+.iterline { display: flex; gap: 6px; margin-top: 10px; }
+.iterline input { flex: 1; min-width: 0; height: var(--ps-control-h); border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-1); padding: 0 8px; font-size: var(--ps-text-sm); }
+.result-actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.result-actions .sp { flex: 1; }
+.panefoot { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--dsw-alias-border-l1); margin-top: 12px; padding-top: 7px; font-size: var(--ps-text-xs); color: var(--dsw-alias-label-tertiary); }
+
+/* 运行态 */
+.runhead { display: flex; align-items: center; gap: 8px; font-size: var(--ps-text-sm); margin-bottom: 6px; }
+.runhead .grow { flex: 1; }
+.spinner { width: 12px; height: 12px; border: 2px solid var(--dsw-alias-border-l3); border-top-color: var(--dsw-alias-state-business-primary); border-radius: 50%; display: inline-block; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.progressbar { height: 4px; background: var(--dsw-alias-border-l2); border-radius: 99px; overflow: hidden; }
+.progressbar > i { display: block; height: 100%; width: 48%; background: var(--dsw-alias-state-business-primary); border-radius: 99px; }
+.streamtext { border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-1); border-radius: var(--dsw-radius-md); padding: 12px 14px; font-size: var(--ps-text-base); white-space: pre-wrap; }
+.streamtext .caret { display: inline-block; width: 7px; height: 16px; vertical-align: -3px; background: var(--dsw-alias-state-business-primary); animation: blink 1s step-end infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.errcard { border: 1px solid var(--dsw-alias-state-error-primary); background: color-mix(in srgb, var(--dsw-alias-state-error-secondary) 16%, transparent); border-radius: var(--dsw-radius-md); padding: 14px 16px; }
+.errcard h2 { margin: 0 0 4px; font-size: var(--ps-text-md); }
+.errcard p { margin: 0 0 8px; font-size: var(--ps-text-sm); color: var(--dsw-alias-label-secondary); }
+.ernote { font-family: var(--ps-mono); font-size: 11px; color: var(--dsw-alias-label-secondary); }
+/* 评估报告 */
+.evalbar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-size: var(--ps-text-sm); color: var(--dsw-alias-label-secondary); }
+.evalbar label { display: inline-flex; align-items: center; gap: 4px; }
+.evalbar select { height: 28px; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-1); padding: 0 4px; font-size: var(--ps-text-sm); }
+.scorecard { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin: 10px 0 12px; }
+.score-ring { width: 88px; height: 88px; border-radius: 50%; flex: none; display: grid; place-items: center; background: conic-gradient(var(--dsw-alias-state-success-primary) 0 84%, var(--dsw-alias-border-l2) 84% 100%); }
+.score-ring > span { display: grid; place-items: center; width: 70px; height: 70px; border-radius: 50%; background: var(--dsw-alias-bg-layer-2); font-size: 22px; font-weight: 700; }
+.score-ring small { font-size: 10px; color: var(--dsw-alias-label-tertiary); font-weight: 400; }
+.scorelabel { font-size: var(--ps-text-xs); color: var(--dsw-alias-label-tertiary); letter-spacing: .08em; }
+.scorestatus { font-size: var(--ps-text-md); font-weight: 600; }
+.scoremeta { color: var(--dsw-alias-label-secondary); font-size: var(--ps-text-xs); }
+.dims { display: flex; flex-direction: column; gap: 5px; }
+.dimrow { display: flex; align-items: center; gap: 8px; font-size: var(--ps-text-sm); }
+.dimname { width: 64px; color: var(--dsw-alias-label-secondary); font-size: var(--ps-text-sm); }
+.dimbar { flex: 1; height: 6px; border-radius: 99px; background: var(--dsw-alias-border-l1); overflow: hidden; }
+.dimbar i { display: block; height: 100%; border-radius: 99px; background: var(--dsw-alias-state-business-primary); }
+.dimval { width: 30px; text-align: right; font-variant-numeric: tabular-nums; }
+.advice { margin-top: 12px; border-top: 1px solid var(--dsw-alias-border-l1); padding-top: 10px; }
+.advicehead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--ps-text-sm); font-weight: 600; margin-bottom: 4px; }
+.advicelist { margin: 0; padding-left: 18px; font-size: var(--ps-text-sm); color: var(--dsw-alias-label-secondary); }
+.advicelist li { margin-bottom: 4px; }
+.pp { margin-top: 12px; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); overflow: hidden; }
+.pphead { display: flex; align-items: center; gap: 8px; padding: 7px 10px; background: var(--dsw-alias-bg-layer-3); font-size: var(--ps-text-sm); font-weight: 600; }
+.pphead .push { margin-left: auto; }
+.ppitem { display: flex; align-items: flex-start; gap: 7px; padding: 7px 10px; border-top: 1px solid var(--dsw-alias-border-l1); font-size: var(--ps-text-sm); }
+.ppitem input { margin-top: 3px; accent-color: var(--dsw-alias-state-business-primary); }
+.ppitem .pptext { flex: 1; }
+.ppitem p { margin: 2px 0 0; color: var(--dsw-alias-label-secondary); font-size: var(--ps-text-xs); }
+.ppfoot { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--dsw-alias-border-l1); }
+.ppfoot .dim { font-size: var(--ps-text-xs); color: var(--dsw-alias-label-tertiary); }
+
+/* 对比实测 */
+.cmpbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: var(--ps-text-sm); color: var(--dsw-alias-label-secondary); margin-bottom: 10px; }
+.cmpbar select { height: 28px; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-1); }
+.cmpgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cmpcard { border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); padding: 10px; background: var(--dsw-alias-bg-layer-1); min-width: 0; }
+.cmpcard.win { border-color: var(--dsw-alias-state-success-primary); box-shadow: inset 0 0 0 1px var(--dsw-alias-state-success-primary); }
+.cmpcard h3 { margin: 0 0 4px; font-size: var(--ps-text-sm); font-weight: 600; }
+.cmpcard .cmptag { float: right; font-size: 10px; color: var(--dsw-alias-state-success-primary); }
+.cmpcard p { margin: 0; font-size: var(--ps-text-xs); color: var(--dsw-alias-label-secondary); white-space: pre-wrap; }
+.cmpacts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.verdict { margin-top: 10px; border: 1px solid var(--dsw-alias-state-success-primary); border-radius: var(--dsw-radius-sm); padding: 8px 10px; font-size: var(--ps-text-sm); }
+.verdict strong { color: var(--dsw-alias-state-success-primary); }
+.defects { margin-top: 10px; border-top: 1px solid var(--dsw-alias-border-l1); padding-top: 8px; font-size: var(--ps-text-sm); }
+.defects li { margin-bottom: 3px; }
+
+/* ============ 抽屉 / 弹窗 ============ */
+.overlay { position: absolute; inset: 0; z-index: 60; display: flex; background: var(--dsw-alias-bg-mask-1); }
+.overlay-center { align-items: center; justify-content: center; padding: 20px; }
+.overlay-right { justify-content: flex-end; }
+.drawer { width: min(420px, 92%); height: 100%; background: var(--dsw-alias-bg-layer-2); border-left: 1px solid var(--dsw-alias-border-l2); display: flex; flex-direction: column; }
+.drawer header { display: flex; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--dsw-alias-border-l2); }
+.drawer header h2 { margin: 0; font-size: var(--ps-text-md); }
+.drawer .x { margin-left: auto; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--dsw-alias-label-secondary); font-size: 17px; }
+.drawer .x:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.drawertools { display: flex; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
+.drawertools input { flex: 1; min-width: 0; height: 30px; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-1); padding: 0 8px; font-size: var(--ps-text-sm); }
+.drawerlist { margin: 0; padding: 0; list-style: none; overflow: auto; flex: 1; }
+.histitem { padding: 10px 16px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
+.histrow { display: flex; align-items: center; gap: 6px; font-size: var(--ps-text-xs); color: var(--dsw-alias-label-tertiary); }
+.histrow .delta { margin-left: auto; color: var(--dsw-alias-state-success-primary); font-weight: 600; }
+.histtitle { margin: 3px 0 1px; font-size: var(--ps-text-sm); font-weight: 600; }
+.histmeta { font-size: var(--ps-text-xs); color: var(--dsw-alias-label-tertiary); }
+.histacts { float: right; display: flex; gap: 2px; }
+.drawer footer { padding: 8px 16px; border-top: 1px solid var(--dsw-alias-border-l2); font-size: var(--ps-text-xs); color: var(--dsw-alias-label-tertiary); display: flex; align-items: center; }
+.drawer footer button { margin-left: auto; }
+.modal { background: var(--dsw-alias-bg-layer-2); border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-lg); width: min(820px, 100%); max-height: 88%; overflow: auto; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+.modal-sm { width: min(520px, 100%); }
+.modal header { display: flex; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--dsw-alias-border-l2); }
+.modal header h2 { margin: 0; font-size: var(--ps-text-md); }
+.modal .x { margin-left: auto; border: 0; background: transparent; font-size: 18px; color: var(--dsw-alias-label-secondary); }
+.modalbody { padding: 14px 18px; }
+.modaltoolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 12px; }
+.modaltoolbar input { height: 30px; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-1); padding: 0 8px; font-size: var(--ps-text-sm); width: 190px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { border: 1px solid var(--dsw-alias-border-l2); border-radius: 99px; padding: 2px 8px; font-size: 11px; color: var(--dsw-alias-label-secondary); background: transparent; }
+.chip.is-on { background: var(--dsw-alias-button-ghost-active-fill); color: var(--dsw-alias-label-primary); }
+.tmgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.tmcard { border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); padding: 10px; background: var(--dsw-alias-bg-layer-1); }
+.tmcard h3 { margin: 4px 0 2px; font-size: var(--ps-text-sm); }
+.tmcard p { margin: 0 0 6px; color: var(--dsw-alias-label-secondary); font-size: var(--ps-text-xs); min-height: 30px; }
+.tmcard footer { display: flex; gap: 6px; align-items: center; }
+.modalfoot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-top: 1px solid var(--dsw-alias-border-l1); margin-top: 12px; padding-top: 10px; font-size: var(--ps-text-xs); color: var(--dsw-alias-label-tertiary); }
+
+/* 对话框 */
+.dialog { border-radius: var(--dsw-radius-lg); background: var(--dsw-alias-bg-layer-2); border: 1px solid var(--dsw-alias-border-l2); padding: 18px; width: min(520px, 100%); }
+.dialog h2 { margin: 4px 0 6px; font-size: var(--ps-text-lg); letter-spacing: -.01em; }
+.dialog p { color: var(--dsw-alias-label-secondary); font-size: var(--ps-text-sm); margin: 0 0 10px; }
+.dialog .dialoga { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 14px; }
+.cmpx { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.cmpx > div { border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); padding: 6px 8px; font-size: var(--ps-text-xs); color: var(--dsw-alias-label-secondary); }
+.cmpx b { display: block; font-size: 11px; color: var(--dsw-alias-label-tertiary); }
+.cmpx .new { border-color: var(--dsw-alias-state-warn-primary); }
+
+/* 设置 / 快捷键 / 边界一览 */
+.page { padding: 22px 24px 32px; }
+.pagetitle { margin: 0 0 4px; font-size: var(--ps-text-xl); letter-spacing: -.02em; }
+.pagelead { margin: 0 0 16px; color: var(--dsw-alias-label-secondary); font-size: var(--ps-text-sm); }
+.setgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.setcard { border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); padding: 14px; background: var(--dsw-alias-bg-layer-2); }
+.setcard h2 { margin: 0 0 8px; font-size: var(--ps-text-md); }
+.setrow { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--dsw-alias-border-l1); font-size: var(--ps-text-sm); }
+.setrow:first-of-type { border-top: 0; }
+.setrow label { flex: 1; }
+.setrow select, .setrow input[type="number"] { height: 28px; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-1); font-size: var(--ps-text-sm); }
+.setnote { color: var(--dsw-alias-label-tertiary); font-size: var(--ps-text-xs); margin-top: 6px; }
+.node { display: inline-block; width: 2em; text-align: right; font-family: var(--ps-mono); font-size: 11px; color: var(--dsw-alias-label-caption); }
+.shortlist { list-style: none; margin: 0; padding: 0; max-width: 640px; }
+.shortlist li { display: flex; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--dsw-alias-border-l1); font-size: var(--ps-text-sm); }
+.shortlist kbd { background: var(--dsw-alias-bg-layer-3); border: 1px solid var(--dsw-alias-border-l2); border-radius: 5px; padding: 1px 6px; font-size: 11px; min-width: 26px; display: inline-block; text-align: center; }
+.focusdemo { margin-top: 16px; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); padding: 12px; }
+.focusdemo h2 { margin: 0 0 8px; font-size: var(--ps-text-md); }
+.focusdemo .btn { margin-right: 6px; }
+.forcefocus { outline: 2px solid var(--dsw-alias-border-selected) !important; outline-offset: 2px; }
+.boundgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.boundcard { border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); padding: 12px; background: var(--dsw-alias-bg-layer-2); }
+.boundcard .btag { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--dsw-alias-label-tertiary); margin-bottom: 5px; }
+.boundcard h3 { margin: 0 0 4px; font-size: var(--ps-text-sm); }
+.boundcard p { margin: 0; color: var(--dsw-alias-label-secondary); font-size: var(--ps-text-xs); }
+.skel { height: 12px; border-radius: 4px; background: var(--dsw-alias-bg-skeleton); margin: 5px 0; animation: shimmer 1.4s ease infinite alternate; }
+.skel.w60 { width: 60%; } .skel.w80 { width: 80%; }
+@keyframes shimmer { from { opacity: .45; } to { opacity: 1; } }
+
+/* toast */
+.toast { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%) translateY(8px); z-index: 90; padding: 6px 12px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-toast-bg); color: var(--dsw-alias-toast-label); font-size: var(--ps-text-sm); opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s; }
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* 手机底部导航 */
+.bottomnav { display: none; }
+.phonemeta { display: none; }
+
+/* ============ 容器查询：< 960px 单列 / 390px 零溢出 ============ */
+@container appframe (max-width: 959px) {
+  .wb-grid { grid-template-columns: 1fr; }
+  .herotop { padding-bottom: 12px; }
+  .wb-h1 { font-size: 27px; }
+  .topbar { padding: 0 12px; }
+  .pageinner { padding: 14px 12px 22px; }
+  .controlbar { padding: 8px 12px; }
+}
+@container appframe (max-width: 760px) {
+  .topnav { display: none; }
+  .bottomnav { display: flex; border-top: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-2); }
+  .bottomnav button { flex: 1; border: 0; background: transparent; padding: 7px 0 8px; font-size: 10px; color: var(--dsw-alias-label-secondary); }
+  .bottomnav button.is-active { color: var(--dsw-alias-label-primary); font-weight: 700; }
+  .bottomnav b { display: block; font-size: 15px; line-height: 1.4; }
+  .brandsub { display: none; }
+  .ghostsmall.opt { display: none; }
+  .safe-strip { display: none; }
+  .topbar { height: 44px; }
+  .tmgrid { grid-template-columns: 1fr 1fr; }
+  .setgrid, .boundgrid, .cmpgrid, .cmpx { grid-template-columns: 1fr; }
+  .herotop { flex-direction: column; align-items: flex-start; }
+  .wb-h1 { font-size: 25px; }
+  .panel-input { padding: 12px; }
+  .pane { padding: 12px; }
+  .pane-empty { min-height: 340px; }
+  .resulttext { padding: 11px 12px; }
+  .fieldhint { padding-left: 0; }
+  .fieldlabel { width: auto; }
+  .evalbar { gap: 6px; }
+  .score-ring { width: 74px; height: 74px; }
+  .score-ring > span { width: 58px; height: 58px; font-size: 18px; }
+  .verline { gap: 4px; }
+  .verline .push { margin-left: 0; }
+  .result-actions { flex-wrap: wrap; }
+  .page { padding: 14px 12px 24px; }
+  .drawer { width: 100%; border-left: 0; }
+  .modal { max-height: 92%; }
+  .tmgrid { grid-template-columns: 1fr; }
+  .topbar .ghostsmall#langToggle { font-size: 11px; padding: 4px; }
+  .phonehide { display: none; }
+}
+@media (max-width: 720px) {
+  .proto-bar { gap: 6px 12px; padding: 8px 12px; }
+  .proto-controls { margin-left: 0; }
+  .proto-note { display: none; }
+  .stage { padding: 12px 0 32px; }
+  .stage .frame { border-radius: 0; border-left: 0; border-right: 0; }
+}
+</style>
+</head>
+<body data-view="workbench-empty">
+
+<header class="proto-bar" aria-label="原型控制条">
+  <div class="proto-brand">
+    <span class="proto-kicker">#15</span>
+    <span class="proto-title">Prompt Studio · 工作台高保真交互原型</span>
+    <span class="proto-note">单文件 · 无外部请求 · 可丢弃</span>
+  </div>
+  <div class="proto-controls">
+    <label class="proto-control"><span>场景</span>
+      <select id="viewSelect" aria-label="选择场景">
+        <option value="workbench-empty">01 · 空态 / 工作台</option>
+        <option value="workbench-result">02 · 优化结果 / Tab 1</option>
+        <option value="workbench-running">03 · 流式运行态</option>
+        <option value="workbench-interrupted">04 · 中断态</option>
+        <option value="workbench-micro">05 · 手工微调态</option>
+        <option value="evaluate">06 · 评估报告 / Tab 2</option>
+        <option value="evaluate-stale">07 · 评估过期提示</option>
+        <option value="evaluate-partial">08 · partial 降级态</option>
+        <option value="compare">09 · 对比实测 / Tab 3</option>
+        <option value="history">10 · 历史抽屉</option>
+        <option value="templates">11 · 模板管理弹窗</option>
+        <option value="confirm-overwrite">12 · 快入口防覆盖确认</option>
+        <option value="confirm-refill">13 · 回填冲突二次确认</option>
+        <option value="settings">14 · 设置</option>
+        <option value="shortcuts">15 · 快捷键与焦点态</option>
+        <option value="boundary">16 · 边界与异常态一览</option>
+        <option value="error">17 · 错误态</option>
+      </select>
+    </label>
+    <label class="proto-control"><span>视口</span>
+      <select id="viewportSelect" aria-label="选择视口">
+        <option value="desktop">桌面 1440</option>
+        <option value="narrow">窄屏 960</option>
+        <option value="phone">手机 390</option>
+      </select>
+    </label>
+    <div class="proto-seg" role="group" aria-label="切换主题">
+      <button type="button" data-theme-btn="light" class="is-on">亮</button>
+      <button type="button" data-theme-btn="dark">暗</button>
+    </div>
+    <div class="proto-seg" role="group" aria-label="切换语言">
+      <button type="button" data-lang-btn="zh" class="is-on">中</button>
+      <button type="button" data-lang-btn="en">EN</button>
+    </div>
+  </div>
+</header>
+
+<main class="stage" id="stage" data-vp="desktop">
+<div class="frame" id="frame">
+
+  <div class="safe-strip" aria-hidden="true"><span class="safe-line">窗口标题栏安全区 · --dsh-frame-top-clearance 48px · macOS --dsh-frame-leading-clearance 160px</span></div>
+
+  <header class="topbar">
+    <div class="tb-brand">
+      <span class="brandmark" aria-hidden="true">✦</span>
+      <span class="brandname">Prompt Studio</span>
+      <span class="brandsub">提示词工坊</span>
+    </div>
+    <nav class="topnav" aria-label="主导航">
+      <button type="button" class="navlink is-active" data-nav="workbench" data-go="workbench-empty">工作台</button>
+      <button type="button" class="navlink" data-nav="history" data-go="history">历史</button>
+      <button type="button" class="navlink" data-nav="templates" data-go="templates">模板库</button>
+      <button type="button" class="navlink" data-nav="settings" data-go="settings">设置</button>
+    </nav>
+    <div class="tb-right">
+      <button type="button" class="ghostsmall opt" data-go="shortcuts">快捷键 <kbd>?</kbd></button>
+      <button type="button" class="ghostsmall" id="langToggle" aria-label="切换语言">中文</button>
+      <button type="button" class="ghostsmall" id="themeToggle" aria-label="切换明暗">◐</button>
+    </div>
+  </header>
+
+  <div class="controlbar">
+    <div class="seg" role="group" aria-label="提示词模式">
+      <button type="button" class="is-on">用户提示词</button>
+      <button type="button">系统提示词</button>
+    </div>
+    <button type="button" class="selectline" data-go="templates">模板：默认通用 <span aria-hidden="true">▾</span></button>
+    <button type="button" class="textbtn" data-go="templates">管理</button>
+    <span class="spacer"></span>
+    <button type="button" class="selectline">主模型：跟随当前模型 <span aria-hidden="true">▾</span></button>
+    <button type="button" class="textbtn" data-go="history">历史 <span class="countpill">12</span></button>
+  </div>
+
+  <!-- ============================ 工作台 ============================ -->
+  <section class="screen screen-workbench" data-screen="workbench">
+    <div class="pageinner">
+      <div class="herotop">
+        <div>
+          <p class="eyebrow">Workbench · 工作台</p>
+          <h1 class="wb-h1">把提示词放上桌面，<span class="soft">慢慢校对。</span></h1>
+          <p class="wb-sub">写下一段原文，让三位判官盲评，再决定要不要改。</p>
+        </div>
+        <span class="heromark" aria-hidden="true">✦</span>
+      </div>
+
+      <div class="wb-grid">
+        <!-- ================= 左栏：输入区 ================= -->
+        <div class="wb-left">
+          <div class="panel panel-input">
+            <div class="panel-head">
+              <span class="stamp">01</span>
+              <h2 class="panel-title">原始提示词</h2>
+              <span class="panel-hint">来源 · 会话草稿（已冻结快照）</span>
+              <span class="pushright">
+                <button type="button" class="linkbtn" data-toast="已恢复草稿快照">恢复</button>
+                <button type="button" class="linkbtn" data-go="workbench-empty">清空</button>
+              </span>
+            </div>
+
+            <div class="textarea-shell">
+              <textarea id="promptInput" aria-label="原始提示词" placeholder="在这里贴入要优化的提示词…（最多 20,000 字）" data-en-placeholder="Paste the prompt you want to improve… (up to 20,000 characters)"></textarea>
+              <div class="field-foot">
+                <span id="charCount" class="counter">0 / 20,000 字</span>
+                <span class="pushright">
+                  <button type="button" class="linkbtn" data-toast="已从剪贴板粘贴">粘贴</button>
+                  <button type="button" class="linkbtn" data-go="workbench-empty">清空</button>
+                </span>
+              </div>
+            </div>
+
+            <div class="sample-row" data-show="empty">
+              <span class="sample-cap">零 Token 一键示例</span>
+              <button type="button" class="pill" data-example="0">把一句模糊需求改清楚</button>
+              <button type="button" class="pill" data-example="1">把产品需求整理成研发任务</button>
+              <button type="button" class="pill" data-example="2">让 AI 扮演面试官</button>
+            </div>
+
+            <div class="fieldrow">
+              <span class="fieldlabel">强度</span>
+              <div class="seg" role="group" aria-label="优化强度">
+                <button type="button" data-level="light">轻量</button>
+                <button type="button" data-level="standard" class="is-on" aria-pressed="true">标准</button>
+                <button type="button" data-level="strict">严格<span class="mult">3× Judge</span></button>
+              </div>
+              <p class="fieldhint" id="levelHint">标准 · 1 次 Judge · 速度与质量平衡</p>
+            </div>
+
+            <details class="fold">
+              <summary><span>模板变量 <code>{{audience}}</code> <code>{{deadline}}</code></span><span class="fold-meta">2 项未填 · 默认折叠</span></summary>
+              <div class="fold-body">
+                <label class="mini-field">受众 <input class="mini-input" value="团队负责人"></label>
+                <label class="mini-field">截止时间 <input class="mini-input" value="下周一"></label>
+              </div>
+            </details>
+
+            <details class="fold">
+              <summary><span>聚焦说明 <span class="fold-meta">FocusBrief（可选）</span></span><span class="fold-meta">默认折叠</span></summary>
+              <div class="fold-body">
+                <textarea placeholder="这一轮最想改善什么？例如：保留原意，补上验收标准。"></textarea>
+              </div>
+            </details>
+
+            <div class="precheck">
+              <span class="precheck-cap">Layer 1 · 静态预检</span>
+              <span class="badge badge-ok">✓ 结构良好</span>
+              <span class="badge badge-warn">! 2 个变量未填</span>
+            </div>
+
+            <div class="actionrow" data-show="empty result micro interrupted">
+              <button type="button" class="btn btn-primary btn-lg" id="runBtn">开始优化 <span class="kbd">Ctrl ↵</span></button>
+              <button type="button" class="btn btn-ghost" data-go="evaluate">仅评估</button>
+              <span class="hint">默认最短主路径</span>
+            </div>
+            <div class="actionrow" data-show="running">
+              <button type="button" class="btn btn-danger" data-go="workbench-interrupted">■ 停止</button>
+              <span class="hint">正在流式生成 · 可随时停止</span>
+            </div>
+
+            <div class="microline">
+              <span>剩余 32,400 Token</span>
+              <span>上次 1.2s · 1,205 Tokens</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================= 右栏：结果与评估工作区 ================= -->
+        <div class="wb-right">
+          <div class="tabs" role="tablist" aria-label="结果页签">
+            <button type="button" class="tab is-active" role="tab" data-tab="iteration" data-go="workbench-result"><span class="tabnum">1</span>优化与迭代</button>
+            <button type="button" class="tab" role="tab" data-tab="evaluate" data-go="evaluate"><span class="tabnum">2</span>评估报告</button>
+            <button type="button" class="tab" role="tab" data-tab="compare" data-go="compare"><span class="tabnum">3</span>对比实测</button>
+          </div>
+
+          <!-- ---------- Tab 1 ---------- -->
+          <div class="tabpane" data-tabpane="iteration">
+            <!-- 空态 -->
+            <div class="pane pane-empty" data-show="empty">
+              <svg class="emptyart" viewBox="0 0 112 112" role="img" aria-label="一张纸和一枚星芒">
+                <rect x="27" y="17" width="58" height="76" rx="10" fill="none" stroke="currentColor" stroke-width="2"/>
+                <path d="M41 39h30M41 50h30M41 61h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                <path d="M85 22l3.2 8.6L97 34l-8.8 3.4L85 46l-3.2-8.6L73 34l8.8-3.4z" fill="currentColor" opacity=".7"/>
+              </svg>
+              <h2 class="empty-title">右边还空着。</h2>
+              <p class="empty-sub">在左侧写一句想改的话，点「开始优化」。或先点一个零 Token 示例，看看这间工坊的样子。</p>
+              <div class="empty-pills">
+                <span class="sample-cap">零 Token 一键示例 · 不消耗 Token</span>
+                <button type="button" class="pill" data-example="0">把一句模糊需求改清楚</button>
+                <button type="button" class="pill" data-example="1">把产品需求整理成研发任务</button>
+                <button type="button" class="pill" data-example="2">让 AI 扮演面试官</button>
+              </div>
+              <div class="emptyfoot">提示：按 Ctrl+Enter 可直接开始优化</div>
+            </div>
+
+            <!-- 结果主页 (result / micro / interrupted) -->
+            <div class="pane" data-show="result micro interrupted">
+              <div class="verline">
+                <div class="verchain" aria-label="版本链">
+                  <button type="button" class="vnode" data-go="workbench-result">原文</button>
+                  <span class="varrow">→</span>
+                  <button type="button" class="vnode is-active" aria-current="true">v1 · 优化</button>
+                  <span class="origin">来源 · 模型生成</span>
+                  <span class="varrow">→</span>
+                  <button type="button" class="vnode" data-go="workbench-result">v2 · 补丁 <span aria-hidden="true">*</span></button>
+                  <span class="origin">来源 · 评估重写</span>
+                  <span class="varstate">版本链 · 2 个版本</span>
+                </div>
+                <span class="push">
+                  <button type="button" class="btn btn-xs" data-toast="已复制优化结果">复制</button>
+                  <button type="button" class="btn btn-xs" data-toast="Diff 视图已打开">Diff</button>
+                </span>
+              </div>
+
+              <details class="think">
+                <summary>思考过程 · 1,028 字 · 已折叠（流式时展开，不混入正文）</summary>
+                <div class="thinkbody">原句只有意图，没有角色、受众和验收标准。先补角色与输出结构，再把三条需求拆成可测试的验收标准；对缺失信息标「假设」，不编造数据。</div>
+              </details>
+
+              <div class="editbanner" data-show="micro">✎ 已微调 · <button type="button" class="linkbtn">重置为生成原文</button> <span>· 手工改动将作为 v1.1 保存</span></div>
+              <div class="banner banner-warn" data-show="interrupted">已停止生成 · 已保留 62% 内容 · <button type="button" class="linkbtn" data-go="workbench-result">继续生成</button> <span>· 已用的 Token 不退回</span></div>
+
+              <div class="resulttext" contenteditable="true" spellcheck="false" aria-label="优化结果正文">你是一名资深产品经理。请把下面的产品需求整理成可直接交给研发的任务说明。
+
+【背景】
+用户在账单中心查找历史账单的成本很高。
+
+【需求】
+1. 用户可以在账单中心导出账单。
+2. 支持按月份筛选。
+3. 支持按关键词搜索。
+
+【输出结构】
+1. 目标（一句话）
+2. 用户故事（As a …, I want …, so that …）
+3. 验收标准（编号、可测试）
+4. 不在范围内
+5. 待确认问题（最多 3 个）
+
+【约束】
+不编造数据；缺失信息请标为「假设」。</div>
+
+              <div class="iterline">
+                <input type="text" placeholder="输入本轮修改方向… 例如：再精简 30%" aria-label="迭代意见">
+                <button type="button" class="btn btn-secondary" data-go="workbench-running">继续优化</button>
+              </div>
+
+              <div class="result-actions">
+                <button type="button" class="btn btn-secondary" data-go="evaluate">发起评估</button>
+                <span class="sp"></span>
+                <button type="button" class="btn btn-primary" data-go="confirm-refill">回填到对话</button>
+              </div>
+              <div class="panefoot"><span>本轮 1.2s · 1,205 Token · TTFT 0.38s</span><span>严格档 3× Judge</span></div>
+            </div>
+
+            <!-- 运行态 -->
+            <div class="pane" data-show="running">
+              <div class="runhead"><span class="spinner" aria-hidden="true"></span><strong>正在生成 v1 · 已接收 48%</strong><span class="grow"></span><span>0.8s</span></div>
+              <div class="progressbar" role="progressbar" aria-valuenow="48" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+              <div class="streamtext" aria-live="polite">你是一名资深产品经理。请把下面的产品需求整理成可直接交给研发的任务说明。
+
+【背景】
+用户在账单中心查找历史账单的成本很高。……<span class="caret"></span></div>
+              <div class="panefoot"><span>流式运行中 · 可展开思考过程</span><span>0.8s · 已用 640 Token</span></div>
+            </div>
+
+            <!-- 报错态 -->
+            <div class="pane" data-show="error">
+              <div class="errcard" role="alert">
+                <h2>优化失败：模型响应超时</h2>
+                <p>30 秒内没有收到任何响应。已保留输入，可直接重试。</p>
+                <div class="ernote">ERROR GATEWAY_TIMEOUT · 已重试 0 次 · 未消耗 Token</div>
+                <div style="margin-top:10px"><button type="button" class="btn btn-primary" data-go="workbench-running">重试</button> <button type="button" class="btn btn-ghost" data-toast="已展开错误详情">查看详情</button></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ---------- Tab 2：评估报告 ---------- -->
+          <div class="tabpane" data-tabpane="evaluate">
+            <div class="pane">
+              <div class="evalbar">
+                <label>裁判模型 <select><option>跟随主模型</option><option>独立指定</option></select></label>
+                <div class="seg" role="group" aria-label="对比档位">
+                  <button type="button" class="is-on">标准</button>
+                  <button type="button">严格<span class="mult">3× Judge</span></button>
+                </div>
+                <span class="evalnote">对比档位只影响本次评估</span>
+              </div>
+
+              <div class="banner banner-warn" data-show="stale">评估结果已过期：提示词在评估后被修改。 <button type="button" class="linkbtn" data-go="evaluate">重新评估</button></div>
+              <div class="banner banner-warn" data-show="partial">局部降级 · status: partial · 3 个子项中 1 个超时（Judge 2）。已展示可用结果。 <button type="button" class="linkbtn" data-go="evaluate">↻ 重试失败项</button></div>
+
+              <div class="scorecard">
+                <div class="score-ring"><span>84<small>/100</small></span></div>
+                <div>
+                  <div class="scorelabel">总分 · SCORE</div>
+                  <div class="scorestatus">完整评估 <span class="badge badge-ok">完整</span> <span class="badge badge-warn">3 次 Judge</span></div>
+                  <div class="scoremeta">stopRecommendation: review · 置信度 中</div>
+                </div>
+              </div>
+
+              <div class="dims">
+                <div class="dimrow"><span class="dimname">清晰度</span><div class="dimbar"><i style="width:88%"></i></div><span class="dimval">88</span></div>
+                <div class="dimrow"><span class="dimname">完整度</span><div class="dimbar"><i style="width:82%"></i></div><span class="dimval">82</span></div>
+                <div class="dimrow"><span class="dimname">可执行性</span><div class="dimbar"><i style="width:85%"></i></div><span class="dimval">85</span></div>
+                <div class="dimrow"><span class="dimname">简洁度</span><div class="dimbar"><i style="width:79%"></i></div><span class="dimval">79</span></div>
+              </div>
+
+              <div class="advice">
+                <div class="advicehead">改进建议 · 2 条 <span class="badge badge-warn">冲突信号 · 1</span> <span class="badge badge-ghost">停止信号 · 0</span></div>
+                <ol class="advicelist">
+                  <li>补上「验收标准要可测试」：现在只有输出结构，没有判断标准。<span class="badge badge-ghost">高置信</span></li>
+                  <li>「参考语气」与「必须正式」互相冲突：请二选一。<span class="badge badge-ghost">需确认</span></li>
+                </ol>
+              </div>
+
+              <div class="pp">
+                <div class="pphead"><span>patchPlan · 2 条 · 逐条勾选预览</span><span class="push"><button type="button" class="linkbtn">预览 Diff</button></span></div>
+                <label class="ppitem"><input type="checkbox" checked> <span class="pptext"><strong>补上角色与输出结构</strong><p>在开头加「你是一名资深产品经理…」，并加 5 段输出结构。</p></span></label>
+                <label class="ppitem"><input type="checkbox" checked> <span class="pptext"><strong>把需求改成可测试的验收标准</strong><p>每条需求新增 Given / When / Then 的验收句。</p></span></label>
+                <div class="ppfoot"><button type="button" class="btn btn-primary" data-go="workbench-result">一键应用补丁 → 生成新版本</button><span class="dim">勾选 2 / 2 · 将新建 v2</span></div>
+              </div>
+
+              <div style="margin-top:8px"><button type="button" class="btn btn-secondary" data-go="workbench-result">基于评估结果定向重写 → 生成新版本</button></div>
+              <div class="panefoot"><span>评估 2.1s · 2,806 Token（3 × Judge）</span><span>过期于 14:32 · 引用 v1</span></div>
+            </div>
+          </div>
+
+          <!-- ---------- Tab 3：对比实测 ---------- -->
+          <div class="tabpane" data-tabpane="compare">
+            <div class="pane">
+              <div class="cmpbar">
+                <label>测试模型 <select><option>继承主模型</option></select></label>
+                <label><input type="checkbox"> 右列单独覆写模型</label>
+                <select aria-label="右列模型"><option>同主模型</option><option>独立指定</option></select>
+                <span class="evalnote">同一输入 · 两次调用</span>
+              </div>
+
+              <div class="cmpgrid">
+                <article class="cmpcard"><h3>原始提示词 · 实测输出 <span class="cmptag">原始</span></h3><p>好的，可以整理成任务：1）导出账单 2）月份筛选 3）搜索。请研发评估。</p></article>
+                <article class="cmpcard win"><h3>当前版本 · 实测输出 <span class="cmptag">当前 v1 ✓</span></h3><p>【目标】让用户更快找到历史账单。<br>【用户故事】As a 财务，I want 按月筛选…<br>【验收标准】1. 可导出 CSV，2. …</p></article>
+              </div>
+
+              <div class="cmpacts">
+                <button type="button" class="btn btn-primary" data-go="compare">运行双栏实测</button>
+                <button type="button" class="btn btn-secondary" data-toast="已进入对比评估">送入对比评估（标准 / 严格）</button>
+              </div>
+
+              <div class="verdict"><strong>当前版本胜 · 3 : 0</strong> · 3× Judge 一致 · AB/BA 顺序无翻转 · 置信度 高</div>
+
+              <div class="defects">
+                <strong>实测缺陷 · 2</strong> <button type="button" class="linkbtn" data-go="workbench-result">一键带入迭代 →</button>
+                <ul class="advicelist">
+                  <li>输出缺少「验收标准」条目 — <button type="button" class="linkbtn" data-go="workbench-result">带入迭代</button></li>
+                  <li>「简洁度 79」偏低，句子偏长 — <button type="button" class="linkbtn" data-go="workbench-result">带入迭代</button></li>
+                </ul>
+              </div>
+              <div class="panefoot"><span>双栏实测 2.8s · 2,840 Token</span><span>TTFT 0.42s / 0.39s</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ 设置 ============================ -->
+  <section class="screen screen-settings" data-screen="settings">
+    <div class="page">
+      <p class="eyebrow">Settings · 设置</p>
+      <h1 class="pagetitle">设置</h1>
+      <p class="pagelead">工作台的 4 项顶层配置；对比档位与裁判模型在工作台内选择，不进入这里。</p>
+      <div class="setgrid">
+        <div class="setcard">
+          <h2>工作台</h2>
+          <div class="setrow"><label>默认模式</label><select><option>用户提示词</option><option>系统提示词</option></select></div>
+          <div class="setrow"><label>默认模板</label><select><option>默认通用</option><option>学术写作</option></select></div>
+          <div class="setrow"><label>最大输入字数</label><input type="number" value="20000" style="width:90px"> 字</div>
+          <div class="setrow"><label>保存历史</label><input type="checkbox" checked> <span class="setnote">关闭时切纯内存模式，不销毁既有数据</span></div>
+        </div>
+        <div class="setcard">
+          <h2>外观</h2>
+          <div class="setrow"><label>主题</label><select><option>跟随宿主</option><option>亮</option><option>暗</option></select></div>
+          <div class="setrow"><label>语言</label><select><option>跟随宿主</option><option>中文</option><option>English</option></select></div>
+          <div class="setrow"><label>强调色</label><span class="badge badge-info">跟随宿主令牌</span></div>
+          <p class="setnote">界面跟随宿主外观与当前语言，切换时已打开的工作台实时响应，不混排。</p>
+        </div>
+      </div>
+      <div class="actionrow"><button type="button" class="btn btn-primary">保存更改</button><button type="button" class="btn btn-ghost">恢复默认</button><button type="button" class="linkbtn" data-go="workbench-empty">← 返回工作台</button></div>
+    </div>
+  </section>
+
+  <!-- ============================ 快捷键与焦点态 ============================ -->
+  <section class="screen screen-shortcuts" data-screen="shortcuts">
+    <div class="page">
+      <p class="eyebrow">Keyboard · 键盘</p>
+      <h1 class="pagetitle">快捷键与焦点态</h1>
+      <p class="pagelead">所有交互可仅用键盘完成；焦点始终可见。</p>
+      <ul class="shortlist">
+        <li><kbd>Ctrl ↵</kbd> 开始优化</li>
+        <li><kbd>Ctrl K</kbd> 命令面板</li>
+        <li><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 切换 优化与迭代 / 评估报告 / 对比实测</li>
+        <li><kbd>Esc</kbd> 关闭抽屉与弹窗</li>
+        <li><kbd>Ctrl Z</kbd> 撤销手工微调</li>
+        <li><kbd>?</kbd> 打开本页</li>
+      </ul>
+      <div class="focusdemo">
+        <h2>焦点态 · Focus visible</h2>
+        <button type="button" class="btn btn-primary forcefocus">开始优化</button>
+        <button type="button" class="btn">取消</button>
+        <button type="button" class="btn btn-ghost">查看详情</button>
+        <p class="setnote">焦点环使用 --dsw-alias-border-selected · 2px outline · 2px offset。不要用 box-shadow 伪造。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ 边界与异常态一览 ============================ -->
+  <section class="screen screen-boundary" data-screen="boundary">
+    <div class="page">
+      <p class="eyebrow">Edge cases · 边界与异常</p>
+      <h1 class="pagetitle">边界与异常态一览</h1>
+      <p class="pagelead">每一态都能在「场景」下拉里单独打开；这里是版式速览。所有色彩用语义令牌，不写死。</p>
+      <div class="boundgrid">
+        <article class="boundcard">
+          <span class="btag">Limit · 字数超限</span>
+          <h3>20,012 / 20,000 字 · 超出 12 字</h3>
+          <div class="textarea-shell is-over"><div style="padding:10px 12px;font-size:12px;color:var(--dsw-alias-label-secondary)">……</div><div class="field-foot"><span class="counter over">20,012 / 20,000 字 · 超出 12 字</span></div></div>
+          <p>输入框边框转 --dsw-alias-state-error-primary，主按钮禁用。提示：请精简 12 字后再开始。</p>
+        </article>
+        <article class="boundcard">
+          <span class="btag">Loading · 加载骨架</span>
+          <div class="skel w80"></div><div class="skel w60"></div><div class="skel w80"></div>
+          <p>骨架块用 --dsw-alias-bg-skeleton；不要转圈遮住整页。</p>
+        </article>
+        <article class="boundcard">
+          <span class="btag">Partial · 局部降级</span>
+          <h3>status: partial · 1 / 3 子项失败</h3>
+          <p class="banner banner-warn">部分降级 · 已有 2 个维度可用 · ↻ 重试失败项</p>
+          <p>保留可用结果并标 `partial`，绝不伪装成完整评估。</p>
+        </article>
+        <article class="boundcard">
+          <span class="btag">Interrupted · 中断</span>
+          <h3>已停止生成 · 已保留 62% 内容</h3>
+          <p>可以「继续生成」；已用 Token 不退回。用 --dsw-alias-state-warn-* 提示条。</p>
+        </article>
+        <article class="boundcard">
+          <span class="btag">Error · 报错</span>
+          <h3>优化失败：模型响应超时</h3>
+          <p>错误卡 + 重试 + 查看详情。错误码放等宽字体，不把堆栈塞进正文。</p>
+        </article>
+        <article class="boundcard">
+          <span class="btag">Empty · 空态</span>
+          <h3>0 条历史 / 空白结果</h3>
+          <p>空态 2–3 个零 Token 一键示例胶囊；不放无关插画。</p>
+        </article>
+      </div>
+      <p class="setnote">回退到工作台：<button type="button" class="linkbtn" data-go="workbench-empty">← 工作台空态</button></p>
+    </div>
+  </section>
+
+  <!-- ============================ 历史抽屉 ============================ -->
+  <div class="overlay overlay-right" data-show="drawer">
+    <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="histTitle">
+      <header><h2 id="histTitle">历史记录</h2><span class="countpill">12</span><button type="button" class="x" aria-label="关闭历史" data-go="workbench-result">×</button></header>
+      <div class="drawertools"><input type="search" placeholder="搜索历史…" aria-label="搜索历史"><select aria-label="时间范围"><option>全部时间</option></select></div>
+      <ul class="drawerlist">
+        <li class="histitem"><div class="histrow"><span>今天 14:32</span><span class="delta">+24</span></div><div class="histtitle">把产品需求整理成给研发的任务</div><div class="histmeta">v2 · 3 个版本 · 评估 84 · 来源 模型生成</div><span class="histacts"><button type="button" class="linkbtn">打开</button><button type="button" class="linkbtn">删除</button></span></li>
+        <li class="histitem"><div class="histrow"><span>今天 11:08</span><span class="delta">+18</span></div><div class="histtitle">给团队写一封季度报告催交通知</div><div class="histmeta">v1 · 2 个版本 · 未评估</div><span class="histacts"><button type="button" class="linkbtn">打开</button><button type="button" class="linkbtn">删除</button></span></li>
+        <li class="histitem"><div class="histrow"><span>昨天 20:15</span><span class="delta">+31</span></div><div class="histtitle">把会议记录压缩成 5 条待办</div><div class="histmeta">v1 · 1 个版本 · 评估 91</div><span class="histacts"><button type="button" class="linkbtn">打开</button><button type="button" class="linkbtn">删除</button></span></li>
+        <li class="histitem"><div class="histrow"><span>昨天 18:02</span><span class="delta">+12</span></div><div class="histtitle">让 AI 扮演面试官，逐题追问</div><div class="histmeta">v1 · 1 个版本 · 未评估</div><span class="histacts"><button type="button" class="linkbtn">打开</button><button type="button" class="linkbtn">删除</button></span></li>
+        <li class="histitem"><div class="histrow"><span>12 月 25 日</span><span class="delta">+20</span></div><div class="histtitle">把一句模糊需求改清楚</div><div class="histmeta">v1 · 1 个版本 · 评估 78</div><span class="histacts"><button type="button" class="linkbtn">打开</button><button type="button" class="linkbtn">删除</button></span></li>
+      </ul>
+      <footer><span>共 12 条 · 上限 100 条 · 隐私模式下不落盘</span><button type="button" class="linkbtn">清空历史</button></footer>
+    </aside>
+  </div>
+
+  <!-- ============================ 模板管理弹窗 ============================ -->
+  <div class="overlay overlay-center" data-show="templatemodal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="tplTitle">
+      <header><h2 id="tplTitle">模板管理</h2><button type="button" class="x" aria-label="关闭模板管理" data-go="workbench-result">×</button></header>
+      <div class="modalbody">
+        <div class="modaltoolbar">
+          <input type="search" placeholder="搜索模板…" aria-label="搜索模板">
+          <div class="chips"><button type="button" class="chip is-on">全部</button><button type="button" class="chip">写作</button><button type="button" class="chip">代码</button><button type="button" class="chip">分析</button></div>
+          <span style="flex:1"></span>
+          <button type="button" class="btn btn-sm">新建模板</button>
+          <button type="button" class="btn btn-sm" data-toast="已打开 JSON 导入">导入 JSON</button>
+        </div>
+        <div class="tmgrid">
+          <article class="tmcard"><span class="badge badge-ghost">内置 · 只读</span><h3>默认通用</h3><p>通用改写：补角色、补结构、补约束。</p><footer><button type="button" class="btn btn-xs btn-primary">使用</button><button type="button" class="linkbtn">导出 JSON</button></footer></article>
+          <article class="tmcard"><span class="badge badge-ghost">内置</span><h3>学术写作</h3><p>论文段落润色与论证检查。</p><footer><button type="button" class="btn btn-xs">使用</button><button type="button" class="linkbtn">导出 JSON</button></footer></article>
+          <article class="tmcard"><span class="badge badge-ghost">内置</span><h3>代码审查</h3><p>按严重度列缺陷，给可复现命令。</p><footer><button type="button" class="btn btn-xs">使用</button><button type="button" class="linkbtn">导出 JSON</button></footer></article>
+          <article class="tmcard"><span class="badge badge-ghost">内置</span><h3>需求拆解</h3><p>把一句需求拆成可测试的任务。</p><footer><button type="button" class="btn btn-xs">使用</button><button type="button" class="linkbtn">导出 JSON</button></footer></article>
+          <article class="tmcard"><span class="badge badge-ghost">我的</span><h3>周报小秘书</h3><p>从流水账里提炼三件成果。</p><footer><button type="button" class="btn btn-xs">使用</button><button type="button" class="linkbtn">导出 JSON</button></footer></article>
+          <article class="tmcard"><span class="badge badge-ghost">我的</span><h3>客服话术</h3><p>礼貌、简短、给下一步。</p><footer><button type="button" class="btn btn-xs">使用</button><button type="button" class="linkbtn">导出 JSON</button></footer></article>
+        </div>
+        <div class="modalfoot"><span>单条 JSON 导入 / 导出 · 自定义模板会做安全校验，不执行模板里的代码</span><span style="margin-left:auto"><button type="button" class="linkbtn">全部导出</button></span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================ 快入口防覆盖确认 ============================ -->
+  <div class="overlay overlay-center" data-show="confirmoverwrite">
+    <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="coTitle">
+      <p class="eyebrow">快入口 · 防覆盖确认</p>
+      <h2 id="coTitle">把这份提示词带到工作台？</h2>
+      <p>工作台当前有一份 128 字未提交的草稿。直接带入会覆盖它。先把草稿冻结为快照，就能随时恢复。</p>
+      <div class="cmpx">
+        <div><b>当前草稿 · 将冻结为快照</b>帮我写一封给团队…（128 字）</div>
+        <div class="new"><b>从快捷入口带入</b>你是一名资深产品经理。请把…（64 字）</div>
+      </div>
+      <div class="dialoga"><button type="button" class="btn btn-ghost" data-go="workbench-result">取消</button><button type="button" class="btn btn-primary" data-go="workbench-result">保留快照并带入</button></div>
+    </div>
+  </div>
+
+  <!-- ============================ 回填冲突二次确认 ============================ -->
+  <div class="overlay overlay-center" data-show="confirmrefill">
+    <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="crTitle">
+      <p class="eyebrow">回填冲突 · 二次确认</p>
+      <h2 id="crTitle">原草稿已经变了</h2>
+      <p>开始优化时的草稿快照是 v1；现在输入框已经有新的内容（多了 24 字）。把优化结果回填会覆盖它。请确认。</p>
+      <div class="cmpx">
+        <div><b>当时快照 · v1</b>帮我写一封给团队…</div>
+        <div class="new"><b>当前输入框 · 已修改</b>帮我写一封给全体团队…</div>
+      </div>
+      <div class="dialoga"><button type="button" class="btn btn-ghost" data-go="workbench-result">取消</button><button type="button" class="btn btn-secondary" data-go="workbench-result">另存为新草稿</button><button type="button" class="btn btn-primary" data-go="workbench-result">仍然回填（覆盖）</button></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- 手机底部导航 -->
+  <nav class="bottomnav" aria-label="底部导航">
+    <button type="button" data-go="workbench-empty" class="is-active"><b>✦</b>工作台</button>
+    <button type="button" data-go="history"><b>◷</b>历史</button>
+    <button type="button" data-go="templates"><b>▤</b>模板</button>
+    <button type="button" data-go="settings"><b>⚙</b>设置</button>
+  </nav>
+</div>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------- 视图（场景）表：screen + tab + 卡片 flags ---------- */
+  var VIEWS = {
+    'workbench-empty':     { screen: 'workbench',  tab: 'iteration', flags: ['empty'] },
+    'workbench-result':    { screen: 'workbench',  tab: 'iteration', flags: ['result'] },
+    'workbench-running':   { screen: 'workbench',  tab: 'iteration', flags: ['running'] },
+    'workbench-interrupted':{ screen: 'workbench', tab: 'iteration', flags: ['interrupted'] },
+    'workbench-micro':     { screen: 'workbench',  tab: 'iteration', flags: ['micro'] },
+    'evaluate':            { screen: 'workbench',  tab: 'evaluate',  flags: ['eval'] },
+    'evaluate-stale':      { screen: 'workbench',  tab: 'evaluate',  flags: ['eval', 'stale'] },
+    'evaluate-partial':    { screen: 'workbench',  tab: 'evaluate',  flags: ['eval', 'partial'] },
+    'compare':             { screen: 'workbench',  tab: 'compare',   flags: ['compare'] },
+    'history':             { screen: 'workbench',  tab: 'iteration', flags: ['result', 'drawer'] },
+    'templates':           { screen: 'workbench',  tab: 'iteration', flags: ['result', 'templatemodal'] },
+    'confirm-overwrite':   { screen: 'workbench',  tab: 'iteration', flags: ['result', 'confirmoverwrite'] },
+    'confirm-refill':      { screen: 'workbench',  tab: 'iteration', flags: ['result', 'confirmrefill'] },
+    'settings':            { screen: 'settings',   tab: '',          flags: [] },
+    'shortcuts':           { screen: 'shortcuts',  tab: '',          flags: [] },
+    'boundary':            { screen: 'boundary',   tab: '',          flags: [] },
+    'error':               { screen: 'workbench',  tab: 'iteration', flags: ['error'] }
+  };
+
+  var SAMPLES = {
+    zh: [
+      '帮我把这个需求写清楚一点，我想让开发能直接照着做。',
+      '把下面这段产品需求整理成给研发的任务：用户可以导出账单，支持按月份筛选，还要能搜索。',
+      '请扮演一位资深面试官，针对我的简历逐题追问，并给出改进建议。'
+    ],
+    en: [
+      'Make this request clearer so the team can act on it directly.',
+      'Turn this product need into a task brief for engineers: users can export their bills, filter by month, and search.',
+      'Act as a senior interviewer and question me on my resume, then suggest improvements.'
+    ]
+  };
+
+  var I18N = {"text":{"Prompt Studio · 工作台高保真交互原型":"Prompt Studio · Workbench hi-fi prototype","单文件 · 无外部请求 · 可丢弃":"Single file · no network · disposable","场景":"Scene","01 · 空态 / 工作台":"01 · Empty / Workbench","02 · 优化结果 / Tab 1":"02 · Optimized / Tab 1","03 · 流式运行态":"03 · Streaming","04 · 中断态":"04 · Interrupted","05 · 手工微调态":"05 · Manual edit","06 · 评估报告 / Tab 2":"06 · Evaluation / Tab 2","07 · 评估过期提示":"07 · Stale evaluation","08 · partial 降级态":"08 · Partial fallback","09 · 对比实测 / Tab 3":"09 · Compare / Tab 3","10 · 历史抽屉":"10 · History drawer","11 · 模板管理弹窗":"11 · Template manager","12 · 快入口防覆盖确认":"12 · Quick-entry overwrite guard","13 · 回填冲突二次确认":"13 · Refill conflict confirm","14 · 设置":"14 · Settings","15 · 快捷键与焦点态":"15 · Shortcuts & focus","16 · 边界与异常态一览":"16 · Edge cases overview","17 · 错误态":"17 · Error","视口":"Viewport","桌面 1440":"Desktop 1440","窄屏 960":"Narrow 960","手机 390":"Phone 390","亮":"Light","暗":"Dark","窗口标题栏安全区 · --dsh-frame-top-clearance 48px · macOS --dsh-frame-leading-clearance 160px":"Title-bar safe area · --dsh-frame-top-clearance 48px · macOS --dsh-frame-leading-clearance 160px","提示词工坊":"Prompt Workshop","工作台":"Workbench","历史":"History","模板库":"Templates","设置":"Settings","快捷键":"Shortcuts","用户提示词":"User prompt","系统提示词":"System prompt","模板：默认通用":"Template: General default","管理":"Manage","主模型：跟随当前模型":"Main model: Follow current","Workbench · 工作台":"Workbench · Workspace","把提示词放上桌面，":"Put your prompt on the desk,","慢慢校对。":" and refine it calmly.","写下一段原文，让三位判官盲评，再决定要不要改。":"Write a rough draft, let three judges score it blind, then decide what to change.","原始提示词":"Original prompt","来源 · 会话草稿（已冻结快照）":"Source · Session draft (frozen snapshot)","恢复":"Restore","清空":"Clear","0 / 20,000 字":"0 / 20,000 chars","粘贴":"Paste","零 Token 一键示例":"Zero-token examples","把一句模糊需求改清楚":"Sharpen a vague request","把产品需求整理成研发任务":"Turn a product need into an engineering brief","让 AI 扮演面试官":"Let AI interview you","强度":"Effort","轻量":"Light","标准":"Standard","严格":"Strict","标准 · 1 次 Judge · 速度与质量平衡":"Standard · 1 Judge · balanced speed and quality","模板变量":"Template variables","2 项未填 · 默认折叠":"2 unfilled · collapsed by default","受众":"Audience","截止时间":"Deadline","聚焦说明":"Focus hint","FocusBrief（可选）":"FocusBrief (optional)","默认折叠":"Collapsed by default","Layer 1 · 静态预检":"Layer 1 · Static pre-check","✓ 结构良好":"✓ Well structured","! 2 个变量未填":"! 2 variables unfilled","开始优化":"Optimize","仅评估":"Evaluate only","默认最短主路径":"Default shortest path","■ 停止":"■ Stop","正在流式生成 · 可随时停止":"Streaming · stop anytime","剩余 32,400 Token":"32,400 tokens left","上次 1.2s · 1,205 Tokens":"Last run 1.2s · 1,205 tokens","优化与迭代":"Optimize & iterate","评估报告":"Evaluation","对比实测":"Compare","右边还空着。":"The right side is still empty.","在左侧写一句想改的话，点「开始优化」。或先点一个零 Token 示例，看看这间工坊的样子。":"Write something to improve on the left, then hit “Optimize”. Or try a zero-token example first to see around the workshop.","零 Token 一键示例 · 不消耗 Token":"Zero-token examples · no tokens used","提示：按 Ctrl+Enter 可直接开始优化":"Tip: press Ctrl+Enter to start optimizing","原文":"Original","v1 · 优化":"v1 · Optimized","来源 · 模型生成":"Source · Model generated","v2 · 补丁":"v2 · Patched","来源 · 评估重写":"Source · Eval rewrite","版本链 · 2 个版本":"Version chain · 2 versions","复制":"Copy","思考过程 · 1,028 字 · 已折叠（流式时展开，不混入正文）":"Reasoning · 1,028 chars · collapsed (expands while streaming, kept out of output)","原句只有意图，没有角色、受众和验收标准。先补角色与输出结构，再把三条需求拆成可测试的验收标准；对缺失信息标「假设」，不编造数据。":"The original only states intent — no role, audience, or acceptance criteria. Add role and output structure first, then turn the three needs into testable acceptance criteria. Mark missing details as “assumption”; never invent data.","✎ 已微调 ·":"✎ Edited ·","重置为生成原文":"Reset to generated text","· 手工改动将作为 v1.1 保存":"· Manual edits are saved as v1.1","已停止生成 · 已保留 62% 内容 ·":"Generation stopped · 62% kept ·","继续生成":"Resume","· 已用的 Token 不退回":"· Used tokens are not refunded","你是一名资深产品经理。请把下面的产品需求整理成可直接交给研发的任务说明。 【背景】 用户在账单中心查找历史账单的成本很高。 【需求】 1. 用户可以在账单中心导出账单。 2. 支持按月份筛选。 3. 支持按关键词搜索。 【输出结构】 1. 目标（一句话） 2. 用户故事（As a …, I want …, so that …） 3. 验收标准（编号、可测试） 4. 不在范围内 5. 待确认问题（最多 3 个） 【约束】 不编造数据；缺失信息请标为「假设」。":"You are a senior product manager. Turn the product need below into a task brief engineers can act on directly.\n\n【Context】\nFinding past bills in the billing center is costly for users.\n\n【Needs】\n1. Users can export bills from the billing center.\n2. Support filtering by month.\n3. Support keyword search.\n\n【Output structure】\n1. Goal (one sentence)\n2. User stories (As a …, I want …, so that …)\n3. Acceptance criteria (numbered, testable)\n4. Out of scope\n5. Open questions (at most 3)\n\n【Constraints】\nDo not invent data; mark missing information as “assumption”.","继续优化":"Keep optimizing","发起评估":"Run evaluation","回填到对话":"Fill back to chat","本轮 1.2s · 1,205 Token · TTFT 0.38s":"This run 1.2s · 1,205 tokens · TTFT 0.38s","严格档 3× Judge":"Strict · 3× Judge","正在生成 v1 · 已接收 48%":"Generating v1 · 48% received","你是一名资深产品经理。请把下面的产品需求整理成可直接交给研发的任务说明。 【背景】 用户在账单中心查找历史账单的成本很高。……":"You are a senior product manager. Turn the product need below into a task brief engineers can act on directly. 【Context】 Finding past bills in the billing center is costly for users.……","流式运行中 · 可展开思考过程":"Streaming · reasoning can be expanded","0.8s · 已用 640 Token":"0.8s · 640 tokens used","优化失败：模型响应超时":"Optimization failed: model timed out","30 秒内没有收到任何响应。已保留输入，可直接重试。":"No response within 30 seconds. Your input is kept — retry directly.","ERROR GATEWAY_TIMEOUT · 已重试 0 次 · 未消耗 Token":"ERROR GATEWAY_TIMEOUT · 0 retries · 0 tokens used","重试":"Retry","查看详情":"View details","裁判模型":"Judge model","跟随主模型":"Follow main model","独立指定":"Override","对比档位只影响本次评估":"Comparison effort only affects this evaluation","评估结果已过期：提示词在评估后被修改。":"Evaluation is stale: the prompt changed after it ran.","重新评估":"Re-evaluate","局部降级 · status: partial · 3 个子项中 1 个超时（Judge 2）。已展示可用结果。":"Partial fallback · status: partial · 1 of 3 checks timed out (Judge 2). Showing available results.","↻ 重试失败项":"↻ Retry failed item","总分 · SCORE":"Overall · SCORE","完整评估":"Complete evaluation","完整":"Complete","3 次 Judge":"3 Judges","stopRecommendation: review · 置信度 中":"stopRecommendation: review · confidence medium","清晰度":"Clarity","完整度":"Completeness","可执行性":"Actionability","简洁度":"Conciseness","改进建议 · 2 条":"Suggestions · 2","冲突信号 · 1":"Conflict signals · 1","停止信号 · 0":"Stop signals · 0","补上「验收标准要可测试」：现在只有输出结构，没有判断标准。":"Add testable acceptance criteria: right now only the output structure is defined, with no pass criteria.","高置信":"High confidence","「参考语气」与「必须正式」互相冲突：请二选一。":"“Reference tone” conflicts with “must be formal” — pick one.","需确认":"Needs review","patchPlan · 2 条 · 逐条勾选预览":"patchPlan · 2 items · tick to preview","预览 Diff":"Preview Diff","补上角色与输出结构":"Add role and output structure","在开头加「你是一名资深产品经理…」，并加 5 段输出结构。":"Open with “You are a senior product manager…” and add a 5-section output structure.","把需求改成可测试的验收标准":"Turn needs into testable acceptance criteria","每条需求新增 Given / When / Then 的验收句。":"Add a Given / When / Then acceptance sentence to each need.","一键应用补丁 → 生成新版本":"Apply patches → new version","勾选 2 / 2 · 将新建 v2":"2 / 2 selected · creates v2","基于评估结果定向重写 → 生成新版本":"Rewrite from evaluation → new version","评估 2.1s · 2,806 Token（3 × Judge）":"Evaluated in 2.1s · 2,806 tokens (3 × Judge)","过期于 14:32 · 引用 v1":"Stale since 14:32 · refers to v1","测试模型":"Test model","继承主模型":"Inherit main model","右列单独覆写模型":"Override model for right column","同主模型":"Same as main","同一输入 · 两次调用":"One input · two calls","原始提示词 · 实测输出":"Original prompt · live output","原始":"Original","好的，可以整理成任务：1）导出账单 2）月份筛选 3）搜索。请研发评估。":"Sure, this can be a task: 1) export bills 2) filter by month 3) search. Please have engineering estimate it.","当前版本 · 实测输出":"Current version · live output","当前 v1 ✓":"Current v1 ✓","【目标】让用户更快找到历史账单。":"【Goal】Help users find past bills faster.","【用户故事】As a 财务，I want 按月筛选…":"【User story】As a finance user, I want to filter by month…","【验收标准】1. 可导出 CSV，2. …":"【Acceptance】1. CSV export works, 2. …","运行双栏实测":"Run side-by-side test","送入对比评估（标准 / 严格）":"Send to comparative evaluation (Standard / Strict)","当前版本胜 · 3 : 0":"Current version wins · 3 : 0","· 3× Judge 一致 · AB/BA 顺序无翻转 · 置信度 高":"· 3× Judge agree · no AB/BA order flip · confidence high","实测缺陷 · 2":"Observed gaps · 2","一键带入迭代 →":"Send to iteration →","输出缺少「验收标准」条目 —":"Output lacks an “Acceptance criteria” section —","带入迭代":"Send to iteration","「简洁度 79」偏低，句子偏长 —":"Conciseness 79 is low; sentences run long —","双栏实测 2.8s · 2,840 Token":"Side-by-side 2.8s · 2,840 tokens","Settings · 设置":"Settings · Preferences","工作台的 4 项顶层配置；对比档位与裁判模型在工作台内选择，不进入这里。":"Four top-level workbench settings. Comparison effort and judge model are chosen in the workbench, not here.","默认模式":"Default mode","默认模板":"Default template","默认通用":"General default","学术写作":"Academic writing","最大输入字数":"Max input length","字":"chars","保存历史":"Save history","关闭时切纯内存模式，不销毁既有数据":"Off switches to in-memory only; existing data is not deleted","外观":"Appearance","主题":"Theme","跟随宿主":"Follow host","语言":"Language","强调色":"Accent color","跟随宿主令牌":"Follow host tokens","界面跟随宿主外观与当前语言，切换时已打开的工作台实时响应，不混排。":"The UI follows host appearance and language; open workbenches respond instantly without mixing languages.","保存更改":"Save changes","恢复默认":"Reset defaults","← 返回工作台":"← Back to Workbench","Keyboard · 键盘":"Keyboard · Shortcuts","快捷键与焦点态":"Shortcuts & focus states","所有交互可仅用键盘完成；焦点始终可见。":"Every interaction works with the keyboard alone; focus is always visible.","命令面板":"Command palette","切换 优化与迭代 / 评估报告 / 对比实测":"Switch Optimize & iterate / Evaluation / Compare","关闭抽屉与弹窗":"Close drawers and dialogs","撤销手工微调":"Undo manual edits","打开本页":"Open this page","焦点态 · Focus visible":"Focus state · Focus visible","取消":"Cancel","焦点环使用 --dsw-alias-border-selected · 2px outline · 2px offset。不要用 box-shadow 伪造。":"Focus ring uses --dsw-alias-border-selected · 2px outline · 2px offset. Never fake it with box-shadow.","Edge cases · 边界与异常":"Edge cases · Limits & errors","边界与异常态一览":"Limits & error states at a glance","每一态都能在「场景」下拉里单独打开；这里是版式速览。所有色彩用语义令牌，不写死。":"Each state opens from the “Scene” dropdown; this is the layout overview. All colors use semantic tokens — none hard-coded.","Limit · 字数超限":"Limit · Over character limit","20,012 / 20,000 字 · 超出 12 字":"20,012 / 20,000 chars · 12 over","输入框边框转 --dsw-alias-state-error-primary，主按钮禁用。提示：请精简 12 字后再开始。":"Input border turns --dsw-alias-state-error-primary and the primary button is disabled. Hint: trim 12 characters to start.","Loading · 加载骨架":"Loading · Skeleton","骨架块用 --dsw-alias-bg-skeleton；不要转圈遮住整页。":"Skeleton blocks use --dsw-alias-bg-skeleton; never cover the whole page with a spinner.","Partial · 局部降级":"Partial · Local fallback","status: partial · 1 / 3 子项失败":"status: partial · 1 / 3 checks failed","部分降级 · 已有 2 个维度可用 · ↻ 重试失败项":"Partial fallback · 2 dimensions available · ↻ Retry failed item","保留可用结果并标 `partial`，绝不伪装成完整评估。":"Keep available results and mark them `partial`; never disguise them as a complete evaluation.","Interrupted · 中断":"Interrupted · Stopped","已停止生成 · 已保留 62% 内容":"Generation stopped · 62% kept","可以「继续生成」；已用 Token 不退回。用 --dsw-alias-state-warn-* 提示条。":"You can “Resume”; used tokens are not refunded. Use the --dsw-alias-state-warn-* notice bar.","Error · 报错":"Error · Failure","错误卡 + 重试 + 查看详情。错误码放等宽字体，不把堆栈塞进正文。":"Error card + retry + details. Error codes in monospace; never dump stack traces into the body.","Empty · 空态":"Empty · Zero state","0 条历史 / 空白结果":"0 history items / empty result","空态 2–3 个零 Token 一键示例胶囊；不放无关插画。":"Empty state: 2–3 zero-token example pills; no decorative illustrations.","回退到工作台：":"Back to workbench:","← 工作台空态":"← Empty workbench","历史记录":"History","全部时间":"All time","今天 14:32":"Today 14:32","把产品需求整理成给研发的任务":"Turn a product need into an engineering brief","v2 · 3 个版本 · 评估 84 · 来源 模型生成":"v2 · 3 versions · score 84 · model generated","打开":"Open","删除":"Delete","今天 11:08":"Today 11:08","给团队写一封季度报告催交通知":"Draft a quarterly report reminder for the team","v1 · 2 个版本 · 未评估":"v1 · 2 versions · not evaluated","昨天 20:15":"Yesterday 20:15","把会议记录压缩成 5 条待办":"Compress meeting notes into 5 action items","v1 · 1 个版本 · 评估 91":"v1 · 1 version · score 91","昨天 18:02":"Yesterday 18:02","让 AI 扮演面试官，逐题追问":"Let AI act as an interviewer and probe each answer","v1 · 1 个版本 · 未评估":"v1 · 1 version · not evaluated","12 月 25 日":"Dec 25","v1 · 1 个版本 · 评估 78":"v1 · 1 version · score 78","共 12 条 · 上限 100 条 · 隐私模式下不落盘":"12 items · limit 100 · not persisted in privacy mode","清空历史":"Clear history","模板管理":"Template manager","全部":"All","写作":"Writing","代码":"Code","分析":"Analysis","新建模板":"New template","导入 JSON":"Import JSON","内置 · 只读":"Built-in · read-only","通用改写：补角色、补结构、补约束。":"General rewrite: add role, structure, and constraints.","使用":"Use","导出 JSON":"Export JSON","内置":"Built-in","论文段落润色与论证检查。":"Polish academic paragraphs and check argumentation.","代码审查":"Code review","按严重度列缺陷，给可复现命令。":"List defects by severity with reproducible commands.","需求拆解":"Requirement breakdown","把一句需求拆成可测试的任务。":"Split one requirement into testable tasks.","我的":"Mine","周报小秘书":"Weekly report helper","从流水账里提炼三件成果。":"Distill three achievements from a log of tasks.","客服话术":"Support replies","礼貌、简短、给下一步。":"Polite, brief, and always give a next step.","单条 JSON 导入 / 导出 · 自定义模板会做安全校验，不执行模板里的代码":"Single-item JSON import / export · custom templates are validated for safety; template code is never executed","全部导出":"Export all","快入口 · 防覆盖确认":"Quick entry · Overwrite guard","把这份提示词带到工作台？":"Bring this prompt to the workbench?","工作台当前有一份 128 字未提交的草稿。直接带入会覆盖它。先把草稿冻结为快照，就能随时恢复。":"The workbench has 128 characters of unsubmitted draft. Bringing this in would overwrite it. Freeze the draft as a snapshot first so you can restore it anytime.","当前草稿 · 将冻结为快照":"Current draft · will be frozen as a snapshot","帮我写一封给团队…（128 字）":"Help me write a note to the team… (128 chars)","从快捷入口带入":"Bring in from quick entry","你是一名资深产品经理。请把…（64 字）":"You are a senior product manager. Please… (64 chars)","保留快照并带入":"Keep snapshot and bring in","回填冲突 · 二次确认":"Refill conflict · Confirm again","原草稿已经变了":"The original draft has changed","开始优化时的草稿快照是 v1；现在输入框已经有新的内容（多了 24 字）。把优化结果回填会覆盖它。请确认。":"The draft snapshot when optimization started was v1; the input now has new content (24 more characters). Filling back the optimized result would overwrite it. Please confirm.","当时快照 · v1":"Snapshot at the time · v1","帮我写一封给团队…":"Help me write a note to the team…","当前输入框 · 已修改":"Current input · modified","帮我写一封给全体团队…":"Help me write a note to the whole team…","另存为新草稿":"Save as new draft","仍然回填（覆盖）":"Fill back anyway (overwrite)","模板":"Templates"},"placeholder":{"在这里贴入要优化的提示词…（最多 20,000 字）":"Paste the prompt you want to improve… (up to 20,000 characters)","这一轮最想改善什么？例如：保留原意，补上验收标准。":"What do you most want to improve this round? E.g. keep the intent, add acceptance criteria.","输入本轮修改方向… 例如：再精简 30%":"Describe the change for this round… e.g. trim another 30%","搜索历史…":"Search history…","搜索模板…":"Search templates…"},"aria":{"原型控制条":"Prototype controls","选择场景":"Select scene","选择视口":"Select viewport","切换主题":"Toggle theme","切换语言":"Switch language","主导航":"Main navigation","切换明暗":"Toggle light or dark","提示词模式":"Prompt mode","原始提示词":"Original prompt","优化强度":"Optimization effort","结果页签":"Result tabs","一张纸和一枚星芒":"A sheet of paper and a star sparkle","版本链":"Version chain","优化结果正文":"Optimized result body","迭代意见":"Iteration feedback","对比档位":"Comparison effort","右列模型":"Right-column model","关闭历史":"Close history","搜索历史":"Search history","时间范围":"Time range","关闭模板管理":"Close template manager","搜索模板":"Search templates","底部导航":"Bottom navigation"},"toast":{"已恢复草稿快照":"Draft snapshot restored","已从剪贴板粘贴":"Pasted from clipboard","已复制优化结果":"Optimized result copied","Diff 视图已打开":"Diff view opened","已展开错误详情":"Error details expanded","已进入对比评估":"Sent to comparative evaluation","已打开 JSON 导入":"JSON import opened"},"levelHints":{"zh":{"light":"轻量 · 1 次 Judge · 最快","standard":"标准 · 1 次 Judge · 速度与质量平衡","strict":"严格 · 3× Judge · 更准更慢"},"en":{"light":"Light · 1 Judge · fastest","standard":"Standard · 1 Judge · balanced speed and quality","strict":"Strict · 3× Judge · more accurate, slower"}}};
+  var currentLevel = 'standard';
+  var lang = 'zh';
+  var state = { view: 'workbench-empty', theme: 'light' };
+
+  /* 收集全部静态文本节点：EN 用字典替换，ZH 还原原文，避免中英混排 */
+  var textNodes = [];
+  (function collectTextNodes() {
+    var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+    var n;
+    while ((n = walker.nextNode())) {
+      var p = n.parentElement;
+      if (!p || p.closest('script,style') || p.id === 'toast') continue;
+      var key = n.nodeValue.replace(/\s+/g, ' ').trim();
+      if (!key) continue;
+      textNodes.push({
+        node: n,
+        key: key,
+        lead: (n.nodeValue.match(/^\s*/) || [''])[0],
+        trail: (n.nodeValue.match(/\s*$/) || [''])[0],
+        zh: n.nodeValue
+      });
+    }
+  })();
+
+  function flagsOfView(name) { return (VIEWS[name] || VIEWS['workbench-empty']).flags || []; }
+  function matchFlags(spec, flags) {
+    if (!spec) return true;
+    return spec.split(/\s+/).some(function (s) {
+      return s.charAt(0) === '!' ? flags.indexOf(s.slice(1)) === -1 : flags.indexOf(s) !== -1;
+    });
+  }
+
+  function setView(name) {
+    if (!VIEWS[name]) name = 'workbench-empty';
+    state.view = name;
+    var v = VIEWS[name];
+    document.body.dataset.view = name;
+    var ss = document.getElementById('viewSelect');
+    if (ss) ss.value = name;
+
+    document.querySelectorAll('[data-screen]').forEach(function (el) {
+      el.hidden = el.dataset.screen !== v.screen;
+    });
+    document.querySelectorAll('[data-tabpane]').forEach(function (el) {
+      el.hidden = el.dataset.tabpane !== v.tab;
+    });
+    document.querySelectorAll('[data-show]').forEach(function (el) {
+      el.hidden = !matchFlags(el.dataset.show, v.flags);
+    });
+
+    document.querySelectorAll('.tab[data-tab]').forEach(function (el) {
+      var on = el.dataset.tab === v.tab;
+      el.classList.toggle('is-active', on);
+      el.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    document.querySelectorAll('.navlink[data-nav]').forEach(function (el) {
+      var on = el.dataset.nav === (v.screen === 'workbench' ? 'workbench' : v.screen);
+      el.classList.toggle('is-active', on);
+    });
+    document.querySelectorAll('.bottomnav button').forEach(function (el) {
+      el.classList.toggle('is-active', el.dataset.go === 'workbench-empty' && v.screen === 'workbench');
+    });
+
+    // 提示词示例文本（按当前语言填充；用户自己写的内容不覆盖）
+    var ta = document.getElementById('promptInput');
+    if (ta) {
+      var firstZh = SAMPLES.zh[0], firstEn = SAMPLES.en[0];
+      if (name === 'workbench-empty') ta.value = '';
+      else if (!ta.value || ta.value === firstZh || ta.value === firstEn) ta.value = SAMPLES[lang][1];
+    }
+    updateCount();
+  }
+
+  function updateCount() {
+    var ta = document.getElementById('promptInput');
+    var cc = document.getElementById('charCount');
+    if (!ta || !cc) return;
+    var n = ta.value.length;
+    cc.textContent = n.toLocaleString('en-US') + ' / 20,000 ' + (lang === 'en' ? 'chars' : '字');
+    var over = n > 20000;
+    cc.classList.toggle('over', over);
+    ta.closest('.textarea-shell').classList.toggle('is-over', over);
+    ta.setAttribute('aria-invalid', over ? 'true' : 'false');
+  }
+
+  function setTheme(theme) {
+    state.theme = theme;
+    document.documentElement.dataset.theme = theme;
+    document.querySelectorAll('[data-theme-btn]').forEach(function (b) {
+      b.classList.toggle('is-on', b.dataset.themeBtn === theme);
+    });
+    document.getElementById('themeToggle').textContent = theme === 'dark' ? '☀' : '◐';
+  }
+
+  function updateLevelHint() {
+    var el = document.getElementById('levelHint');
+    if (el) el.textContent = (I18N.levelHints[lang] || {})[currentLevel] || '';
+  }
+
+  function translateAttrs() {
+    document.querySelectorAll('[placeholder]').forEach(function (el) {
+      if (el.dataset.zhPlaceholder === undefined) el.dataset.zhPlaceholder = el.placeholder;
+      var key = el.dataset.zhPlaceholder;
+      el.placeholder = lang === 'en' && I18N.placeholder[key] ? I18N.placeholder[key] : key;
+    });
+    document.querySelectorAll('[aria-label]').forEach(function (el) {
+      if (el.dataset.zhAria === undefined) el.dataset.zhAria = el.getAttribute('aria-label');
+      var key = el.dataset.zhAria;
+      el.setAttribute('aria-label', lang === 'en' && I18N.aria[key] ? I18N.aria[key] : key);
+    });
+  }
+
+  function applyLang(next) {
+    lang = next === 'en' ? 'en' : 'zh';
+    document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+    textNodes.forEach(function (item) {
+      if (lang === 'en' && I18N.text[item.key] !== undefined) {
+        item.node.nodeValue = item.lead + I18N.text[item.key] + item.trail;
+      } else {
+        item.node.nodeValue = item.zh;
+      }
+    });
+    translateAttrs();
+    document.querySelectorAll('[data-lang-btn]').forEach(function (b) {
+      b.classList.toggle('is-on', b.dataset.langBtn === lang);
+    });
+    document.getElementById('langToggle').textContent = lang === 'en' ? 'English' : '中文';
+    // 内置示例同步切换；用户自己输入的内容保持原样
+    var ta = document.getElementById('promptInput');
+    if (ta) {
+      for (var k = 0; k < SAMPLES.zh.length; k++) {
+        if (ta.value === SAMPLES.zh[k] || ta.value === SAMPLES.en[k]) { ta.value = SAMPLES[lang][k]; break; }
+      }
+    }
+    document.title = lang === 'en' ? 'Prompt Studio · Workbench hi-fi prototype · #15' : 'Prompt Studio · 工作台高保真交互原型 · #15';
+    var liveToast = document.getElementById('toast');
+    if (liveToast && liveToast.classList.contains('show') && liveToast.dataset.raw) {
+      var rawKey = liveToast.dataset.raw;
+      liveToast.textContent = lang === 'en' && I18N.toast[rawKey] ? I18N.toast[rawKey] : rawKey;
+    }
+    updateCount();
+    updateLevelHint();
+  }
+
+  var toastTimer = null;
+  function toast(msg, rawKey) {
+    var t = document.getElementById('toast');
+    if (rawKey !== undefined) t.dataset.raw = rawKey;
+    t.textContent = msg;
+    t.classList.add('show');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('show'); }, 1800);
+  }
+
+  /* ---------- events ---------- */
+  document.addEventListener('click', function (e) {
+    var g = e.target.closest('[data-go]');
+    if (g) { e.preventDefault(); setView(g.dataset.go); return; }
+    var ex = e.target.closest('[data-example]');
+    if (ex) {
+      var ta = document.getElementById('promptInput');
+      ta.value = SAMPLES[lang][Number(ex.dataset.example) || 0];
+      updateCount();
+      setView('workbench-result');
+      return;
+    }
+    var t = e.target.closest('[data-toast]');
+    if (t) { var raw = t.dataset.toast; toast(lang === 'en' && I18N.toast[raw] ? I18N.toast[raw] : raw, raw); return; }
+    var lv = e.target.closest('[data-level]');
+    if (lv) {
+      document.querySelectorAll('[data-level]').forEach(function (b) { b.classList.remove('is-on'); b.setAttribute('aria-pressed', 'false'); });
+      lv.classList.add('is-on'); lv.setAttribute('aria-pressed', 'true');
+      currentLevel = lv.dataset.level || 'standard';
+      updateLevelHint();
+      return;
+    }
+    var th = e.target.closest('[data-theme-btn]');
+    if (th) { setTheme(th.dataset.themeBtn); return; }
+    var la = e.target.closest('[data-lang-btn]');
+    if (la) { applyLang(la.dataset.langBtn); return; }
+  });
+
+  document.getElementById('viewSelect').addEventListener('change', function (e) { setView(e.target.value); });
+  document.getElementById('viewportSelect').addEventListener('change', function (e) {
+    document.getElementById('stage').dataset.vp = e.target.value;
+  });
+  document.getElementById('themeToggle').addEventListener('click', function () { setTheme(state.theme === 'dark' ? 'light' : 'dark'); });
+  document.getElementById('langToggle').addEventListener('click', function () { applyLang(lang === 'zh' ? 'en' : 'zh'); });
+  document.getElementById('runBtn').addEventListener('click', function () { setView('workbench-running'); });
+  document.getElementById('promptInput').addEventListener('input', updateCount);
+
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); setView('workbench-running'); }
+    if (e.key === 'Escape') {
+      var v = state.view;
+      if (v === 'history' || v === 'templates' || v === 'confirm-overwrite' || v === 'confirm-refill') setView('workbench-result');
+    }
+  });
+
+  /* URL 参数 / hash：?theme=dark&lang=en&vp=phone#evaluate */
+  try {
+    var q = new URLSearchParams(location.search);
+    if (q.get('theme')) setTheme(q.get('theme'));
+    if (q.get('lang')) applyLang(q.get('lang'));
+    if (q.get('vp')) document.getElementById('stage').dataset.vp = q.get('vp');
+    if (location.hash) setView(location.hash.slice(1));
+    else setView('workbench-empty');
+  } catch (err) { setView('workbench-empty'); }
+  setView(state.view || 'workbench-empty');
+})();
+</script>
+</body>
+</html>
