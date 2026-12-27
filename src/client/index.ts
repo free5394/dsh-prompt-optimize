@@ -12,7 +12,7 @@ export type ClientContext = {
   }
   slots: {
     inject(name: string, factory: () => Disposer): Disposer
-    register(options: Record<string, unknown>, component: ComponentType<SlotProps & IconProps>): Disposer
+    register<P>(options: Record<string, unknown>, component: ComponentType<P>): Disposer
   }
 }
 
