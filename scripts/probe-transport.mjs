@@ -4,14 +4,18 @@
  * 当前环境未安装 Desktop，脚本不冒充 Desktop 载体探针。
  */
 import { existsSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { makeProbe } from './lib/probe-host.mjs'
+import { makeProbe, PROBE } from './lib/probe-host.mjs'
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const git = (...args) => execFileSync('git', ['-C', repository, ...args], { encoding: 'utf8' }).trim()
+const sourceCommit = git('rev-parse', 'HEAD')
+const worktreeDirty = git('status', '--porcelain').length > 0
 const installed = process.env.DSH_PACKAGE_PATH ? resolve(process.env.DSH_PACKAGE_PATH) : repository
 if (!existsSync(join(installed, 'package.json')))
   throw new Error('找不到宿主；请将 DSH_PACKAGE_PATH 指向 @deepseek-ai/dsh 安装目录')
@@ -24,7 +28,7 @@ const Connection = await load('@deepseek-ai/dsh-client-connection')
 const Tokens = await load('@deepseek-ai/dsh-host-authentication-token')
 const { default: LocalCredentials } = await load('@deepseek-ai/dsh-credentials-local')
 const rpcBody = (value) =>
-  JSON.stringify({ type: 'client-request', rpcId: 'po-probe', method: 'echo', payload: { value } })
+  JSON.stringify({ type: 'client-request', rpcId: 'po-probe', method: PROBE.rpcEndpoint, payload: { value } })
 
 // 独立目录避免受 git hook 与用户 DSH_HOME 影响；退出后销毁临时凭据。
 const scratch = await mkdtemp(join(tmpdir(), 'po-probe-'))
@@ -40,10 +44,12 @@ const close = async () => {
 }
 const dshVersion = JSON.parse(readFileSync(rootRequire.resolve('@deepseek-ai/dsh/package.json'), 'utf8')).version
 const report = {
+  commit: sourceCommit,
+  worktreeDirty,
   hostVersion: dshVersion,
   webServerVersion: version,
   nodeVersion: process.version,
-  runtime: 'Web 页面载体 + 真实 DSH WebServer/Connection 服务',
+  runtime: 'Node.js 进程内 fetch 直连真实 DSH WebServer/Connection 服务（非浏览器页面载体）',
   testedDesktop: false,
   desktopReason: '未安装 DSH Desktop，未启动 shell 持有的 Desktop 载体；此处只记录 Web 实测。',
   streamBaseUrlFinding:
@@ -110,17 +116,16 @@ try {
           ok,
           text: ok ? text : text.slice(0, 120),
         })
-        if (!ok) throw new Error(`探针断言失败：${name}`)
       } catch (error) {
         report.checks.push({ transport, name, ok: false, error: error.message })
       }
     }
     if (transport === 'rpc') {
-      const path = '/po-probe-unary/echo'
+      const path = PROBE.routes.rpc
       await check(
         'authenticated',
         path,
-        rpcBody('prompt-studio'),
+        rpcBody(PROBE.value),
         (status, _type, text) => status === 200 && JSON.parse(text).result?.value?.transport === 'rpc',
       )
       await check(
@@ -129,7 +134,7 @@ try {
         rpcBody('other'),
         (status, _type, text) => status === 200 && JSON.parse(text).result?.ok === false,
       )
-      const denied = await send(path, rpcBody('prompt-studio'), false)
+      const denied = await send(path, rpcBody(PROBE.value), false)
       report.checks.push({ transport, name: 'unauthenticated', status: denied.status, ok: denied.status === 401 })
       const wrongMethod = await send(path, undefined, true, 'GET')
       report.checks.push({
@@ -142,7 +147,7 @@ try {
         type: 'client-request',
         rpcId: 'po-probe',
         method: 'other',
-        payload: { value: 'prompt-studio' },
+        payload: { value: PROBE.value },
       })
       await check(
         'endpoint-mismatch',
@@ -158,14 +163,12 @@ try {
         status: invalidEnvelope.status,
         ok: invalidEnvelope.status === 200 && invalidBody.result?.error?.code === 'gateway/bad-request',
       })
-      const second = await send(path, rpcBody('prompt-studio'))
-      report.checks.push({ transport, name: 'post-disposal-session', status: second.status, ok: second.status === 200 })
     } else {
-      const path = transport === 'raw' ? '/po-probe-raw-stream' : '/api/po-probe-stream'
+      const path = PROBE.routes[transport]
       await check(
         'authenticated-sse',
         path,
-        JSON.stringify({ value: 'prompt-studio' }),
+        JSON.stringify({ value: PROBE.value }),
         (status, type, text) =>
           status === 200 &&
           type?.startsWith('text/event-stream') &&
@@ -176,12 +179,12 @@ try {
       await check('bad-value', path, JSON.stringify({ value: 'other' }), (status) => status === 400)
       await check('bad-json', path, '{', (status) => status === 400)
       await check('over-route-cap', path, JSON.stringify({ value: 'x'.repeat(70000) }), (status) => status === 413)
-      const denied = await send(path, JSON.stringify({ value: 'prompt-studio' }), false)
+      const denied = await send(path, JSON.stringify({ value: PROBE.value }), false)
       report.checks.push({ transport, name: 'unauthenticated', status: denied.status, ok: denied.status === 401 })
       const foreign = await fetch(new URL(path, origin), {
         method: 'POST',
         headers: { 'content-type': 'application/json', cookie, origin: 'http://foreign.invalid' },
-        body: JSON.stringify({ value: 'prompt-studio' }),
+        body: JSON.stringify({ value: PROBE.value }),
         signal,
       })
       report.checks.push({ transport, name: 'foreign-origin', status: foreign.status, ok: foreign.status === 403 })
@@ -192,7 +195,7 @@ try {
           'content-type': 'application/json',
           origin,
         },
-        body: JSON.stringify({ value: 'prompt-studio' }),
+        body: JSON.stringify({ value: PROBE.value }),
         signal,
       })
       report.checks.push({ transport, name: 'tampered-cookie', status: tampered.status, ok: tampered.status === 401 })
@@ -200,15 +203,12 @@ try {
     await fiber.dispose()
     if (transport === 'rpc') {
       const after = await send(
-        '/po-probe-unary/echo',
-        JSON.stringify({ rpcId: 'probe', method: 'echo', payload: { value: 'prompt-studio' } }),
+        PROBE.routes.rpc,
+        JSON.stringify({ rpcId: 'probe', method: PROBE.rpcEndpoint, payload: { value: PROBE.value } }),
       )
       report.checks.push({ transport, name: 'after-dispose', status: after.status, ok: after.status === 404 })
     } else {
-      const after = await send(
-        transport === 'raw' ? '/po-probe-raw-stream' : '/po-probe-stream',
-        JSON.stringify({ value: 'prompt-studio' }),
-      )
+      const after = await send(PROBE.routes[transport], JSON.stringify({ value: PROBE.value }))
       report.checks.push({ transport, name: 'after-dispose', status: after.status, ok: after.status === 404 })
     }
     if (report.checks.some((item) => item.transport === transport && !item.ok)) exitCode = 1

@@ -1,14 +1,27 @@
 /** 真实宿主的传输探针：仅回显固定值，不含提示词业务或真实数据。 */
-const probeValue = 'prompt-studio'
+export const PROBE = Object.freeze({
+  value: 'prompt-studio',
+  rpcBase: '/po-probe-unary',
+  rpcEndpoint: 'echo',
+  routes: Object.freeze({
+    rpc: '/po-probe-unary/echo',
+    sse: '/api/po-probe-stream',
+    raw: '/po-probe-raw-stream',
+  }),
+})
+
+const probeValue = PROBE.value
+const transports = new Set(['rpc', 'sse', 'raw'])
 
 export function makeProbe(transport, report) {
+  if (!transports.has(transport)) throw new TypeError(`未知传输探针：${String(transport)}`)
   return {
     name: 'prompt-optimize-transport-probe',
     inject: transport === 'raw' ? ['webServer'] : ['connection', 'webServer'],
     apply(ctx) {
       if (transport === 'rpc') {
-        const unary = ctx.connection.rpc.handle('/po-probe-unary', async (endpoint, payload, _signal, peer) => {
-          if (endpoint !== 'echo' || payload?.value !== probeValue || !peer) {
+        const unary = ctx.connection.rpc.handle(PROBE.rpcBase, async (endpoint, payload, _signal, peer) => {
+          if (endpoint !== PROBE.rpcEndpoint || payload?.value !== probeValue || !peer) {
             return { ok: false, error: { code: 'probe/bad-request', message: 'Unexpected probe payload', details: {} } }
           }
           report?.({ registration: ['unary', 'echo'], transport: 'rpc.handle' })
@@ -20,7 +33,7 @@ export function makeProbe(transport, report) {
       if (transport === 'raw') {
         const route = ctx.webServer.register({
           kind: 'exact',
-          path: '/po-probe-raw-stream',
+          path: PROBE.routes.raw,
           auth: 'required',
           handler(request, response, peer) {
             if (request.method !== 'POST') return void response.writeHead(405).end('method not allowed')
@@ -73,8 +86,9 @@ export function makeProbe(transport, report) {
         ctx.effect(() => route, 'prompt-optimize-probe: raw Web SSE')
         return
       }
+      if (transport !== 'sse') throw new TypeError(`未知传输探针：${String(transport)}`)
       const route = ctx.connection.fetch.register({
-        path: '/api/po-probe-stream',
+        path: PROBE.routes.sse,
         methods: ['POST'],
         requestBody: 'buffered',
         async fetch(request) {
