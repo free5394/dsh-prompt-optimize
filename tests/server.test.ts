@@ -66,7 +66,7 @@ test('非法 volatile 更新被 Config 拒绝，不污染原快照', () => {
   const host = createServerHost()
   host.load()
 
-  assert.throws(() => host.update({ maxInputChars: 0 }), /maxInputChars/)
+  assert.throws(() => host.update({ defaultMode: 'system', maxInputChars: 0 }), /maxInputChars/)
 
   assert.equal(host.applyCount, 1)
   assert.equal(host.config.maxInputChars.get(), CONFIG_DEFAULTS.maxInputChars)

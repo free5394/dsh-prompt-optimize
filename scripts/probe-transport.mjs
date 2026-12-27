@@ -12,6 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { readGitState } from './lib/git-state.mjs'
 import { makeProbe, PROBE } from './lib/probe-host.mjs'
 
+// 清除当前进程的 Git 钩子环境变量，防止同进程加载的宿主服务受其干扰。
 for (const name of ['GIT_DIR', 'GIT_WORK_TREE']) delete process.env[name]
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..')
