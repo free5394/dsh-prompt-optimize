@@ -29,8 +29,33 @@ test('配置 schema 拒绝非法枚举与越界数值', () => {
 
 test('服务端 apply 是宿主加载器接缝，可接收实时 volatile 配置', () => {
   const host = createServerHost({ maxInputChars: 42 })
-  assert.equal(host.calls.length, 1)
-  assert.equal(host.calls[0]?.config, host.config)
+  assert.doesNotThrow(() => host.load())
+  assert.equal(host.applyCount, 1)
   assert.equal(host.config.maxInputChars.get(), 42)
   assert.equal(host.config.defaultMode.get(), CONFIG_DEFAULTS.defaultMode)
+})
+
+test('运行期修改 volatile 设置只替换快照，不再次加载插件', () => {
+  const host = createServerHost()
+  host.load()
+  const originalCtx = host.ctx
+  const originalConfig = host.config
+  let disposals = 0
+  host.ctx.on('dispose', () => {
+    disposals += 1
+  })
+  host.ctx.effect(() => () => {
+    disposals += 1
+  })
+
+  host.update({ maxInputChars: 43, defaultMode: 'system' })
+
+  assert.equal(host.applyCount, 1)
+  assert.equal(host.ctx, originalCtx)
+  assert.equal(host.config, originalConfig)
+  assert.equal(host.config.maxInputChars.get(), 43)
+  assert.equal(host.config.defaultMode.get(), 'system')
+  assert.equal(host.config.defaultTemplateId.get(), CONFIG_DEFAULTS.defaultTemplateId)
+  host.dispose()
+  assert.equal(disposals, 2)
 })
