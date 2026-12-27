@@ -60,6 +60,8 @@
     "check:host-deps": "node scripts/check-host-deps.mjs",
     "check:locale": "node scripts/check-locale-keys.mjs",
     "export:tokens": "node scripts/export-design-tokens.mjs",
+    "probe:transport": "node scripts/probe-transport.mjs",
+    "verify:host": "node scripts/verify-host.mjs",
     "ci": "pnpm format && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm check:host-deps && pnpm check:locale"
   }
 }

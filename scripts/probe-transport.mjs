@@ -1,4 +1,8 @@
-/** 运行独立临时宿主，不读取用户登录态或环境密钥；凭据仅在进程内交换 Cookie。 */
+/**
+ * 在独立临时 Web 宿主中复测 RPC、连接层 SSE 与原始 WebServer SSE。
+ * 不读取用户登录态或环境密钥；凭据仅在进程内交换 Cookie。
+ * 当前环境未安装 Desktop，脚本不冒充 Desktop 载体探针。
+ */
 import { existsSync, readFileSync } from 'node:fs'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -39,9 +43,11 @@ const report = {
   hostVersion: dshVersion,
   webServerVersion: version,
   nodeVersion: process.version,
-  runtime: 'Web + real DSH HTTP/Connection services',
+  runtime: 'Web 页面载体 + 真实 DSH WebServer/Connection 服务',
   testedDesktop: false,
-  desktopReason: '本探针未启动 Desktop 载体',
+  desktopReason: '未安装 DSH Desktop，未启动 shell 持有的 Desktop 载体；此处只记录 Web 实测。',
+  streamBaseUrlFinding:
+    '宿主文档与前端源码表明 streamBaseUrl 只供 WebSocket 解析 Host origin；Web 页面无 __DSH_TRANSPORT__ 全局，HTTP/SSE 不读取它。Desktop 实机行为未验。',
   checks: [],
   cleanup: 'pending',
 }

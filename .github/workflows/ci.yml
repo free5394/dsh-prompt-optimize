@@ -27,4 +27,4 @@ jobs:
       - name: 安装锁定依赖
         run: pnpm install --frozen-lockfile
       - name: 运行七项质量门禁
-        run: pnpm ci
+        run: pnpm run ci

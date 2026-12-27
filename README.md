@@ -9,7 +9,7 @@
 - 宿主插件壳：主面板按 `prompt-studio` 分键，侧栏面板列表有同标识入口；中文/英文随宿主切换；顶层失败有壳内错误提示。
 - 对外配置键（四个）：`defaultMode`、`defaultTemplateId`、`maxInputChars`、`persistHistory`；默认值依次为 `user`、`builtin-optimize-user`、`20000`、`true`。本票只声明契约，修改表单与业务消费待后续票。
 - 包图标与 16:9 预览、双语详情页、四份活文档；接口与资源通过契约校验。
-- 正式打包产物、独立 profile 的能力边界与可选宿主实测是验证目标，具体限制与证据以实施记录为准。
+- 打包产物已装入隔离的临时 profile 并在真实宿主 0.3.0-rc.5 中实测：侧栏「提示词工坊」入口与主面板挂载成功，宿主控制台无槽位崩溃或版本不兼容记录；客户端只从宿主加载 `react`。Desktop 未安装，其载体与 `streamBaseUrl` 行为列为未验项。
 - 优化、评估、历史与 Agent 工具待实现。
 - 预留 Agent 工具：`prompt_optimize`、`prompt_evaluate`。
 - 预留 Skill：`prompt-engineering-workflow`。
@@ -18,18 +18,20 @@
 
 在仓库根目录执行；`pnpm install --frozen-lockfile` 安装开发工具。
 
-| 命令                   | 用途                               |
-| ---------------------- | ---------------------------------- |
-| `pnpm ci`              | 七项门禁全跑。                     |
-| `pnpm format`          | 格式检查；`pnpm format:fix` 修复。 |
-| `pnpm lint`            | 静态检查。                         |
-| `pnpm typecheck`       | TypeScript 类型检查。              |
-| `pnpm test`            | 前后端接缝与文档一致性测试。       |
-| `pnpm build`           | 双端构建、零生产依赖与体积门禁。   |
-| `pnpm check:host-deps` | 宿主依赖白名单检查。               |
-| `pnpm check:locale`    | 双语键与展示元数据检查。           |
-| `pnpm export:tokens`   | 从实际 DSH 安装刷新令牌表。        |
+| 命令                   | 用途                                                           |
+| ---------------------- | -------------------------------------------------------------- |
+| `pnpm run ci`          | 七项门禁全跑（须带 `run`，避免命中 pnpm 内建的 `ci`）。        |
+| `pnpm format`          | 格式检查；`pnpm format:fix` 修复。                             |
+| `pnpm lint`            | 静态检查。                                                     |
+| `pnpm typecheck`       | TypeScript 类型检查。                                          |
+| `pnpm test`            | 前后端接缝与文档一致性测试。                                   |
+| `pnpm build`           | 双端构建、零生产依赖与体积门禁。                               |
+| `pnpm check:host-deps` | 宿主依赖白名单检查。                                           |
+| `pnpm check:locale`    | 双语键与展示元数据检查。                                       |
+| `pnpm export:tokens`   | 从实际 DSH 安装刷新令牌表。                                    |
+| `pnpm verify:host`     | 隔离 profile 打包安装与浏览器挂载实测；需 `DSH_PACKAGE_PATH`。 |
+| `pnpm probe:transport` | 复测 Web 宿主上的 RPC 与两套 SSE 候选；需 `DSH_PACKAGE_PATH`。 |
 
-传输层探针：`node scripts/probe-desktop.mjs` 在临时宿主中运行，需要将 `DSH_PACKAGE_PATH` 指向已安装的 `@deepseek-ai/dsh`。Web 实测结果保存在 `docs/evidence/transport-web.json`，结论与未验边界见架构决策 ADR-002。
+需要本机真实宿主时，将 `DSH_PACKAGE_PATH` 指向已安装的 `@deepseek-ai/dsh`。传输探针只覆盖 Web，未安装 Desktop 时不会产出 Desktop 实测结果。Web 的挂载与传输证据分别保存在 [host-mount-web.json](./docs/evidence/host-mount-web.json) 与 [transport-web.json](./docs/evidence/transport-web.json)，结论与未验边界见 [架构决策 ADR-002](./docs/architecture.md#adr-002双端传输与唯一流式方案)。
 
 导航：[设计规范](./DESIGN.md) · [术语](./GLOSSARY.md) · [架构与决策](./docs/architecture.md) · [开发记录](./docs/dev/)。
