@@ -32,6 +32,6 @@
 | `pnpm verify:host`     | 隔离 profile 打包安装与浏览器挂载实测；需 `DSH_PACKAGE_PATH`。 |
 | `pnpm probe:transport` | 复测 Web 宿主上的 RPC 与两套 SSE 候选；需 `DSH_PACKAGE_PATH`。 |
 
-需要本机真实宿主时，将 `DSH_PACKAGE_PATH` 指向已安装的 `@deepseek-ai/dsh`。传输探针只覆盖 Web，未安装 Desktop 时不会产出 Desktop 实测结果。Web 的挂载与传输证据分别保存在 [host-mount-web.json](./docs/evidence/host-mount-web.json) 与 [transport-web.json](./docs/evidence/transport-web.json)，结论与未验边界见 [架构决策 ADR-002](./docs/architecture.md#adr-002双端传输与唯一流式方案)。
+需要本机真实宿主时，将 `DSH_PACKAGE_PATH` 指向已安装的 `@deepseek-ai/dsh`。传输探针只覆盖 Web，未安装 Desktop 时不会产出 Desktop 实测结果。Web 的挂载与传输证据分别保存在 [host-mount-web.json](./docs/evidence/host-mount-web.json) 与 [transport-web.json](./docs/evidence/transport-web.json)，结论与未验边界见 [架构决策 ADR-002](./docs/adr/0002-dual-transport-streaming.md)。
 
 导航：[设计规范](./DESIGN.md) · [术语](./GLOSSARY.md) · [架构与决策](./docs/architecture.md) · [开发记录](./docs/dev/)。
