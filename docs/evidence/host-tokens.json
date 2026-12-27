@@ -1,0 +1,713 @@
+{
+  "dshVersion": "0.3.0-rc.5",
+  "themeVersion": "0.3.0-rc.5",
+  "commit": "667af9cbea8e075b7378b1701b70b48cb8ef7f6668ae6f379efd58b67be01af4",
+  "worktreeDirty": false,
+  "tokens": [
+    {
+      "name": "--dsw-alias-settings-card-fill",
+      "value": "var(--dsw-alias-bg-layer-2)",
+      "css": "base.css"
+    },
+    {
+      "name": "--dsw-alias-settings-card-stroke",
+      "value": "var(--dsw-alias-border-l4)",
+      "css": "base.css"
+    },
+    {
+      "name": "--dsw-alias-bg-base",
+      "value": "var(--dsw-static-neutral-bluish-950)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-bg-document-preview",
+      "value": "var(--dsw-static-neutral-bluish-950)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-bg-document-selection",
+      "value": "color-mix(in srgb, var(--dsw-static-blue-500) 40%, transparent)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-bg-presentation-stage",
+      "value": "var(--dsw-static-neutral-1000)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-label-document-preview",
+      "value": "var(--dsw-static-neutral-bluish-300)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-bg-layer-1",
+      "value": "var(--dsw-static-neutral-bluish-875)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-bg-layer-2",
+      "value": "var(--dsw-static-neutral-bluish-850)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-bg-layer-3",
+      "value": "var(--dsw-static-neutral-bluish-800)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-bg-mask-1",
+      "value": "rgba(0, 0, 0, 0.5)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-bg-mask-2",
+      "value": "rgba(0, 0, 0, 0.2)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-bg-mask-3",
+      "value": "rgba(0, 0, 0, 0.48)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-bg-mask-photo",
+      "value": "rgba(0, 0, 0, 0.88)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-bg-mask-drop",
+      "value": "rgba(39, 39, 48, 0.7)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-bg-module-platform",
+      "value": "var(--dsw-static-neutral-bluish-800)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-appearance-selected-fill",
+      "value": "var(--dsw-alias-button-ghost-active-fill)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-appearance-selected-border",
+      "value": "var(--dsw-static-neutral-bluish-500)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-bg-multi-select",
+      "value": "var(--dsw-static-neutral-850)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-bg-overlay",
+      "value": "var(--dsw-static-neutral-bluish-700)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-bg-skeleton",
+      "value": "rgba(255, 255, 255, 0.08)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-border-inverted2",
+      "value": "rgba(255, 255, 255, 0.08)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-border-inverted",
+      "value": "rgba(255, 255, 255, 0.06)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-border-l1",
+      "value": "rgba(255, 255, 255, 0.06)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-border-l2-darkmode-thin",
+      "value": "rgba(255, 255, 255, 0.06)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-border-l2",
+      "value": "rgba(255, 255, 255, 0.12)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-border-l3",
+      "value": "rgba(255, 255, 255, 0.16)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-border-l4",
+      "value": "rgba(255, 255, 255, 0.2)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-border-selected",
+      "value": "var(--dsw-static-neutral-bluish-400)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-brand-primary-invert",
+      "value": "var(--dsw-static-neutral-bluish-50)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-brand-primary-new-colorprimary-new-color",
+      "value": "var(--dsw-static-deepseek-450)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-brand-primary",
+      "value": "var(--dsw-static-neutral-bluish-50)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-brand-text",
+      "value": "var(--dsw-static-neutral-bluish-50)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-button-contrast-fill",
+      "value": "var(--dsw-static-neutral-bluish-50)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-button-elevated-fill",
+      "value": "var(--dsw-static-neutral-bluish-750)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-button-floating-fill",
+      "value": "var(--dsw-static-neutral-bluish-850)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-button-floating-hover",
+      "value": "var(--dsw-static-neutral-bluish-800)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-button-ghost-active-border",
+      "value": "var(--dsw-static-neutral-bluish-600)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-button-ghost-active-fill",
+      "value": "var(--dsw-static-neutral-bluish-750)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-button-ghost-active-hover",
+      "value": "var(--dsw-static-neutral-bluish-700)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-button-info-fill",
+      "value": "var(--dsw-static-deepseek-400)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-button-info-hover",
+      "value": "var(--dsw-static-deepseek-500)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-button-primary-dimmed",
+      "value": "var(--dsw-static-neutral-bluish-750)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-button-primary-fill",
+      "value": "var(--dsw-alias-brand-primary)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-button-primary-hover",
+      "value": "var(--dsw-static-neutral-bluish-100)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-button-tool-bar-fill-invisible",
+      "value": "rgba(31, 31, 31, 0.36)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-button-tool-bar-fill",
+      "value": "rgba(84, 85, 87, 0.5)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-button-tool-bar-hover",
+      "value": "rgba(84, 85, 87, 0.6)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-card-fill",
+      "value": "var(--dsw-static-neutral-850)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-card-fill-hover",
+      "value": "var(--dsw-static-neutral-800)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-card-tile-fill",
+      "value": "color-mix(in srgb, var(--dsw-static-neutral-00) 5%, transparent)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-chart-messages",
+      "value": "var(--dsw-static-blue-450)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-chart-system",
+      "value": "var(--dsw-static-neutral-bluish-400)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-chart-tools",
+      "value": "var(--dsw-static-violet-400)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-hovercard-bg",
+      "value": "var(--dsw-static-neutral-bluish-850)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-hovercard-label-primary",
+      "value": "var(--dsw-static-neutral-bluish-00)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-hovercard-label-secondary",
+      "value": "var(--dsw-static-neutral-bluish-300)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-hovercard-label-tertiary",
+      "value": "var(--dsw-static-neutral-bluish-400)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-hovercard-state-done",
+      "value": "var(--dsw-static-violet-400)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-hovercard-state-error",
+      "value": "var(--dsw-static-red-400)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-illustration-background",
+      "value": "var(--dsw-static-neutral-bluish-850)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-illustration-backing",
+      "value": "var(--dsw-static-neutral-bluish-750)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-illustration-detail",
+      "value": "var(--dsw-static-neutral-bluish-600)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-illustration-inset",
+      "value": "var(--dsw-alias-illustration-backing)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-illustration-shadow",
+      "value": "var(--dsw-alias-illustration-backing)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-illustration-surface",
+      "value": "var(--dsw-static-neutral-bluish-700)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-interactive-bg-active",
+      "value": "rgba(255, 255, 255, 0.14)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-interactive-bg-hover-accent",
+      "value": "rgba(255, 255, 255, 0.24)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-interactive-bg-hover-danger",
+      "value": "rgba(242, 90, 90, 0.15)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-interactive-bg-hover-solid",
+      "value": "var(--dsw-static-neutral-bluish-800)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-interactive-bg-hover",
+      "value": "rgba(255, 255, 255, 0.08)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-json-tree-hover",
+      "value": "rgb(232 234 237 / 5%)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-json-tree-icon",
+      "value": "#9aa0a6",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-json-tree-keyword",
+      "value": "#99c8ff",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-json-tree-number",
+      "value": "#99c8ff",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-json-tree-property",
+      "value": "#5db0d7",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-json-tree-punctuation",
+      "value": "#e8eaed",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-json-tree-string",
+      "value": "#f28b82",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-label-caption",
+      "value": "var(--dsw-static-neutral-bluish-600)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-label-deep-diving",
+      "value": "color-mix(in srgb, var(--dsw-static-deepseek-450) 55%, var(--dsw-static-neutral-bluish-400))",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-label-deep-diving-shimmer",
+      "value": "color-mix(in srgb, var(--dsw-static-blue-300) 65%, var(--dsw-static-deepseek-400))",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-label-dimmed",
+      "value": "var(--dsw-static-neutral-bluish-750)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-label-on-color",
+      "value": "var(--dsw-static-neutral-bluish-00)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-label-primary-bluish",
+      "value": "var(--dsw-static-neutral-bluish-50)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-label-primary-dimmed",
+      "value": "var(--dsw-static-neutral-bluish-100)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-label-primary-foreground",
+      "value": "var(--dsw-static-neutral-bluish-1000)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-label-primary-inverted",
+      "value": "var(--dsw-static-neutral-bluish-800)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-label-primary",
+      "value": "var(--dsw-static-neutral-bluish-50)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-label-secondary",
+      "value": "var(--dsw-static-neutral-bluish-300)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-label-shimmer",
+      "value": "color-mix(in srgb, var(--dsw-static-neutral-00) 45%, transparent)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-label-tertiary",
+      "value": "var(--dsw-static-neutral-bluish-400)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-menu-icon",
+      "value": "var(--dsw-alias-label-primary-dimmed)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-link",
+      "value": "var(--dsw-static-deepseek-400)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-markdown-citation",
+      "value": "var(--dsw-static-neutral-bluish-800)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-markdown-code-block-banner",
+      "value": "var(--dsw-static-neutral-bluish-850)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-markdown-code-block",
+      "value": "var(--dsw-static-neutral-bluish-900)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-markdown-code-segment-selected",
+      "value": "var(--dsw-static-neutral-bluish-800)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-markdown-code-segment-unselected",
+      "value": "var(--dsw-static-neutral-bluish-900)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-markdown-inline-code",
+      "value": "var(--dsw-static-neutral-800)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-markdown-placeholder",
+      "value": "var(--dsw-static-neutral-bluish-850)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-markdown-tag",
+      "value": "var(--dsw-static-neutral-bluish-850)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-scrollbar-bg-l1",
+      "value": "var(--dsw-static-neutral-700)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-scrollbar-bg-l2",
+      "value": "var(--dsw-static-neutral-600)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-scrollbar-hover-l1",
+      "value": "var(--dsw-static-neutral-600)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-scrollbar-hover-l2",
+      "value": "var(--dsw-static-neutral-550)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-state-business-primary",
+      "value": "var(--dsw-static-deepseek-400)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-state-business-tertiary",
+      "value": "var(--dsw-static-deepseek-800)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-code-diff-added",
+      "value": "var(--dsw-static-green-500-a12)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-code-diff-deleted",
+      "value": "var(--dsw-static-red-400-a12)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-file-diff-added-bg",
+      "value": "rgb(31, 49, 36)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-file-diff-added-gutter",
+      "value": "rgb(19, 32, 22)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-file-diff-added-marker",
+      "value": "rgb(65, 201, 119)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-file-diff-deleted-bg",
+      "value": "rgb(60, 31, 27)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-file-diff-deleted-gutter",
+      "value": "rgb(40, 19, 14)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-file-diff-deleted-marker",
+      "value": "rgb(250, 66, 62)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-state-done-primary",
+      "value": "var(--dsw-static-violet-400)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-state-error-primary",
+      "value": "var(--dsw-static-red-400)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-state-error-secondary",
+      "value": "var(--dsw-static-red-400)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-state-idle-primary",
+      "value": "var(--dsw-static-neutral-600)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-state-success-primary",
+      "value": "var(--dsw-static-green-500)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-state-success-secondary",
+      "value": "var(--dsw-static-green-400)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-state-success-tertiary",
+      "value": "var(--dsw-static-green-900)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-state-warn-label",
+      "value": "var(--dsw-static-amber-600)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-state-warn-primary",
+      "value": "var(--dsw-static-amber-500)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-state-warn-secondary",
+      "value": "var(--dsw-static-amber-400)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-state-warn-tertiary",
+      "value": "var(--dsw-static-amber-900)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-switch-thumb",
+      "value": "var(--dsw-static-neutral-bluish-400)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-toast-action",
+      "value": "var(--dsw-static-deepseek-400)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-toast-bg",
+      "value": "var(--dsw-static-neutral-bluish-750)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-toast-label",
+      "value": "var(--dsw-static-neutral-bluish-00)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-tooltip-bg",
+      "value": "var(--dsw-static-neutral-bluish-750)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-tooltip-key-bg",
+      "value": "color-mix(in srgb, var(--dsw-alias-tooltip-bg), white 18%)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-tooltip-label",
+      "value": "var(--dsw-static-neutral-bluish-00)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-trajectory-accent",
+      "value": "var(--dsw-static-blue-500)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-turn-trigger-bg",
+      "value": "var(--dsw-alias-interactive-bg-hover)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-turn-trigger-bg-hover",
+      "value": "var(--dsw-alias-interactive-bg-active)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-menu-group-header-fill",
+      "value": "rgba(48, 49, 54, 0.94)",
+      "css": "design-platform.css"
+    },
+    {
+      "name": "--dsw-alias-onboarding-accent",
+      "value": "rgb(57, 100, 254)",
+      "css": "onboarding.css"
+    },
+    {
+      "name": "--dsw-alias-onboarding-card-fill",
+      "value": "color-mix(in srgb, var(--dsw-static-neutral-bluish-850) 80%, transparent)",
+      "css": "onboarding.css"
+    },
+    {
+      "name": "--dsw-alias-onboarding-secondary-fill",
+      "value": "rgb(72, 73, 76)",
+      "css": "onboarding.css"
+    },
+    {
+      "name": "--dsw-alias-onboarding-checkbox-border",
+      "value": "var(--dsw-alias-border-l2)",
+      "css": "onboarding.css"
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-27T06:40:28.735Z",
+  "hostVersion": "0.3.0-rc.5",
+  "nodeVersion": "v26.15.1",
+  "commit": "667af9cbea8e075b7378b1701b70b48cb8ef7f6668ae6f379efd58b67be01af4",
+  "worktreeDirty": false,
+  "runtime": "Web（独立临时 DSH_HOME + 打包产物）",
+  "testedDesktop": false,
+  "desktopReason": "当前环境未安装 Desktop 宿主；此脚本只验证标准 Web profile，不把 Web 结果当作 Desktop 实测。",
+  "install": {
+    "source": "pnpm pack tarball",
+    "defaultProfile": "web",
+    "dependencySpec": "file:<scratch>/dsh-prompt-optimize.tgz",
+    "installedFromTarball": true,
+    "bundles": ["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-web-app", "@free5394/dsh-prompt-optimize"]
+  },
+  "artifact": {
+    "bytes": {
+      "server": 19136,
+      "client": 12148
+    },
+    "totalBytes": 31284,
+    "sha256": {
+      "server": "26708f14cf984f3660139c0510849febbe8d567d6676632f709ec2ecb95f9485",
+      "client": "0937f2b881cc8690ae03d3b295051275be13f49281e1664254291e2216d8789f"
+    },
+    "clientExternalImports": ["react"],
+    "clientInject": [
+      "@deepseek-ai/dsh-client-locale",
+      "@deepseek-ai/dsh-client-ui-layout",
+      "@deepseek-ai/dsh-client-ui-sidebar"
+    ],
+    "productionDependencies": 0
+  },
+  "checks": {
+    "isolatedProfileLoadedPackedPlugin": true,
+    "sidebarPanelEntryMounted": true,
+    "mainPanelMountedAfterSidebarClick": true,
+    "zeroSlotEntryCrashed": true,
+    "zeroIncompatibleVersion": true,
+    "clientUsesOnlyReactExternal": true
+  },
+  "console": {
+    "totalEvents": 0,
+    "errorEvents": 0,
+    "slotEntryCrashed": 0,
+    "incompatibleVersion": 0,
+    "errors": []
+  },
+  "server": {
+    "origin": "http://127.0.0.1:11000",
+    "slotEntryCrashed": 0,
+    "incompatibleVersion": 0,
+    "stderrLines": 0
+  },
+  "cleanup": "processes stopped + scratch removed",
+  "slots": {
+    "sidebar": {
+      "found": true,
+      "text": "提示词工坊",
+      "tag": "BUTTON",
+      "ariaCurrent": null,
+      "matches": 2
+    },
+    "sidebarAfterClick": {
+      "found": true,
+      "text": "提示词工坊",
+      "tag": "BUTTON",
+      "ariaCurrent": "page",
+      "matches": 2
+    },
+    "main": {
+      "found": true,
+      "heading": "给好提示词一个清晰的工作台",
+      "workspaceTitle": "提示词优化与评估",
+      "privacyNote": "本地优先的默认项已为此工作台预留；当前空壳不会发送任何提示词。"
+    }
+  },
+  "runtimeFacts": {
+    "language": "zh-CN",
+    "title": "DeepSeek Harness",
+    "transportGlobal": "undefined",
+    "promptResources": ["/plugins/"],
+    "moduleLoaderKeys": ["create", "load", "mode", "pendingQueue"]
+  }
+}
