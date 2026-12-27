@@ -8,7 +8,7 @@ export type ServerHostContext = {
   /** 模拟 Cordis 生命周期事件；当前只需 dispose。 */
   on(event: 'dispose', listener: () => void): () => void
   /** 模拟由 ctx.effect 托管的清理回调。 */
-  effect(callback: () => void | (() => void), label?: string): void
+  effect(callback: () => void | (() => void)): void
 }
 
 export type ServerHost = {
