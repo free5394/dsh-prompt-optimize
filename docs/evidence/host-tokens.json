@@ -1,6 +1,8 @@
 {
   "dshVersion": "0.3.0-rc.5",
   "themeVersion": "0.3.0-rc.5",
+  "commit": "8a513d804a6b2b607c2f32b3271ba652152162af5088daddb9c922b632660d8e",
+  "worktreeDirty": false,
   "tokens": [
     {
       "name": "--dsw-alias-settings-card-fill",
