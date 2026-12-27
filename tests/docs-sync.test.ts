@@ -151,7 +151,6 @@ async function fixture(): Promise<string> {
     await mkdir(path.dirname(path.join(directory, file)), { recursive: true })
     await cp(path.join(root, file), path.join(directory, file))
   }
-  await cp(path.join(root, 'docs/adr'), path.join(directory, 'docs/adr'), { recursive: true })
   await cp(path.join(root, 'docs/evidence'), path.join(directory, 'docs/evidence'), { recursive: true })
   await mkdir(path.join(directory, 'docs/dev'), { recursive: true })
   await cp(path.join(root, 'docs/preview.svg'), path.join(directory, 'docs/preview.svg'))
