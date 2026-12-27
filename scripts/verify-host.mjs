@@ -10,6 +10,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readGitState } from './lib/git-state.mjs'
 import { findExternalSpecifiers } from './lib/host-deps.mjs'
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -191,9 +192,9 @@ const report = {
 }
 
 try {
-  const [commit, status] = await Promise.all([run('git', ['rev-parse', 'HEAD']), run('git', ['status', '--porcelain'])])
-  report.commit = commit.status === 0 ? commit.stdout.trim() : null
-  report.worktreeDirty = status.status === 0 ? status.stdout.trim().length > 0 : null
+  const gitState = readGitState(repository)
+  report.commit = gitState.commit
+  report.worktreeDirty = gitState.worktreeDirty
 
   const build = await runPnpm(['build'])
   if (build.status !== 0) throw new Error(`构建失败：${redact(build.stderr || build.stdout).slice(-500)}`)

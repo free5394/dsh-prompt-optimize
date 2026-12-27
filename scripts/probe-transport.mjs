@@ -4,18 +4,16 @@
  * 当前环境未安装 Desktop，脚本不冒充 Desktop 载体探针。
  */
 import { existsSync, readFileSync } from 'node:fs'
-import { execFileSync } from 'node:child_process'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { readGitState } from './lib/git-state.mjs'
 import { makeProbe, PROBE } from './lib/probe-host.mjs'
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const git = (...args) => execFileSync('git', ['-C', repository, ...args], { encoding: 'utf8' }).trim()
-const sourceCommit = git('rev-parse', 'HEAD')
-const worktreeDirty = git('status', '--porcelain').length > 0
+const { commit: sourceCommit, worktreeDirty } = readGitState(repository)
 const installed = process.env.DSH_PACKAGE_PATH ? resolve(process.env.DSH_PACKAGE_PATH) : repository
 if (!existsSync(join(installed, 'package.json')))
   throw new Error('找不到宿主；请将 DSH_PACKAGE_PATH 指向 @deepseek-ai/dsh 安装目录')
@@ -32,7 +30,6 @@ const rpcBody = (value) =>
 
 // 独立目录避免受 git hook 与用户 DSH_HOME 影响；退出后销毁临时凭据。
 const scratch = await mkdtemp(join(tmpdir(), 'po-probe-'))
-for (const name of ['GIT_DIR', 'GIT_WORK_TREE']) delete process.env[name]
 process.env.DSH_HOME = scratch
 const ctx = new Context()
 const close = async () => {
@@ -202,10 +199,7 @@ try {
     }
     await fiber.dispose()
     if (transport === 'rpc') {
-      const after = await send(
-        PROBE.routes.rpc,
-        JSON.stringify({ rpcId: 'probe', method: PROBE.rpcEndpoint, payload: { value: PROBE.value } }),
-      )
+      const after = await send(PROBE.routes.rpc, rpcBody(PROBE.value))
       report.checks.push({ transport, name: 'after-dispose', status: after.status, ok: after.status === 404 })
     } else {
       const after = await send(PROBE.routes[transport], JSON.stringify({ value: PROBE.value }))

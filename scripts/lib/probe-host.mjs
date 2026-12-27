@@ -24,7 +24,7 @@ export function makeProbe(transport, report) {
           if (endpoint !== PROBE.rpcEndpoint || payload?.value !== probeValue || !peer) {
             return { ok: false, error: { code: 'probe/bad-request', message: 'Unexpected probe payload', details: {} } }
           }
-          report?.({ registration: ['unary', 'echo'], transport: 'rpc.handle' })
+          report?.({ registration: ['unary', PROBE.rpcEndpoint], transport: 'rpc.handle' })
           return { ok: true, value: { transport: 'rpc', endpoint } }
         })
         ctx.effect(() => unary, 'prompt-optimize-probe: rpc unary')
@@ -86,7 +86,6 @@ export function makeProbe(transport, report) {
         ctx.effect(() => route, 'prompt-optimize-probe: raw Web SSE')
         return
       }
-      if (transport !== 'sse') throw new TypeError(`未知传输探针：${String(transport)}`)
       const route = ctx.connection.fetch.register({
         path: PROBE.routes.sse,
         methods: ['POST'],
