@@ -138,7 +138,8 @@ async function checkDocsSync(repository: string): Promise<string[]> {
   }
 
   for (const file of await markdownFiles(repository)) {
-    if (!allowedDocs.has(file) && !file.startsWith('docs/dev/')) errors.push(`发现白名单外野生说明文档：${file}`)
+    if (!allowedDocs.has(file) && !file.startsWith('docs/dev/') && !file.startsWith('docs/adr/'))
+      errors.push(`发现白名单外野生说明文档：${file}`)
   }
   return errors
 }
@@ -149,6 +150,8 @@ async function fixture(): Promise<string> {
     await mkdir(path.dirname(path.join(directory, file)), { recursive: true })
     await cp(path.join(root, file), path.join(directory, file))
   }
+  await cp(path.join(root, 'docs/adr'), path.join(directory, 'docs/adr'), { recursive: true })
+  await cp(path.join(root, 'docs/evidence'), path.join(directory, 'docs/evidence'), { recursive: true })
   await mkdir(path.join(directory, 'docs/dev'), { recursive: true })
   await cp(path.join(root, 'docs/preview.svg'), path.join(directory, 'docs/preview.svg'))
   return directory
@@ -161,6 +164,7 @@ test('四份活文档、命令、路径、契约与宿主令牌基线与仓库�
 test('失效路径、伪造命令和野生说明文档会失败', async () => {
   const directory = await fixture()
   try {
+    assert.deepEqual(await checkDocsSync(directory), [])
     const readmePath = path.join(directory, 'README.md')
     const readme = await readFile(readmePath, 'utf8')
     await writeFile(

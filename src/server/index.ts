@@ -9,7 +9,7 @@ export type PromptOptimizeConfig = {
   persistHistory: Volatile<boolean>
 }
 
-/** Four top-level preferences; changing one does not reload the plugin. */
+/** 四项顶层偏好；修改任一项都不会重新加载插件。 */
 export const Config = Schema.object({
   defaultMode: Schema.union(['user', 'system'] as const)
     .default(CONFIG_DEFAULTS.defaultMode)
@@ -25,5 +25,5 @@ export const Config = Schema.object({
   persistHistory: Schema.boolean().default(CONFIG_DEFAULTS.persistHistory).volatile().description('保留历史'),
 })
 
-/** Host loader seam; the Loader passes live volatile settings, not plain values. */
+/** 宿主加载器接缝：Loader 传入的是实时 volatile 设置，而非普通值。 */
 export function apply(_ctx: unknown, _config: PromptOptimizeConfig): void {}

@@ -41,7 +41,7 @@ const styles = `
 .po-masthead { display: flex; align-items: center; gap: 12px; margin-bottom: clamp(28px, 6vh, 64px); }
 .po-brandmark {
   display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px;
-  color: var(--dsw-alias-label-on-color); background: var(--dsw-alias-brand-primary);
+  color: var(--dsw-alias-label-primary-inverted); background: var(--dsw-alias-button-contrast-fill);
 }
 .po-masthead-copy { display: flex; flex-direction: column; gap: 2px; }
 .po-eyebrow { margin: 0; color: var(--dsw-alias-label-tertiary); font-size: 11px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; }
@@ -82,7 +82,7 @@ const styles = `
 .po-error { display: grid; place-items: center; min-height: 100%; padding: 32px; text-align: center; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base); }
 .po-error-card { max-width: 420px; padding: 28px; border-radius: 20px; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-card-fill); }
 .po-error h2 { margin: 0 0 18px; font-size: 18px; line-height: 1.45; }
-.po-error button { padding: 9px 16px; border: 0; border-radius: 10px; color: var(--dsw-alias-label-on-color); background: var(--dsw-alias-brand-primary); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
+.po-error button { padding: 9px 16px; border: 0; border-radius: 10px; color: var(--dsw-alias-label-primary-inverted); background: var(--dsw-alias-button-contrast-fill); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
 .po-error button:hover { background: var(--dsw-alias-button-primary-hover); }
 .po-error button:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 3px; }
 @keyframes po-blink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
@@ -274,7 +274,7 @@ export function PromptStudioIcon({ size = 20 }: IconProps): ReactNode {
   )
 }
 
-/** Read the host-owned style text for contrast checks without duplicating it. */
+/** 读取宿主拥有的样式文本，供对比度检查使用，避免重复维护。 */
 export function shellStyles(): string {
   return styles
 }

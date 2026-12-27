@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { Config } from '../src/server/index.ts'
+import { CONFIG_DEFAULTS, CONFIG_KEYS } from '../src/shared/contract.ts'
+import { createServerHost } from './fixtures/server-host.ts'
+
+test('四项配置都是顶层 volatile，且默认值与共享契约一致', () => {
+  const fields = Config.dict ?? {}
+  assert.deepEqual(Object.keys(fields).toSorted(), [...CONFIG_KEYS].toSorted())
+  for (const key of CONFIG_KEYS) assert.equal(fields[key]?.meta.volatile, true)
+  assert.equal(fields.defaultMode?.meta.default, CONFIG_DEFAULTS.defaultMode)
+  assert.equal(fields.defaultTemplateId?.meta.default, CONFIG_DEFAULTS.defaultTemplateId)
+  assert.equal(fields.maxInputChars?.meta.default, CONFIG_DEFAULTS.maxInputChars)
+  assert.equal(fields.persistHistory?.meta.default, CONFIG_DEFAULTS.persistHistory)
+
+  const host = createServerHost()
+  assert.equal(host.config.defaultMode.get(), CONFIG_DEFAULTS.defaultMode)
+  assert.equal(host.config.defaultTemplateId.get(), CONFIG_DEFAULTS.defaultTemplateId)
+  assert.equal(host.config.maxInputChars.get(), CONFIG_DEFAULTS.maxInputChars)
+  assert.equal(host.config.persistHistory.get(), CONFIG_DEFAULTS.persistHistory)
+})
+
+test('配置 schema 拒绝非法枚举与越界数值', () => {
+  assert.throws(() => Config({ defaultMode: 'invalid' as never }), /defaultMode/)
+  assert.throws(() => Config({ maxInputChars: 0 }), /maxInputChars/)
+  assert.throws(() => Config({ maxInputChars: 1.5 }), /maxInputChars/)
+  assert.doesNotThrow(() => Config({ maxInputChars: 1 }))
+})
+
+test('服务端 apply 是宿主加载器接缝，可接收实时 volatile 配置', () => {
+  const host = createServerHost({ maxInputChars: 42 })
+  assert.equal(host.calls.length, 1)
+  assert.equal(host.calls[0]?.config, host.config)
+  assert.equal(host.config.maxInputChars.get(), 42)
+  assert.equal(host.config.defaultMode.get(), CONFIG_DEFAULTS.defaultMode)
+})

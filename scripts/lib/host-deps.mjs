@@ -1,7 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 
-/** Browser modules supplied once by the host's ui-react row. */
+/** 宿主通过 ui-react 行一次性提供的浏览器共享模块。 */
 export const BROWSER_SHARED_MODULES = new Set([
   'react',
   'react/jsx-runtime',
@@ -10,7 +10,7 @@ export const BROWSER_SHARED_MODULES = new Set([
   '@tanstack/react-virtual',
 ])
 
-/** Official browser plugin rows this package may wait for; this is ordering, not a runtime import. */
+/** 本包可等待的官方浏览器插件行；这里只表示加载顺序，不是运行时导入。 */
 export const ALLOWED_CLIENT_INJECT = new Set([
   '@deepseek-ai/dsh-client-locale',
   '@deepseek-ai/dsh-client-ui-layout',
@@ -21,7 +21,7 @@ function stripComments(source) {
   return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
 }
 
-/** Extract static imports, dynamic imports, and CommonJS requires from built JavaScript. */
+/** 从已构建的 JavaScript 中提取静态导入、动态导入和 CommonJS require。 */
 export function findExternalSpecifiers(source) {
   const code = stripComments(source)
   const found = new Set()
@@ -52,7 +52,7 @@ async function collectJavaScript(directory) {
 }
 
 /**
- * Validate a package's runtime dependency boundary.
+ * 校验包的运行时依赖边界。
  * @returns {{ errors: string[], files: string[], imports: Record<string, string[]> }}
  */
 export async function checkHostDeps({
@@ -63,15 +63,15 @@ export async function checkHostDeps({
   const errors = []
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
   const production = Object.keys(manifest.dependencies ?? {})
-  if (production.length > 0) errors.push(`production dependencies must be empty: ${production.join(', ')}`)
+  if (production.length > 0) errors.push(`生产依赖必须为空：${production.join(', ')}`)
   for (const name of manifest.dsh?.client?.external ?? []) {
-    if (!BROWSER_SHARED_MODULES.has(name)) errors.push(`manifest external is not allowlisted: ${name}`)
+    if (!BROWSER_SHARED_MODULES.has(name)) errors.push(`package.json 声明的 external 不在白名单内：${name}`)
   }
   for (const name of manifest.dsh?.client?.inject ?? []) {
-    if (!ALLOWED_CLIENT_INJECT.has(name)) errors.push(`client inject is not an allowed host row: ${name}`)
+    if (!ALLOWED_CLIENT_INJECT.has(name)) errors.push(`dsh.client.inject 不是允许的宿主插件行：${name}`)
   }
   const files = await collectJavaScript(distDir)
-  if (files.length === 0) errors.push(`no built JavaScript found in ${distDir}`)
+  if (files.length === 0) errors.push(`未在 ${distDir} 找到已构建的 JavaScript`)
   const imports = {}
   for (const file of files) {
     const relative = path.relative(distDir, file).replaceAll('\\', '/')
@@ -80,7 +80,7 @@ export async function checkHostDeps({
     const allowBuiltins = relative === 'index.js'
     for (const specifier of specifiers) {
       const allowed = BROWSER_SHARED_MODULES.has(specifier) || (allowBuiltins && specifier.startsWith('node:'))
-      if (!allowed) errors.push(`${relative}: external specifier is not allowlisted: ${specifier}`)
+      if (!allowed) errors.push(`${relative}: external 说明符不在白名单内：${specifier}`)
     }
   }
   return { errors, files: files.map((file) => path.relative(distDir, file).replaceAll('\\', '/')), imports }

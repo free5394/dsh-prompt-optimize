@@ -10,6 +10,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { findExternalSpecifiers } from './lib/host-deps.mjs'
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const installed = process.env.DSH_PACKAGE_PATH ? resolve(process.env.DSH_PACKAGE_PATH) : undefined
@@ -19,19 +20,23 @@ if (!installed || !existsSync(join(installed, 'package.json'))) {
 const outIndex = process.argv.indexOf('--out')
 const outPath = resolve(repository, outIndex > -1 ? process.argv[outIndex + 1] : 'docs/evidence/host-mount-web.json')
 function resolvePnpm() {
-  if (process.env.npm_execpath && existsSync(process.env.npm_execpath)) {
-    return { command: process.execPath, prefix: [process.env.npm_execpath] }
+  const script = process.env.npm_execpath
+  if (script && existsSync(script) && /\.[cm]?js$/.test(script)) {
+    return { command: process.execPath, prefix: [script] }
   }
-  const names = process.platform === 'win32' ? ['pnpm.exe', 'pnpm.cmd'] : ['pnpm']
+  const names = process.platform === 'win32' ? ['pnpm.exe'] : ['pnpm']
   for (const directory of (process.env.PATH ?? '').split(delimiter)) {
     if (!directory) continue
-    const bundled = join(directory, 'node_modules', 'pnpm', 'pnpm.exe')
-    if (process.platform === 'win32' && existsSync(bundled)) return { command: bundled, prefix: [] }
+    const bundled = join(directory, 'node_modules', 'pnpm')
+    if (process.platform === 'win32' && existsSync(join(bundled, 'pnpm.exe'))) {
+      return { command: join(bundled, 'pnpm.exe'), prefix: [] }
+    }
+    if (existsSync(join(bundled, 'bin', 'pnpm.mjs'))) {
+      return { command: process.execPath, prefix: [join(bundled, 'bin', 'pnpm.mjs')] }
+    }
     for (const name of names) {
       const candidate = join(directory, name)
-      if (existsSync(candidate) && !candidate.toLowerCase().endsWith('.cmd')) {
-        return { command: candidate, prefix: [] }
-      }
+      if (existsSync(candidate)) return { command: candidate, prefix: [] }
     }
   }
   throw new Error('未找到 pnpm 可执行文件；请先安装 packageManager 指定的 pnpm')
@@ -122,6 +127,9 @@ class Cdp {
 
   send(method, params = {}) {
     const id = this.#next++
+    if (!this.#socket || this.#socket.readyState !== WebSocket.OPEN) {
+      return Promise.reject(new Error(`CDP ${method}: 连接未就绪`))
+    }
     return new Promise((resolveSend, rejectSend) => {
       this.#pending.set(id, { resolve: resolveSend, reject: rejectSend, method })
       this.#socket.send(JSON.stringify({ id, method, params }))
@@ -195,9 +203,7 @@ try {
     readFile(join(repository, 'package.json'), 'utf8'),
   ])
   const manifest = JSON.parse(manifestText)
-  const externalImports = [
-    ...new Set([...clientBundle.toString('utf8').matchAll(/\brequire\((["'])([^"']+)\1\)/g)].map((match) => match[2])),
-  ]
+  const externalImports = findExternalSpecifiers(clientBundle.toString('utf8'))
   report.artifact = {
     bytes: { server: serverBundle.byteLength, client: clientBundle.byteLength },
     totalBytes: serverBundle.byteLength + clientBundle.byteLength,
@@ -360,7 +366,15 @@ try {
     (value) => value.found,
     'sidebar.panellist 入口出现',
   )
-  await evaluate(sidebarExpression.replace('return {', 'hit.click()\n    return {'))
+  await evaluate(`(() => {
+    const label = '提示词工坊'
+    const normalize = (value) => (value ?? '').replace(/\\s+/g, ' ').trim()
+    const hit = [...document.querySelectorAll('button, a, [role="button"], [role="tab"]')].find((element) =>
+      [normalize(element.textContent), normalize(element.getAttribute('aria-label')), normalize(element.getAttribute('title'))]
+        .some((text) => text.includes(label)))
+    if (!hit) throw new Error('侧栏入口未找到')
+    hit.click()
+  })()`)
   const main = await waitForValue(
     () =>
       evaluate(`(() => {
@@ -376,7 +390,7 @@ try {
     'main 面板挂载',
   )
   await sleep(600)
-  const runtime = await evaluate(`(() => ({
+  const runtime = await evaluate(`({
     language: document.documentElement.lang,
     title: document.title,
     transportGlobal: typeof globalThis.__DSH_TRANSPORT__,
@@ -385,7 +399,7 @@ try {
       .filter((name) => /prompt-optimize|promptOptimize|free5394/i.test(name))
       .map((name) => new URL(name).pathname),
     moduleLoaderKeys: Object.keys(globalThis.__ModuleLoader__ ?? {}).sort(),
-  }))()`)
+  })`)
   const sidebarAfter = await evaluate(sidebarExpression)
 
   const consoleText = consoleEvents.map((event) => event.text).join('\n')

@@ -4,5 +4,6 @@ coverage
 pnpm-lock.yaml
 docs/dev
 docs/agents
+docs/evidence/host-tokens.json
 .agents
 .idea

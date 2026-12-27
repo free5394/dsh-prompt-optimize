@@ -1,4 +1,4 @@
-/** Stable identifiers shared by the Host, the browser bundle, tests, and living documentation. */
+/** 宿主、浏览器打包产物、测试与活文档共享的稳定标识。 */
 export const PACKAGE_NAME = '@free5394/dsh-prompt-optimize'
 export const PLUGIN_ID = 'prompt-optimize'
 export const PANEL_ID = 'prompt-studio'

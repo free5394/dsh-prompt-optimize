@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { spawnSync } from 'node:child_process'
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -32,7 +33,7 @@ test('生产依赖、私有模块和声明 external 不允许越过宿主边界'
     )
     await writeFile(path.join(fixture, 'dist/client.js'), 'require("@deepseek-ai/dsh-client-ui-slots")')
     const errors = (await checkHostDeps({ root: fixture })).errors
-    assert.ok(errors.some((error: string) => error.includes('production dependencies')))
+    assert.ok(errors.some((error: string) => error.includes('生产依赖必须为空')))
     assert.ok(errors.some((error: string) => error.includes('@acme/ui')))
     assert.ok(errors.some((error: string) => error.includes('@deepseek-ai/dsh-client-ui-slots')))
     assert.ok(!errors.some((error: string) => error.includes('node:fs')))
@@ -64,8 +65,15 @@ test('locale 门禁在缺键、失效详情路径时失败，删除真实键后�
     Reflect.deleteProperty(runtime.zh, 'omitted')
     await stage()
     const missingKey = (await checkLocaleKeys(fixture)).errors
-    assert.ok(missingKey.some((error: string) => error.includes('zh missing key omitted')))
+    assert.ok(missingKey.some((error: string) => error.includes('zh 缺少键 omitted')))
     runtime.zh.omitted = '补上'
+    await stage()
+    Reflect.deleteProperty(runtime.en, 'used')
+    Reflect.deleteProperty(runtime.zh, 'used')
+    await stage()
+    assert.ok((await checkLocaleKeys(fixture)).errors.some((error: string) => error.includes('未声明的翻译键 used')))
+    runtime.en.used = 'Used'
+    runtime.zh.used = '已用'
     await stage()
     await rm(path.join(fixture, 'docs/zh.md'))
     assert.ok((await checkLocaleKeys(fixture)).errors.some((error: string) => error.includes('docs/zh.md')))
@@ -75,8 +83,51 @@ test('locale 门禁在缺键、失效详情路径时失败，删除真实键后�
 })
 
 test('两门禁 CLI 以非零状态退出且不泄露原文', async () => {
-  const host = await readFile(path.join(root, 'scripts/check-host-deps.mjs'), 'utf8')
-  const locale = await readFile(path.join(root, 'scripts/check-locale-keys.mjs'), 'utf8')
-  assert.match(host, /process\.exitCode = 1/)
-  assert.match(locale, /process\.exitCode = 1/)
+  const dependencyFixture = await mkdtemp(path.join(tmpdir(), 'po-deps-cli-'))
+  const localeFixture = await mkdtemp(path.join(tmpdir(), 'po-locale-cli-'))
+  try {
+    await mkdir(path.join(dependencyFixture, 'dist'))
+    await writeFile(
+      path.join(dependencyFixture, 'package.json'),
+      JSON.stringify({ dependencies: { slip: '1' }, dsh: { client: { external: [] } } }),
+    )
+    const source = 'const SOURCE_SECRET = "绝不能出现在输出里"; require("react")'
+    await writeFile(path.join(dependencyFixture, 'dist/client.js'), source)
+    const dependency = spawnSync(process.execPath, ['scripts/check-host-deps.mjs', '--root', dependencyFixture], {
+      cwd: root,
+      encoding: 'utf8',
+    })
+    assert.equal(dependency.status, 1)
+    assert.match(dependency.stderr, /生产依赖必须为空/)
+    assert.equal(dependency.stdout.includes('SOURCE_SECRET'), false)
+    assert.equal(dependency.stderr.includes('SOURCE_SECRET'), false)
+
+    for (const folder of ['src/client', 'locale', 'docs']) {
+      await mkdir(path.join(localeFixture, folder), { recursive: true })
+    }
+    await writeFile(path.join(localeFixture, 'src/client/index.ts'), 't("used")')
+    await writeFile(
+      path.join(localeFixture, 'src/client/messages.json'),
+      JSON.stringify({ en: { used: 'Used' }, zh: {} }),
+    )
+    for (const language of ['en', 'zh']) {
+      await writeFile(
+        path.join(localeFixture, `locale/${language}.json`),
+        JSON.stringify({ meta: { title: language, description: 'text', detail: `docs/${language}.md` } }),
+      )
+      await writeFile(path.join(localeFixture, `docs/${language}.md`), '![Preview](preview.svg)')
+    }
+    await writeFile(path.join(localeFixture, 'icon.svg'), '<svg/>')
+    const locale = spawnSync(process.execPath, ['scripts/check-locale-keys.mjs', '--root', localeFixture], {
+      cwd: root,
+      encoding: 'utf8',
+    })
+    assert.equal(locale.status, 1)
+    assert.match(locale.stderr, /缺少键 used/)
+    assert.equal(locale.stdout.includes('t("used")'), false)
+    assert.equal(locale.stderr.includes('t("used")'), false)
+  } finally {
+    await rm(dependencyFixture, { recursive: true, force: true })
+    await rm(localeFixture, { recursive: true, force: true })
+  }
 })

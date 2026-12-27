@@ -21,7 +21,9 @@
     "dist",
     "cordis.patch.yml",
     "locale",
-    "docs",
+    "docs/DETAIL.md",
+    "docs/DETAIL.zh.md",
+    "docs/preview.svg",
     "icon.svg"
   ],
   "dsh": {

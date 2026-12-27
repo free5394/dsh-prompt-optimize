@@ -2,7 +2,7 @@
   "en": {
     "panelTitle": "Prompt Studio",
     "workspaceTitle": "Prompt Optimize & Evaluate",
-    "eyebrow": "Workbench",
+    "eyebrow": "Workspace",
     "emptyTitle": "A clear place for better prompts",
     "emptyBody": "The workspace shell is ready. Optimization and evaluation arrive in the next milestones.",
     "privacyNote": "Local-first defaults are reserved for this workspace; no prompt is sent from this shell.",

@@ -17,17 +17,16 @@ function compareLanguages(label, languages, errors) {
   const baseline = [...(languages.en?.keys() ?? [])].toSorted()
   for (const [language, entries] of Object.entries(languages)) {
     for (const key of baseline) {
-      if (!entries.has(key)) errors.push(`${label}: ${language} missing key ${key}`)
+      if (!entries.has(key)) errors.push(`${label}: ${language} 缺少键 ${key}`)
     }
     for (const [key, value] of entries) {
-      if (typeof value !== 'string' || value.trim() === '')
-        errors.push(`${label}: ${language}.${key} must be a non-empty string`)
-      if (!baseline.includes(key)) errors.push(`${label}: ${language} has extra key ${key}`)
+      if (typeof value !== 'string' || value.trim() === '') errors.push(`${label}: ${language}.${key} 必须是非空字符串`)
+      if (!baseline.includes(key)) errors.push(`${label}: ${language} 有多余键 ${key}`)
     }
   }
 }
 
-/** Validate runtime dictionaries and host display metadata under a package root. */
+/** 校验包根下的运行时词典和宿主展示元数据。 */
 export async function checkLocaleKeys(packageRoot = root) {
   const errors = []
   const runtime = JSON.parse(await readFile(path.join(packageRoot, 'src/client/messages.json'), 'utf8'))
@@ -35,14 +34,14 @@ export async function checkLocaleKeys(packageRoot = root) {
     Object.entries(runtime).map(([language, messages]) => [language, flatten(messages)]),
   )
   compareLanguages('runtime', runtimeLanguages, errors)
-  if (!runtime.en || !runtime.zh) errors.push('runtime: en and zh dictionaries are both required')
+  if (!runtime.en || !runtime.zh) errors.push('runtime: en 和 zh 字典都必须提供')
 
   const metadata = {}
   for (const language of ['en', 'zh']) {
     try {
       metadata[language] = JSON.parse(await readFile(path.join(packageRoot, `locale/${language}.json`), 'utf8'))
     } catch {
-      errors.push(`metadata: locale/${language}.json is missing or invalid`)
+      errors.push(`metadata: locale/${language}.json 缺失或无效`)
     }
   }
   if (metadata.en && metadata.zh) {
@@ -55,7 +54,7 @@ export async function checkLocaleKeys(packageRoot = root) {
     const meta = metadata[language]?.meta
     for (const field of ['title', 'description', 'detail']) {
       if (typeof meta?.[field] !== 'string' || meta[field].trim() === '') {
-        errors.push(`metadata: ${language}.meta.${field} is required`)
+        errors.push(`metadata: ${language}.meta.${field} 必填`)
         continue
       }
       if (field !== 'detail') continue
@@ -65,24 +64,24 @@ export async function checkLocaleKeys(packageRoot = root) {
         !target.startsWith(path.resolve(packageRoot) + path.sep) ||
         !/\.md$/i.test(meta.detail)
       ) {
-        errors.push(`metadata: ${language}.meta.detail must be a relative markdown path inside the package`)
+        errors.push(`metadata: ${language}.meta.detail 必须是包内相对 Markdown 路径`)
         continue
       }
       try {
         const document = await readFile(target, 'utf8')
         if (!/!\[[^\]]+\]\([^)]+\.svg\)/.test(document))
-          errors.push(`metadata: ${language} detail must embed one feature SVG`)
+          errors.push(`metadata: ${language} 详情文档必须嵌入一张 SVG 特性图`)
       } catch {
-        errors.push(`metadata: ${language}.meta.detail target does not exist: ${meta.detail}`)
+        errors.push(`metadata: ${language}.meta.detail 目标不存在：${meta.detail}`)
       }
     }
   }
 
   const clientSource = await readFile(path.join(packageRoot, 'src/client/index.ts'), 'utf8')
   for (const match of clientSource.matchAll(/\bt\(\s*['"]([^'"]+)['"]\s*\)/g)) {
-    if (!runtimeLanguages.en?.has(match[1])) errors.push(`runtime: client uses undeclared translation key ${match[1]}`)
+    if (!runtimeLanguages.en?.has(match[1])) errors.push(`runtime: 客户端使用了未声明的翻译键 ${match[1]}`)
   }
-  await access(path.join(packageRoot, 'icon.svg')).catch(() => errors.push('display: icon.svg is missing'))
+  await access(path.join(packageRoot, 'icon.svg')).catch(() => errors.push('display: icon.svg 缺失'))
   return { errors, runtimeKeys: [...(runtimeLanguages.en?.keys() ?? [])].toSorted() }
 }
 

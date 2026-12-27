@@ -26,6 +26,12 @@ test('文案和主题色调由宿主决定', () => {
   for (const token of ['brand-primary', 'bg-base', 'bg-layer-1', 'label-primary', 'border-l1', 'card-fill']) {
     assert.ok(css.includes(`var(--dsw-alias-${token})`) || html.includes(`var(--dsw-alias-${token})`))
   }
+  const brandmark = css.match(/\.po-brandmark\s*\{[^}]*\}/)?.[0] ?? ''
+  assert.ok(brandmark.includes('var(--dsw-alias-button-contrast-fill)'))
+  assert.ok(brandmark.includes('var(--dsw-alias-label-primary-inverted)'))
+  const retry = css.match(/\.po-error button\s*\{[^}]*\}/)?.[0] ?? ''
+  assert.ok(retry.includes('var(--dsw-alias-button-contrast-fill)'))
+  assert.ok(retry.includes('var(--dsw-alias-label-primary-inverted)'))
 })
 
 test('入口图标是 currentColor 绘制的 20px SVG', () => {
