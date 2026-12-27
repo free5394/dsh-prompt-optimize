@@ -18,19 +18,19 @@
 
 在仓库根目录执行；`pnpm install --frozen-lockfile` 安装开发工具。
 
-| 命令                   | 用途                                                           |
-| ---------------------- | -------------------------------------------------------------- |
-| `pnpm run ci`          | 七项门禁全跑（须带 `run`，避免命中 pnpm 内建的 `ci`）。        |
-| `pnpm format`          | 格式检查；`pnpm format:fix` 修复。                             |
-| `pnpm lint`            | 静态检查。                                                     |
-| `pnpm typecheck`       | TypeScript 类型检查。                                          |
-| `pnpm test`            | 前后端接缝与文档一致性测试。                                   |
-| `pnpm build`           | 双端构建、零生产依赖与体积门禁。                               |
-| `pnpm check:host-deps` | 宿主依赖白名单检查。                                           |
-| `pnpm check:locale`    | 双语键与展示元数据检查。                                       |
-| `pnpm export:tokens`   | 从实际 DSH 安装刷新令牌表。                                    |
-| `pnpm verify:host`     | 隔离 profile 打包安装与浏览器挂载实测；需 `DSH_PACKAGE_PATH`。 |
-| `pnpm probe:transport` | 复测 Web 宿主上的 RPC 与两套 SSE 候选；需 `DSH_PACKAGE_PATH`。 |
+| 命令                   | 用途                                                                                                      |
+| ---------------------- | --------------------------------------------------------------------------------------------------------- |
+| `pnpm run ci`          | 七项门禁全跑（须带 `run`，避免命中 pnpm 内建的 `ci`）；入口会先清掉宿主注入的 `GIT_DIR`/`GIT_WORK_TREE`。 |
+| `pnpm format`          | 格式检查；`pnpm format:fix` 修复。                                                                        |
+| `pnpm lint`            | 静态检查。                                                                                                |
+| `pnpm typecheck`       | TypeScript 类型检查。                                                                                     |
+| `pnpm test`            | 前后端接缝与文档一致性测试。                                                                              |
+| `pnpm build`           | 双端构建、零生产依赖与体积门禁。                                                                          |
+| `pnpm check:host-deps` | 宿主依赖白名单检查。                                                                                      |
+| `pnpm check:locale`    | 双语键与展示元数据检查。                                                                                  |
+| `pnpm export:tokens`   | 从实际 DSH 安装刷新令牌表。                                                                               |
+| `pnpm verify:host`     | 隔离 profile 打包安装与浏览器挂载实测；需 `DSH_PACKAGE_PATH`。                                            |
+| `pnpm probe:transport` | 复测 Web 宿主上的 RPC 与两套 SSE 候选；需 `DSH_PACKAGE_PATH`。                                            |
 
 需要本机真实宿主时，将 `DSH_PACKAGE_PATH` 指向已安装的 `@deepseek-ai/dsh`。传输探针只覆盖 Web，未安装 Desktop 时不会产出 Desktop 实测结果。Web 的挂载与传输证据分别保存在 [host-mount-web.json](./docs/evidence/host-mount-web.json) 与 [transport-web.json](./docs/evidence/transport-web.json)，结论与未验边界见 [架构决策 ADR-002](./docs/adr/0002-dual-transport-streaming.md)。
 

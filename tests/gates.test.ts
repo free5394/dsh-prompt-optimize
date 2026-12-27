@@ -7,6 +7,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { checkHostDeps } from '../scripts/lib/host-deps.mjs'
 import { checkLocaleKeys } from '../scripts/check-locale-keys.mjs'
+import { CI_STEPS, ciEnvironment } from '../scripts/ci.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const metadata = (language: string) => ({
@@ -126,4 +127,19 @@ test('两门禁 CLI 以非零状态退出且不泄露原文', async () => {
     await rm(dependencyFixture, { recursive: true, force: true })
     await rm(localeFixture, { recursive: true, force: true })
   }
+})
+
+test('CI 入口按顺序跑七项门禁，并清除宿主注入的 Git 目录变量', () => {
+  assert.deepEqual(CI_STEPS, ['format', 'lint', 'typecheck', 'build', 'test', 'check:host-deps', 'check:locale'])
+  const source = {
+    PATH: process.env.PATH,
+    GIT_DIR: 'D:/other/.git',
+    GIT_WORK_TREE: 'D:/other',
+    GIT_INDEX_FILE: '.git/index',
+  }
+  const environment = ciEnvironment(source)
+  assert.equal(environment.GIT_DIR, undefined)
+  assert.equal(environment.GIT_WORK_TREE, undefined)
+  assert.equal(environment.GIT_INDEX_FILE, '.git/index')
+  assert.equal(source.GIT_DIR, 'D:/other/.git')
 })
