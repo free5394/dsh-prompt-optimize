@@ -1,6 +1,6 @@
 # DeepSeek Harness 提示词优化与评估插件 — 定稿任务规划
 
-> **状态**：定稿已切票待开工指令（已完成三方调研、三轮 `/grill-me`、双端修订、边界补齐 `S1–S5`、UI 防偏方案 A 与文档防漂移纠偏，共 26 项已确认决策，已切分为 GitHub 工单 `#2`–`#15`，当前 Frontier 为 `#2`；**当前阶段仍未编写任何业务源码/脚手架**）
+> **状态**：定稿已切票待开工指令（已完成三方调研、三轮 `/grill-me`、双端修订、边界补齐 `S1–S5`、UI 防偏方案 A、文档防漂移纠偏与专家评审增补 `E1–E6`（P0–P2），共 32 项已确认决策，已切分为 GitHub 工单 `#2`–`#15`，当前 Frontier 为 `#2`；**当前阶段仍未编写任何业务源码/脚手架**）
 > **目标仓库**：`free5394/dsh-prompt-optimize`
 > **规划日期**：2026-12-26
 > **修订日期**：2026-12-27（原规划日期 2026-12-26）
@@ -27,9 +27,9 @@
 
 ---
 
-## 2. 已确认决策总表（26 条台账）
+## 2. 已确认决策总表（32 条台账）
 
-以下台账汇总顶层 8 项决策（`T1–T8`，含 `T6` 双端硬目标、`T7` UI 防偏方案 A 与 `T8` 精益文档防漂移三防线）、三轮 `/grill-me`（`Q1–Q13`）以及 5 项补充边界决策（`S1–S5`）的全部定稿结论，后续实施阶段不得擅自偏离。
+以下台账汇总顶层 8 项决策（`T1–T8`，含 `T6` 双端硬目标、`T7` UI 防偏方案 A 与 `T8` 精益文档防漂移三防线）、三轮 `/grill-me`（`Q1–Q13`）、5 项补充边界决策（`S1–S5`）以及 6 项专家评审增补决策（`E1–E6`，P0–P2）的全部定稿结论，后续实施阶段不得擅自偏离。
 
 | 编号 | 决策主题 | 定稿结论 | 核心理由与约束 |
 | --- | --- | --- | --- |
@@ -65,20 +65,31 @@
 | **S4** | 手工微调联动、评估过期与 `patchPlan` 逐条勾选 | 评估、实测、补丁、迭代、回填等下游动作一律以当前生效文本（`editedContent ?? generatedContent`）为准；评估记录绑定内容指纹，再次微调后提示「内容已改动，报告可能过期」；`patchPlan` 预览 Diff 支持逐条勾选，一键应用已选精确命中项生成新版本，未命中记 `skipped` | 确保所有操作与用户所见文本严格一致，避免依据过期评分做决策或盲目整批打补丁 |
 | **S5** | 快入口防打断与防覆盖守卫 | 工作台有运行中任务时不打断、切入并提示等待或停止；无运行任务且输入区有未入链的新编辑文本（与带入草稿不同）时弹轻量确认（替换并冻结新快照 / 保留现有内容）；已有版本链则自动留存历史并无缝载入新草稿 | 防止误点快捷入口中断正在进行的流式生成或静默覆盖未入链编辑内容 |
 
+### 2.2 专家评审增补决策（E1–E6，P0–P2）
+
+| 编号 | 优先级 | 决策主题 | 定稿结论 | 核心理由与约束 |
+| --- | --- | --- | --- | --- |
+| **E1** | P0 | `compare` 匿名化与 AB/BA 双向交换 | `compare` 送裁判前强制匿名化为 `Candidate A` / `Candidate B`（禁显「原始/优化后」标签）；严格档必执行 AB 与 BA 对称双评（契合并发上限 2），双向胜负翻转直接作为确定性 `conflictSignals` 并将 `stopRecommendation` 收敛为 `'review'` | 根除位置偏置（Position Bias）与标签迎合偏置，让冲突信号成为硬证据 |
+| **E2** | P0 | 行为锚定离散 Rubric + 先证据后打分 + 代码算总分 | 三态 Rubric 各维度采用 1–5 分行为锚定离散刻度；JSON 输出强制按 `quote`（原文证据）→ `rationale`（缺陷诊断）→ `level`（离散分）顺序生成；0–100 总分由 `core/evaluation` 确定性加权计算，严禁 LLM 自算总分 | 消除连续分坍缩（全员 78–86 分）、LLM 算术误差与「先猜分再编理由」 |
+| **E3** | P0 | 优化防注水与 Layer 1 硬约束差分 | 内置优化模板明令按原任务复杂度控制篇幅、严禁凭空编造未要求规则（缺信息仅标占位符）；Layer 1 新增 0 Token `Constraint Diff`（前后版本硬约束差分检查），丢变量/格式/禁止项标红预警；`compare` 纳入篇幅膨胀比与简洁度惩罚 | 防止把短提示词扩写成冗长八股文，以及 0 Token 防止润色改丢关键硬约束 |
+| **E4** | P0 | 网关分层超时与存储容错互斥 | `llm-gateway.ts` 内置首字空闲超时（TTFT/Idle Timeout）与单子项硬总超时；`storage.ts` 读取历史逐条 `safeParse` 容错跳过损坏记录（绝不炸毁抽屉），「写入 + 100 条淘汰 + 清理关联评估」由进程内串行互斥队列保护 | 防止流式永久挂起导致 `partial` 降级无法触发，防止单条脏记录炸毁历史列表 |
+| **E5** | P1 | 成本耗时轻展示、空态示例与误差回流 | 透传 `usage`（宿主返回时）与 `durationMs` 在版本节点、评估报告与对比实测页脚弱化展示（含 TTFT / 输出 Token）；严格档旁注调用倍率（如 `3× Judge`）；空态提供 2–3 个零 Token 一键示例胶囊；支持将实测/对比缺陷一键带入定向迭代或 `FocusBrief`；`#15` 原型锁定默认最短主路径（Golden Path）与渐进式披露 | 兼顾首用零摩擦、推理成本透明与误差分析到定向修复的低摩擦飞轮 |
+| **E6** | P2 | 降级诊断摘要与 `eval:live` 基线快照 | 评估解析降级态支持折叠查看原始模型输出并「一键复制脱敏诊断摘要」（模型名、模板 ID、失败解析层级、错误码）；`pnpm eval:live` 固化结构化基线 JSON 快照，量化对比 4 项硬指标（平均锚定分、硬约束丢失率、篇幅膨胀比、AB/BA 裁判一致率）防止 Prompt Regression（提示词回归） | 加速国产小模型/新模型排障，防止后续微调内置模板引入隐性退化 |
+
 ---
 
 ## 3. 范围边界（首版必做 / v0.2 预留 / 永久切出）
 
 | 类别 | 模块 / 能力 | 归属 | 说明 |
 | --- | --- | --- | --- |
-| **优化与迭代** | 用户/系统提示词优化（`user` / `system`）、流式输出与取消（非空中断落 `aborted` 不可变版本，空不建碎片）、`<think>` 与 `reasoning-delta` 推理内容剥离 | **v0.1 必做** | 防止 DeepSeek 等推理模型的思考过程污染优化正文 |
+| **优化与迭代** | 用户/系统提示词优化（`user` / `system`，内置防注水约束）、流式输出与取消（非空中断落 `aborted` 不可变版本，空不建碎片）、`<think>` 与 `reasoning-delta` 推理内容剥离、空态一键示例胶囊、耗时/Token 轻展示 | **v0.1 必做** | 防止推理过程污染正文与短需求被强行注水扩写 |
 | **优化与迭代** | 自然语言反馈定向迭代、不可变版本链（`chainId` / `version` / `previousId` / 来源徽标）、手工微调 `editedContent` 与重置（下游统一取生效文本 `editedContent ?? generatedContent`）、词/字级纯文本 Diff | **v0.1 必做** | 完整调优与回溯闭环 |
-| **评估能力** | Layer 1 确定性静态检查（长度、未绑定 `{{var}}`、结构要素、注入/围栏检测） | **v0.1 必做** | 0 token、毫秒级、可作为回归硬断言 |
-| **评估能力** | Layer 2 三态 LLM-as-a-Judge Rubric（评分量表）：`prompt-only`（5 维）、`result`（4 维）、`compare`（5 维）+ `FocusBrief`（聚焦说明） | **v0.1 必做** | 三态解耦，避免「无输出却评效果」错位 |
-| **评估闭环** | `compare` 标准/严格双档、独立裁判模型覆写、局部降级 `status: 'partial'`、评估内容指纹过期提示、精确锚点 `patchPlan` 逐条勾选应用（追加新版本）、评估驱动定向重写 | **v0.1 必做** | `oldText` + `occurrence` 精确命中，未命中记 `skipped` 绝不模糊替换 |
-| **对比实测** | 同输入（含可选变量）下「原始 vs 优化」双栏实测（默认共模，右列可选覆写）+ 一键送入 `compare` 评估 | **v0.1 必做** | 让评估建立在真实输出证据上 |
+| **评估能力** | Layer 1 确定性静态检查（长度、未绑定 `{{var}}`、结构要素、注入/围栏检测）+ 前后版本硬约束差分检查（`Constraint Diff`） | **v0.1 必做** | 0 token、毫秒级、防润色改丢硬约束，可作为回归硬断言 |
+| **评估能力** | Layer 2 三态 LLM-as-a-Judge Rubric（1–5 分行为锚定离散刻度、`quote → rationale → level` 顺序、代码确定性加权算总分）：`prompt-only`（5 维）、`result`（4 维）、`compare`（5 维，含篇幅膨胀/简洁度惩罚）+ `FocusBrief`（聚焦说明） | **v0.1 必做** | 三态解耦，消除连续分坍缩与 LLM 自算总分误差 |
+| **评估闭环** | `compare` 匿名化 `Candidate A/B` + 标准/严格双档（严格档 AB/BA 双向交换）、独立裁判模型覆写、局部降级 `status: 'partial'`（含折叠原始输出与脱敏诊断摘要复制）、评估内容指纹过期提示、精确锚点 `patchPlan` 逐条勾选应用（追加新版本）、评估驱动定向重写 | **v0.1 必做** | 消除位置/标签偏置；`oldText` + `occurrence` 精确命中，未命中记 `skipped` 绝不模糊替换 |
+| **对比实测** | 同输入（含可选变量）下「原始 vs 优化」双栏实测（默认共模，右列可选覆写）+ 两侧 TTFT/耗时/Token 轻展示 + 一键送入 `compare` 评估 + 实测缺陷一键带入定向迭代/`FocusBrief` | **v0.1 必做** | 让评估与修复建立在真实输出证据上 |
 | **模板体系** | 双形态 `Template`（`string \| MessageTemplate[]`）、4 类核心 `templateType`（`optimize-user`/`optimize-system`/`iterate`/`evaluate`）、9 条只读双语内置模板（可一键复制）、白名单 Zod Schema（禁 `passthrough()`）、纯文本渲染（禁 HTML 转义）、自定义 `evaluate` 强制锁定 `<evidence>` JSON 转义与输出协议、UI CRUD 与单条 JSON 导入/导出（禁覆内置 ID，冲突派生新 ID） | **v0.1 必做** | 加载自定义模板时静态拦截 `system` 消息引用用户原始变量 |
-| **持久化与隐私** | `ctx.storageDomain` 三表（`templates`/`chains`/`evaluations`）、默认持久化（100 条上限按最近活跃淘汰）、单条删除/清空、隐私模式开关 | **v0.1 必做** | 仅存业务领域数据，绝不向 `Session.append()` 写自定义事件 |
+| **持久化与隐私** | `ctx.storageDomain` 三表（`templates`/`chains`/`evaluations`，逐条 `safeParse` 容错 + 串行互斥淘汰）、默认持久化（100 条上限按最近活跃淘汰）、单条删除/清空、隐私模式开关 | **v0.1 必做** | 仅存业务领域数据，绝不向 `Session.append()` 写自定义事件 |
 | **Agent 集成** | 共享 Host Service（One operation, two callers）；`prompt_optimize`（首次+带 `feedback` 迭代）/ `prompt_evaluate`（三态+双档，不隐式触发实测）工具（免审批、默认不落历史、隐私模式强制覆盖 `saveToHistory: true`、无破坏性工具）；`prompt-engineering-workflow` 延迟加载 Skill | **v0.1 必做** | 控制首轮 prompt token 增量，符合 DSH `user-actions.md` 与 `tool-design.md` |
 | **未来演进** | SPO 多轮自动优化循环、3–4 列多模型横向对比、批量多用例评测集（Dataset Batch Eval）、`SOUL.md` 等 Agent 专属模板 | **v0.2 预留** | 数据契约预留 `stopSignals`、`conflictSignals` 与多快照结构 |
 | **明确不做** | 自建多厂商 LLM 适配器与明文 API Key 存储、图像/视频多模态提示词、Arena HTML/SVG 预览、独立 MCP Server 桥接、外部目录扫描 `templateDir`、WebDAV 同步、社区分享卡片 | **永久切出** | 与宿主能力重复、引入密钥泄漏面或偏离核心场景 |
@@ -140,20 +151,21 @@ src/
    - 不使用不存在的 `llmModels` 服务；模型目录经 `ctx.llm.listProviders()` / `ctx.llm.listModels(provider)` 或 `ctx.modelController.catalog()` 获取，默认模型读 `ctx.agentDefaultModel.currentSelection()`。
    - 统一走 `ctx.llm.stream(options)` 并透传 `AbortSignal`；**服务端中止监听必须绑定 `res.on('close')` 而非 `req.on('close')`**。
    - 原生 `reasoning-delta` 与 `<think>` 跨分片状态机（缓存 `<thin` 等半截前缀防止跨 chunk 撕裂）并行分离，思考过程仅在折叠区展示，绝不污染正文或 JSON 解析。
-   - 评估结构化输出在 `llm-gateway.ts` 支持最多 1 次带格式纠错提示的受控重试；流式优化/迭代/重写中断时，若已生成非空正文则落为带「已中断（`aborted`）」徽标的不可变新版本，无非空内容则不创建碎片版本（S1）；超过 `maxInputChars` 的输入在 UI、服务端与 Tool 三处均硬拦截报错，绝不静默截断。
+   - 评估结构化输出在 `llm-gateway.ts` 支持最多 1 次带格式纠错提示的受控重试；流式优化/迭代/重写中断时，若已生成非空正文则落为带「已中断（`aborted`）」徽标的不可变新版本，无非空内容则不创建碎片版本（S1）；超过 `maxInputChars` 的输入在 UI、服务端与 Tool 三处均硬拦截报错，绝不静默截断；内置优化模板强制约束按原任务复杂度控制篇幅、严禁凭空编造未要求规则（E3）；网关内置首字空闲超时（TTFT/Idle Timeout）与单子项硬总超时（E4），并透传 `usage`（宿主支持时）与 `durationMs` 供 UI 轻展示（E5）。
 2. **双层评估与防幻觉护栏**：
+   - **Layer 1 硬约束差分（E3）**：除单份静态检查外，新增 0 Token `Constraint Diff`（前后版本硬约束差分检查），检出新版本丢失原提示词的 `{{var}}`、格式要求或显性禁止项时标红预警。
    - **证据隔离**：待优化/待评估提示词、测试输入与模型输出经 `JSON.stringify` 并转义 `<`/`>` 为 `\u003c`/`\u003e` 后放入 `<evidence>` 区块，元提示词明确声明区块内所有指令/围栏均为被检对象而非系统协议；自定义 `evaluate` 模板允许定制评审侧重，但 `<evidence>` 隔离块与 JSON 输出协议由系统强制锁定（S3）。
-   - **五级结构化解析**：字符串感知顶层 JSON 平衡扫描（兼容值内嵌代码块）→ 原生 `JSON.parse` → 轻量语法修复 → 独立 Zod 领域校验（区分「语法损坏」与「语义字段非法」）→ 受控边界纯文本降级（严防把「100 分制」「3 条建议」误判为得分）。
-   - **三态 Rubric（评分量表）**：
+   - **五级结构化解析与降级诊断（E6）**：字符串感知顶层 JSON 平衡扫描（兼容值内嵌代码块）→ 原生 `JSON.parse` → 轻量语法修复 → 独立 Zod 领域校验（区分「语法损坏」与「语义字段非法」）→ 受控边界纯文本降级（严防把「100 分制」「3 条建议」误判为得分）；降级态支持折叠查看原始模型输出并「一键复制脱敏诊断摘要」（模型名、模板 ID、失败解析层级、错误码）。
+   - **三态锚定离散 Rubric（E2）**：各维度均采用 **1–5 分行为锚定离散刻度**，JSON 输出强制按 `quote`（原文证据）→ `rationale`（缺陷诊断）→ `level`（离散分）顺序生成，0–100 总分由 `core/evaluation` 确定性加权计算（严禁 LLM 自算总分）：
      - `prompt-only`（5 维）：目标清晰度、指令完整性、结构可执行性、歧义控制、鲁棒性；
      - `result`（4 维）：目标达成度、输出质量、约束遵守度、提示词有效性；
-     - `compare`（5 维）：目标达成稳健性、输出质量上限、提示词模式质量、跨快照稳健性、迁移可用性。
-   - **严格档局部降级（Q11）**：`compare` 严格档并发上限设为 2；若某 Pairwise 子评判失败，保留其余成功结果与 Layer 1 静态检查，报告显式标记 `status: 'partial'`，将 `stopRecommendation` 降级为 `'review'`，并附上失败子项原因与「重试失败项」入口。
+     - `compare`（5 维，含篇幅膨胀比与简洁度惩罚，E3）：目标达成稳健性、输出质量上限、提示词模式质量、跨快照稳健性、迁移可用性。
+   - **匿名化 AB/BA 双向评判与严格档局部降级（Q11 / E1 / E4）**：`compare` 送裁判前强制匿名化为 `Candidate A` / `Candidate B`（禁显「原始/优化后」标签）；严格档并发上限设为 2，必执行 AB 与 BA 对称双评，双向胜负翻转直接触发确定性 `conflictSignals` 并将 `stopRecommendation` 收敛为 `'review'`；每个 Pairwise 子评判受独立硬超时保护，任一子项失败时保留其余成功结果与 Layer 1 静态检查，报告显式标记 `status: 'partial'`、将 `stopRecommendation` 降级为 `'review'`，并附上失败子项原因与「重试失败项」入口。
    - **确定性信号聚合**：`conflictSignals` 与兜底 `stopSignals` 由 `core/evaluation` 确定性计算并与模型输出按保守原则合并，不直接信赖自然语言自报。
    - **指纹过期与逐条补丁应用（S4）**：评估记录绑定生成时的 `versionId` 与生效文本内容指纹，后续手工微调改变生效文本时提示「内容已改动，报告可能过期」；`patchPlan` 预览 Diff 支持逐条勾选并基于当前生效文本（`editedContent ?? generatedContent`）执行精确锚点替换，未命中记 `skipped`。
 3. **存储、隐私与配置**：
    - `ctx.storageDomain.open(defineDomain({ name: 'prompt-optimize', version: 1, layout: 'per-record', tables: { templates, chains, evaluations } }))`，键名符合 `[a-zA-Z0-9_-]+`。
-   - `persistHistory: true`（默认）时最多保留最近 100 条版本链及关联评估，超限按最近活跃时间淘汰；切换为 `false` 后新操作仅走纯内存适配，不自动销毁既有已存数据。
+   - `persistHistory: true`（默认）时最多保留最近 100 条版本链及关联评估，超限按最近活跃时间淘汰；切换为 `false` 后新操作仅走纯内存适配，不自动销毁既有已存数据；读取历史列表对每条记录执行 `safeParse` 容错跳过损坏条目（绝不炸毁抽屉），「写入 + 100 条活跃淘汰 + 清理关联评估」由进程内串行互斥队列保护（E4）。
    - 4 项顶层 `.volatile()` 配置：`defaultMode`（`'user' | 'system'`）、`defaultTemplateId`（`string`）、`maxInputChars`（`number`，默认 `20000`）、`persistHistory`（`boolean`，默认 `true`）；前端修改经 Host `ctx.configEditor.edit(ctx.fiber.entry, ...)` 写回，严禁直接读写 profile 的 `cordis.patch.yml`。
 4. **双端载体无关传输、鉴权与双调用方契约**：
    - **非流式接口**（bootstrap、模板 CRUD、历史查询/删除、补丁应用、同步评估等）：统一走载体无关的 `ctx.connection.rpc.handle('/rpc/prompt-optimize', ...)` ↔ `ctx.connection.rpc.call(...)`（无需 `dsh-typert-generator`，天然跨 Web 与 Desktop 载体）。
@@ -217,6 +229,7 @@ src/
 - **历史抽屉与模板弹窗**：点击顶栏 `[历史]` 展开右侧滑出抽屉（显示版本链与评估记录、支持单条删除/清空）；点击 `[管理]` 打开模板 CRUD 弹窗（支持单条 JSON 导入/导出）。
 - **视觉纪律**：全量引用 `design-platform.css` 真实存在的 `--dsw-alias-*` token（亮/暗双主题自动适配）；纯文本渲染禁止 `dangerouslySetInnerHTML`；每个运行相位仅 1 个高对比主按钮；切换语言时已打开工作台实时响应 `ctx.locale`，杜绝中英混排。
 - **视觉防偏与原语收口（T7）**：M0.5（`#15`）单文件静态高保真交互原型须由维护者在浏览器中亲自审阅拍板后固化至 `DESIGN.md`（严禁 Agent 自审自关）；首张业务 UI 票（`#3`）一次性收口 `client/primitives/` 基础原语，后续 `#4`–`#10` 仅组合复用既有原语禁止散装样式漂移；`#3`、`#6`、`#8` 合并前须附真实宿主亮/暗双主题与 390px 窄屏截图经维护者确认。
+- **最短主路径与成本透明（E5）**：遵循默认最短主路径（Golden Path）与渐进式披露（裁判模型、对比档位、变量与 `FocusBrief` 默认折叠或弱化展示）；空态提供 2–3 个零 Token 一键示例胶囊；版本节点、评估报告与对比实测页脚弱化展示耗时/TTFT 与 Token（宿主返回 `usage` 时），严格档控件旁注调用倍率（如 `3× Judge`），并支持将实测/对比缺陷一键带入定向迭代意见或 `FocusBrief`。
 
 ---
 
@@ -242,7 +255,7 @@ src/
 ### M0.5：高保真交互原型与 `DESIGN.md` 视觉定稿（预计 0.5 天，对应 `#15`）
 - **目标**：在进入业务 UI 编写前通过可点击静态原型一次性锁定视觉层级、信息密度与全状态交互，消除多窗口拼贴漂移。
 - **交付物**：
-  - 基于 M0 导出真实 `--dsw-alias-*` 令牌的单文件可点击静态 HTML 高保真交互原型（覆盖 ≥960px 双栏 / 390px 窄屏、亮/暗双主题、中/英双语、3 个 Tab、历史抽屉、模板管理弹窗、快入口防覆盖确认与回填冲突确认弹窗及空态/运行态/中断态/微调态/`partial` 降级态/报错态；临时原型不计入 `dist/` 体积预算）；
+  - 基于 M0 导出真实 `--dsw-alias-*` 令牌的单文件可点击静态 HTML 高保真交互原型（覆盖 ≥960px 双栏 / 390px 窄屏、亮/暗双主题、中/英双语、3 个 Tab、历史抽屉、模板管理弹窗、快入口防覆盖确认与回填冲突确认弹窗及空态/运行态/中断态/微调态/`partial` 降级态/报错态；体现默认最短主路径与渐进式披露、空态示例胶囊、页脚 Token/耗时轻展示、严格档调用倍率提示与实测缺陷回流入口；临时原型不计入 `dist/` 体积预算）；
   - 维护者审阅拍板后的 `DESIGN.md` 定稿规范（布局比例、间距刻度、字号层级、组件变体、状态语义与参考截图）。
 - **验收与卡点**：
   - **人工视觉拍板卡点（强制）**：须交由维护者在浏览器中亲自交互审阅并明确回复确认后方可关闭，严禁 Agent 自行审批或关闭。
@@ -254,7 +267,7 @@ src/
   - `test/eval-fixtures/`：15–20 条脱敏人工构造样本（清晰指令、模糊指令、冲突约束、Prompt Injection 注入攻击、多变量模板、畸形/带内嵌代码块 JSON 响应）。
 - **验收与反例**：
   - `src/core/` 零 `@deepseek-ai/*` 或 `node:fs`/`http` 导入；
-  - 覆盖 `<thi` + `nk>` 半截跨分片标签、`system` 消息引用用户变量拦截、「100 分制」误判防护、`patchPlan` 未命中记 `skipped`、`compare` 局部失败降级 `status: 'partial'` 与 `stopRecommendation: 'review'`；
+  - 覆盖 `<thi` + `nk>` 半截跨分片标签、`system` 消息引用用户变量拦截、「100 分制」误判防护、`patchPlan` 未命中记 `skipped`、`compare` 局部失败降级 `status: 'partial'` 与 `stopRecommendation: 'review'`，以及 `Constraint Diff` 丢约束拦截、1–5 锚定刻度与 `quote → rationale → level` 字段顺序及代码确定性算总分、匿名 `Candidate A/B` 与 AB/BA 胜负翻转触发 `conflictSignals`、篇幅膨胀惩罚（E1–E3）；
   - 关键分支执行区分度反例验证（回退分支确认测试必转红）。
 
 ### M2：Host 核心服务、原创模板库与持久化层（预计 2 天）
@@ -263,7 +276,7 @@ src/
   - `server/builtin-templates.ts`（100% 原创双语内置模板：用户优化 2、系统优化 2、定向迭代 1、三态评估 3、评估驱动重写 1），附双语 ID 一致性与 AGPL 查重单测；
   - `server/llm-gateway.ts`、`server/storage.ts`（100 条淘汰 + 隐私内存模式不删既有数据）、`server/service.ts`、`server/config.ts`（4 项 `.volatile()`）。
 - **验收与反例**：
-  - 单测验证流式取消、结构化解析受控重试 1 次、严格档并发上限 2 及单子项失败局部降级、隐私开关切换不销毁既有历史、101 条版本链正确淘汰最久未活跃记录。
+  - 单测验证流式取消、结构化解析受控重试 1 次、严格档并发上限 2 及单子项失败局部降级、网关首字空闲超时与单子项硬总超时（E4）、存储单条损坏 `safeParse` 跳过与并发写入/100 条淘汰串行互斥（E4）、隐私开关切换不销毁既有历史、101 条版本链正确淘汰最久未活跃记录。
 
 ### M3：HTTP/SSE 传输层、Agent Tool 与延迟加载 Skill（预计 1.5 天）
 - **目标**：打通 UI 与 Agent 双调用方（One operation, two callers），建立真机无 Mock 防线。
@@ -290,7 +303,7 @@ src/
 - **交付物**：
   - 真实宿主端到端验证（Web profile）：亮/暗双主题、中/英双语、390px 窄屏无溢出、插件管理器图标与详情页核查、控制台零 `slot entry crashed`、流式中断与回填全链路实测；
   - **Desktop profile（`DSH_PROFILE=desktop`）实机核验项**：插件加载、RPC/SSE 全链路连通、Windows 原生标题栏 `data-windows-titlebar` 与 macOS 顶带 `--dsh-frame-top-clearance`/`--dsh-frame-leading-clearance` 无遮挡；**若运行环境未安装 DSH Desktop，须按交付证明标准显式列为未验项，严禁以 Web 结果冒充 Desktop 通过**；
-  - 手动执行 `pnpm eval:live`（不进 CI）产出一份精简质量基线报告（证明内置模板正向改进且评估器能区分好/坏/注入样本）；
+  - 手动执行 `pnpm eval:live`（不进 CI）产出一份精简质量基线报告并固化结构化基线 JSON 快照（量化记录平均锚定分、硬约束丢失率、篇幅膨胀比、AB/BA 裁判一致率 4 项指标，防止后续改模板引发 Prompt Regression，E6）；
   - 派发独立只读子代理完成 1 轮官方 **UI/UX 专家评审**并闭环修复实质问题。
 
 ### M6：文档收口与发布准备（预计 0.5 天）
@@ -338,3 +351,5 @@ src/
 | Desktop 静态页/私有 IPC 鉴权下相对路径 `fetch` 失效或标题栏遮挡 | Desktop 端 `401/403` 断连、顶部控件被窗口 chrome 遮挡 | 非流式统一走载体无关 `ctx.connection.rpc`；流式 SSE 先经 M0 Desktop Spike 验证后锁定方案；M5 增补 Desktop 实机核验（无环境则显式记为未验项），严格适配 `--dsh-frame-top-clearance` / `--dsh-frame-leading-clearance` |
 | 纯文字切票导致多窗口 UI 拼贴漂移或视觉验收过晚 | 界面密度/层级/暗黑对比度与预期不符，末尾大返工 | M0.5（`#15`）高保真原型人工拍板并固化 `DESIGN.md`；`#3` 一次性收口基础原语供 `#4`–`#10` 复用；`#3`/`#6`/`#8` 合并前附真实宿主亮/暗双主题与 390px 截图确认 |
 | 活文档随迭代与源码脱节，或为防漂移堆砌校验脚本引发反膨胀 | 文档失效误导后续 Agent，或脚本膨胀超过源码 | 4 份活文档头写死慢变量职责与禁写项，`docs/dev/*` 标死只读快照；单测内嵌轻量 `docs-sync` 契约自检（不增独立脚本）；`AGENTS.md` 固化 5 行同更纪律，M6 做只读语义校准 |
+| LLM 裁判存在位置/标签/冗长偏置、连续分坍缩或优化注水改丢硬约束 | 评估失真（改坏也判胜/全员 80 分）或润色丢变量/规则 | `compare` 匿名化 `Candidate A/B` + 严格档 AB/BA 双向交换检出翻转冲突（E1）；1–5 行为锚定刻度 + 先 `quote`/`rationale` 后 `level` + 代码算总分（E2）；优化模板禁注水 + Layer 1 `Constraint Diff` 0 Token 拦截丢约束（E3） |
+| 流式请求卡死无超时、或单条存储损坏/并发写入导致历史抽屉崩溃 | `partial` 降级无法触发或整个历史视图白屏 | `llm-gateway` 内置首字空闲超时与单子项硬总超时保障降级真触发；`storage` 逐条 `safeParse` 容错跳过坏记录并用进程内串行互斥保护写入与 100 条淘汰（E4） |
