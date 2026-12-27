@@ -2,7 +2,7 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
-import { format as formatMarkdown } from 'prettier'
+import { format as formatMarkdown, resolveConfig } from 'prettier'
 import { readGitState } from './lib/git-state.mjs'
 
 // 从实际安装的 DSH 包解析，而不是本次会话的工具检出目录。
@@ -43,7 +43,9 @@ const start = '<!-- tokens:start -->'
 const end = '<!-- tokens:end -->'
 if (!document.includes(start) || !document.includes(end)) throw new Error('DESIGN.md 缺少令牌区边界')
 const updated = document.replace(new RegExp(`${start}[\\s\\S]*?${end}`), `${start}\n${lines.join('\n')}${end}`)
-await writeFile(pathOut, await formatMarkdown(updated, { filepath: pathOut }), 'utf8')
+const prettierConfig = await resolveConfig(pathOut, { editorconfig: true })
+if (!prettierConfig) throw new Error('未找到 DESIGN.md 的 Prettier 配置')
+await writeFile(pathOut, await formatMarkdown(updated, { ...prettierConfig, filepath: pathOut }), 'utf8')
 const baselinePath = path.join(root, 'docs/evidence/host-tokens.json')
 await mkdir(path.dirname(baselinePath), { recursive: true })
 await writeFile(
