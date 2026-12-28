@@ -11,6 +11,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const INDEX = path.resolve(HERE, '..', 'index.html');
 const BASE = pathToFileURL(INDEX).href;
 const buildCheck = spawnSync(process.execPath, [path.join(HERE, 'build.mjs'), '--check'], { encoding: 'utf8' });
+if (buildCheck.error) throw buildCheck.error;
 if (buildCheck.status !== 0) {
   console.error((buildCheck.stderr || buildCheck.stdout || '').trim());
   process.exit(1);
@@ -78,6 +79,12 @@ const SCENES = ['workbench-empty', 'workbench-result', 'workbench-running', 'wor
 const VIEWPORTS = { desktop: { width: 1440, height: 1000 }, narrow: { width: 960, height: 900 }, phone: { width: 390, height: 844 } };
 const THEMES = ['light', 'dark'];
 const LANGS = ['zh', 'en'];
+const CJK = /[\u3400-\u9fff\u3000-\u303f\uff01-\uff60]/;
+let checks = 0, failures = [], errors = [], external = [];
+function ok(cond, msg) { checks++; if (!cond) failures.push(msg); }
+function eq(actual, expected, msg) { checks++; if (actual !== expected) failures.push(msg + ' | got=' + JSON.stringify(actual) + ' expected=' + JSON.stringify(expected)); }
+function has(text, sub, msg) { checks++; if (String(text).indexOf(sub) === -1) failures.push(msg + ' | missing=' + sub + ' in ' + JSON.stringify(String(text).slice(0, 260))); }
+function notHas(text, sub, msg) { checks++; if (String(text).indexOf(sub) !== -1) failures.push(msg + ' | unexpected=' + sub); }
 
 async function runMatrix(browser) {
   const page = await browser.newPage({ viewport: VIEWPORTS.desktop });
@@ -102,9 +109,8 @@ async function runMatrix(browser) {
           await page.goto(BASE + '?theme=' + theme + '&lang=' + lang + '&vp=' + vp + '#' + scene);
           await page.waitForLoadState('load');
           const r = await page.evaluate(
-            ({ scene, lang }) => {
+            ({ lang }) => {
               const frame = document.querySelector('#frame');
-              const fr = frame.getBoundingClientRect();
               const innerW = window.innerWidth;
               const out = { view: document.body.dataset.view, docW: document.documentElement.scrollWidth, innerW, frameW: frame.scrollWidth, frameCW: frame.clientWidth, overflow: [], cjk: [], attrs: [] };
               if (document.documentElement.scrollWidth > innerW + 1) out.overflow.push('doc ' + document.documentElement.scrollWidth + '>' + innerW);
@@ -129,7 +135,7 @@ async function runMatrix(browser) {
               }
               if (lang === 'en') {
                 const txt = frame.innerText;
-                const cjk = /[\u3400-\u9fff]/;
+                const cjk = /[\u3400-\u9fff\u3000-\u303f\uff01-\uff60]/;
                 for (const line of txt.split(/\n+/)) {
                   const s = line.trim();
                   if (s && cjk.test(s)) out.cjk.push(s.slice(0, 90));
@@ -166,14 +172,6 @@ async function runMatrix(browser) {
   for (const f of i18nCases) failures.push('matrix i18n: ' + f);
   for (const f of errorCases) errors.push('matrix: ' + f);
 }
-
-
-let checks = 0, failures = [], errors = [], external = [];
-function ok(cond, msg) { checks++; if (!cond) failures.push(msg); }
-function eq(actual, expected, msg) { checks++; if (actual !== expected) failures.push(msg + ' | got=' + JSON.stringify(actual) + ' expected=' + JSON.stringify(expected)); }
-function has(text, sub, msg) { checks++; if (String(text).indexOf(sub) === -1) failures.push(msg + ' | missing=' + sub + ' in ' + JSON.stringify(String(text).slice(0, 260))); }
-function notHas(text, sub, msg) { checks++; if (String(text).indexOf(sub) !== -1) failures.push(msg + ' | unexpected=' + sub); }
-const CJK = /[\u4e00-\u9fff]/;
 
 async function boot(browser, hash, opts = {}) {
   const page = await browser.newPage({ viewport: opts.viewport || { width: 1440, height: 1000 } });
@@ -1116,6 +1114,31 @@ const overflow = page => page.evaluate(() => ({ doc: document.documentElement.sc
   await bpTpl.selectOption('#viewSelect', 'templates');
   eq(await bpTpl.locator('#templateGrid .tmcard').count(), 9, '切换场景重置后恢复初始 9 张模板');
   await bpTpl.close();
+
+  // ============ 18. 批次 C 回归：ARIA 焦点管理、动态版本文案与术语统一 ============
+  const cp = await boot(browser, 'workbench-result');
+  eq(await attr(cp, '#optTemplateBtn', 'aria-expanded'), 'false', '下拉初始 aria-expanded=false');
+  await click(cp, '#optTemplateBtn');
+  eq(await attr(cp, '#optTemplateBtn', 'aria-expanded'), 'true', '下拉打开 aria-expanded=true');
+  await cp.keyboard.press('Escape');
+  eq(await attr(cp, '#optTemplateBtn', 'aria-expanded'), 'false', '下拉关闭恢复 aria-expanded=false');
+  eq(await cp.evaluate(() => document.activeElement && document.activeElement.id), 'optTemplateBtn', 'Esc 关闭下拉焦点归还触发器');
+  await cp.close();
+
+  const cpEn = await boot(browser, 'templates', { lang: 'en' });
+  has(await text(cpEn, '.navlink[data-go="templates"]'), 'Template library', '英文模板库导航对齐 GLOSSARY');
+  await cpEn.close();
+
+  const cpLim = await boot(browser, 'workbench-limit');
+  await cpLim.locator('#tab-compare').click();
+  has(await text(cpLim, '#pane-compare .cmpcard.win .cmptag'), '当前 v6 ✓', 'v6 上限态对比页标签显示当前 v6');
+  await cpLim.close();
+
+  const cpEmpty = await boot(browser, 'workbench-empty');
+  await click(cpEmpty, '#evalOnlyBtn');
+  await click(cpEmpty, '[data-action="toggle-preview"]');
+  has(await text(cpEmpty, '#pane-evaluate .prevcap'), '预览：原文 → v1', '空态仅评估补丁预览基准为原文');
+  await cpEmpty.close();
 
   } finally {
     await browser.close();

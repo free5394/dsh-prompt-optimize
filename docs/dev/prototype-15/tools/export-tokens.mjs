@@ -14,8 +14,20 @@ const stylesPath = path.join(prototypeDir, 'src', 'styles.css')
 const args = process.argv.slice(2)
 const checkOnly = args.includes('--check')
 const argValue = (name) => {
-  const i = args.indexOf(name)
-  return i >= 0 ? args[i + 1] : undefined
+  const prefix = `${name}=`
+  for (let i = 0; i < args.length; i++) {
+    if (args[i].startsWith(prefix)) {
+      const val = args[i].slice(prefix.length)
+      if (!val) throw new Error(`参数 ${name} 缺少路径值`)
+      return val
+    }
+    if (args[i] === name) {
+      const val = args[i + 1]
+      if (!val || val.startsWith('-')) throw new Error(`参数 ${name} 缺少路径值`)
+      return val
+    }
+  }
+  return undefined
 }
 
 async function resolveStylesDir() {
@@ -125,5 +137,6 @@ if (checkOnly) {
   if (!upToDate) await writeFile(stylesPath, next, 'utf8')
   console.log(`${upToDate ? '无需改动' : '已重写'} src/styles.css tokens 区：static ${counts.statics} / light alias ${counts.lightAlias} / dark alias ${counts.darkAlias} / radius ${counts.radii}`)
   const built = spawnSync(process.execPath, [path.join(here, 'build.mjs')], { stdio: 'inherit' })
+  if (built.error) throw built.error
   if (built.status !== 0) process.exitCode = built.status || 1
 }
