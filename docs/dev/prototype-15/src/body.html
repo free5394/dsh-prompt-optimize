@@ -227,18 +227,15 @@
 
   <!-- ============================ 历史记录（主内容区页面） ============================ -->
   <section class="screen screen-history" data-screen="history">
-    <div class="page">
+    <div class="page histpage">
       <p class="eyebrow">Archive · 历史</p>
-      <h1 class="pagetitle">历史记录 <span class="countpill">12</span></h1>
-      <div class="histtools"><input type="search" placeholder="搜索历史…" aria-label="搜索历史"><select aria-label="时间范围"><option>全部时间</option></select></div>
-      <ul class="histlist">
-        <li class="histitem"><div class="histrow"><span>今天 14:32</span><span class="delta">+24</span></div><div class="histtitle">把产品需求整理成给研发的任务</div><div class="histmeta">v2 · 2 个版本 · 评估 71 · 来源 模型生成</div><span class="histacts"><button type="button" class="linkbtn" data-toast="已打开历史记录">打开</button><button type="button" class="linkbtn" data-toast="已删除历史记录">删除</button></span></li>
-        <li class="histitem"><div class="histrow"><span>今天 11:08</span><span class="delta">+18</span></div><div class="histtitle">给团队写一封季度报告催交通知</div><div class="histmeta">v1 · 2 个版本 · 未评估</div><span class="histacts"><button type="button" class="linkbtn" data-toast="已打开历史记录">打开</button><button type="button" class="linkbtn" data-toast="已删除历史记录">删除</button></span></li>
-        <li class="histitem"><div class="histrow"><span>昨天 20:15</span><span class="delta">+31</span></div><div class="histtitle">把会议记录压缩成 5 条待办</div><div class="histmeta">v1 · 1 个版本 · 评估 91</div><span class="histacts"><button type="button" class="linkbtn" data-toast="已打开历史记录">打开</button><button type="button" class="linkbtn" data-toast="已删除历史记录">删除</button></span></li>
-        <li class="histitem"><div class="histrow"><span>昨天 18:02</span><span class="delta">+12</span></div><div class="histtitle">让 AI 扮演面试官，逐题追问</div><div class="histmeta">v1 · 1 个版本 · 未评估</div><span class="histacts"><button type="button" class="linkbtn" data-toast="已打开历史记录">打开</button><button type="button" class="linkbtn" data-toast="已删除历史记录">删除</button></span></li>
-        <li class="histitem"><div class="histrow"><span>12 月 25 日</span><span class="delta">+20</span></div><div class="histtitle">把一句模糊需求改清楚</div><div class="histmeta">v1 · 1 个版本 · 评估 78</div><span class="histacts"><button type="button" class="linkbtn" data-toast="已打开历史记录">打开</button><button type="button" class="linkbtn" data-toast="已删除历史记录">删除</button></span></li>
-      </ul>
-      <p class="histfoot"><span>共 12 条 · 上限 100 条 · 隐私模式下不落盘</span><button type="button" class="linkbtn" data-toast="已清空历史记录">清空历史</button></p>
+      <h1 class="pagetitle">历史记录 <span class="countpill" id="histCount">6</span></h1>
+      <div class="histtools">
+        <div class="histsearch"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input id="histSearch" type="search" placeholder="搜索历史…" aria-label="搜索历史"></div>
+        <select id="histRange" aria-label="时间范围"></select>
+      </div>
+      <div id="historyBody"></div>
+      <p class="histfoot"><span id="histFoot"></span><button type="button" class="linkbtn" id="histClear" data-history-clear>清空历史</button></p>
     </div>
   </section>
 
@@ -303,4 +300,3 @@
   </nav>
 </div>
 </main>
-

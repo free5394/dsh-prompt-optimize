@@ -98,7 +98,31 @@
       tplOwnerBuiltin: '内置', tplOwnerCustom: '自定义', tplClone: '克隆', tplEdit: '编辑', tplDelete: '删除', tplLocked: '内置模板不可修改',
       tplEmpty: '没有匹配的模板。换个关键词或筛选条件试试。',
       tplDropEmpty: '当前提示词模式下没有匹配的模板。',
-      runHints: { empty: '默认最短主路径', result: '继续优化或重新开始', evaluate: '可重新开始优化', compare: '可重新开始优化', error: '已保留输入，可直接重试', micro: '已就地更新当前版本', interrupted: '已保留部分内容', running: '正在流式生成' }
+      runHints: { empty: '默认最短主路径', result: '继续优化或重新开始', evaluate: '可重新开始优化', compare: '可重新开始优化', error: '已保留输入，可直接重试', micro: '已就地更新当前版本', interrupted: '已保留部分内容', running: '正在流式生成' },
+      histRanges: { all: '全部时间', today: '今天', yesterday: '昨天', week: '近 7 天' },
+      histFoot: function (n) { return '共 ' + n + ' 条 · 上限 100 条 · 隐私模式下不落盘'; },
+      histEvalNone: '未评估',
+      histEval: function (score, delta, ref) { return '评估 ' + score + ' · ' + delta + '（引用 ' + ref + '）'; },
+      histSource: '来源 ',
+      histCreatedPrefix: '创建于 ',
+      histDelete: '删除', histClose: '关闭', histUse: '使用',
+      histOrigLabel: '原始提示词', histNoteLabel: '迭代说明', histOutLabel: '优化后',
+      histEmptyTitle: '暂无历史记录', histEmptySub: '完成一次优化后，版本链会出现在这里。',
+      histNoMatchTitle: '没有匹配的历史记录', histNoMatchSub: '换个关键词或时间范围试试。',
+      histDetailAria: '历史记录详情', histListAria: '历史记录列表',
+      histSrcModel: '模型生成', histSrcIter: '迭代', histSrcPatch: '补丁', histSrcRewrite: '评估重写',
+      sourceIter: '来源 · 迭代',
+      histNodeV2Rewrite: 'v2 · 重写', histNodeV2Iter: 'v2 · 迭代',
+      versionCountOf: function (n) { return '版本链 · ' + n + ' 个版本'; },
+      histEvalTitle: '评估摘要',
+      histEvalRef: function (ref) { return '评估引用 ' + ref; },
+      histEvalDelta: function (d) { return '较原始提示词基线 ' + d; },
+      histVerEval: function (score, delta) { return '评估 ' + score + ' · ' + delta; },
+      histEvalNote: '历史记录只保留评估摘要，未保存完整维度、改进建议与补丁计划。',
+      histEvalEmptyTitle: '尚未评估这条历史记录', histEvalEmptySub: '该记录没有关联的评估结果。',
+      histCompareEmptyTitle: '没有对比实测数据', histCompareEmptySub: '历史快照只恢复原始提示词与版本链，对比实测未随记录保存。',
+      histSnapshotFoot: function (v) { return '历史快照 · 只读 · 当前 ' + v; },
+      histLoadedToast: '已载入工作台'
     },
     en: {
       tabs: ['Optimize & iterate', 'Evaluation', 'Compare'],
@@ -149,7 +173,31 @@
       tplOwnerBuiltin: 'Built-in', tplOwnerCustom: 'Custom', tplClone: 'Clone', tplEdit: 'Edit', tplDelete: 'Delete', tplLocked: 'Built-in templates cannot be modified',
       tplEmpty: 'No matching templates. Try another keyword or filter.',
       tplDropEmpty: 'No matching templates for this prompt type.',
-      runHints: { empty: 'Default shortest path', result: 'Keep optimizing or start over', evaluate: 'You can start optimizing again', compare: 'You can start optimizing again', error: 'Input kept — retry directly', micro: 'Current version updated in place', interrupted: 'Partial content kept', running: 'Streaming' }
+      runHints: { empty: 'Default shortest path', result: 'Keep optimizing or start over', evaluate: 'You can start optimizing again', compare: 'You can start optimizing again', error: 'Input kept — retry directly', micro: 'Current version updated in place', interrupted: 'Partial content kept', running: 'Streaming' },
+      histRanges: { all: 'All time', today: 'Today', yesterday: 'Yesterday', week: 'Last 7 days' },
+      histFoot: function (n) { return n + (n === 1 ? ' entry' : ' entries') + ' · limit 100 · not saved in privacy mode'; },
+      histEvalNone: 'Not evaluated',
+      histEval: function (score, delta, ref) { return 'Eval ' + score + ' · ' + delta + ' (refers to ' + ref + ')'; },
+      histSource: 'Source: ',
+      histCreatedPrefix: 'Created ',
+      histDelete: 'Delete', histClose: 'Close', histUse: 'Use',
+      histOrigLabel: 'Original prompt', histNoteLabel: 'Iteration note', histOutLabel: 'Optimized',
+      histEmptyTitle: 'No history yet', histEmptySub: 'Finish one optimization and its version chain will appear here.',
+      histNoMatchTitle: 'No matching history', histNoMatchSub: 'Try another keyword or time range.',
+      histDetailAria: 'History entry details', histListAria: 'History list',
+      histSrcModel: 'Model generated', histSrcIter: 'Iteration', histSrcPatch: 'Patch', histSrcRewrite: 'Eval rewrite',
+      sourceIter: 'Source · Iteration',
+      histNodeV2Rewrite: 'v2 · Rewrite', histNodeV2Iter: 'v2 · Iteration',
+      versionCountOf: function (n) { return 'Version chain · ' + n + (n === 1 ? ' version' : ' versions'); },
+      histEvalTitle: 'Evaluation summary',
+      histEvalRef: function (ref) { return 'Evaluation refers to ' + ref; },
+      histEvalDelta: function (d) { return 'vs. original prompt baseline ' + d; },
+      histVerEval: function (score, delta) { return 'Eval ' + score + ' · ' + delta; },
+      histEvalNote: 'History keeps only the evaluation summary; full dimensions, suggestions, and patch plans are not stored.',
+      histEvalEmptyTitle: 'This history entry has not been evaluated', histEvalEmptySub: 'No evaluation result is linked to this record.',
+      histCompareEmptyTitle: 'No side-by-side test data', histCompareEmptySub: 'A history snapshot restores only the original prompt and version chain; side-by-side tests are not saved with it.',
+      histSnapshotFoot: function (v) { return 'History snapshot · read-only · current ' + v; },
+      histLoadedToast: 'Loaded into workspace'
     }
   };
 
@@ -163,6 +211,106 @@
     { id: 'iter-concise', promptType: 'user', purpose: 'iter', owner: 'mine', name: { zh: '精简收敛', en: 'Tighten and converge' }, desc: { zh: '删重复、压篇幅，保留可执行约束。', en: 'Cut repetition and length while keeping actionable constraints.' } },
     { id: 'iter-regression', promptType: 'system', purpose: 'iter', owner: 'readonly', name: { zh: '系统约束回归', en: 'Constraint regression' }, desc: { zh: '核对角色、安全与输出约束是否仍成立。', en: 'Check that role, safety, and output constraints still hold.' } },
     { id: 'iter-tools', promptType: 'system', purpose: 'iter', owner: 'mine', name: { zh: '工具规则迭代', en: 'Tool rule iteration' }, desc: { zh: '收紧工具调用条件与失败兜底规则。', en: 'Tighten tool-call conditions and failure fallbacks.' } }
+  ];
+
+  var HISTORY_SEED = [
+    {
+      id: 'dep-upgrade', templateId: 'general', promptType: 'user', created: '2026/12/27 22:02:58',
+      original: {
+        zh: '我想要升级依赖，具体是：\n```\nMinor  Backwards-compatible features\n@types/react  ^19.2.0 → ^19.3.4\npnpm          12.30.1 → 12.31.0\n\nMajor  Potentially breaking API changes\n@types/node   ^24.0.0 → ^26.6.12\ntypescript    ^5.9.3 → ^7.1.2\n```\n帮我制定一个升级计划',
+        en: 'I want to upgrade dependencies, specifically:\n```\nMinor  Backwards-compatible features\n@types/react  ^19.2.0 → ^19.3.4\npnpm          12.30.1 → 12.31.0\n\nMajor  Potentially breaking API changes\n@types/node   ^24.0.0 → ^26.6.12\ntypescript    ^5.9.3 → ^7.1.2\n```\nHelp me put together an upgrade plan.'
+      },
+      versions: [
+        {
+          n: 1, kind: 'model', time: '2026/12/27 22:03:07',
+          text: {
+            zh: '# 依赖升级计划\n\n## 一、升级范围\n- Minor（向后兼容）：`@types/react` ^19.2.0 → ^19.3.4、`pnpm` 12.30.1 → 12.31.0。\n- Major（可能不兼容）：`@types/node` ^24.0.0 → ^26.6.12、`typescript` ^5.9.3 → ^7.1.2。\n\n## 二、执行步骤\n1. 冻结变更窗口：确认 CI 基线全绿，记录当前 lockfile 与构建耗时。\n2. 先做 Minor：升级 `@types/react` 与 `pnpm`，重新生成 lockfile，跑类型检查、单测和构建。\n3. 再做 Major：先升级 `@types/node`，处理类型报错；再升级 `typescript`，逐项修复新版本诊断。\n4. 每批单独提交，保留可回滚的变更集。\n\n## 三、验证清单\n- `pnpm install --frozen-lockfile` 可复现安装。\n- 类型检查、单测、构建、关键页面冒烟全部通过。\n- 记录构建耗时与产物体积变化。\n\n## 四、风险与回滚\n- TypeScript 7 与 Node 类型升级可能引入大量类型错误；按包拆分提交。\n- 若任一阶段阻塞，回滚该阶段提交并恢复 lockfile，不回滚已通过的批次。',
+            en: '# Dependency upgrade plan\n\n## 1. Scope\n- Minor (backwards-compatible): `@types/react` ^19.2.0 → ^19.3.4, `pnpm` 12.30.1 → 12.31.0.\n- Major (possibly breaking): `@types/node` ^24.0.0 → ^26.6.12, `typescript` ^5.9.3 → ^7.1.2.\n\n## 2. Steps\n1. Freeze a change window: confirm a green CI baseline and record the current lockfile and build time.\n2. Do Minor first: upgrade `@types/react` and `pnpm`, regenerate the lockfile, then run type-check, unit tests, and build.\n3. Then do Major: upgrade `@types/node` and fix type errors first; upgrade `typescript` next and fix new diagnostics one by one.\n4. Commit each batch separately so every change set can be rolled back.\n\n## 3. Verification checklist\n- `pnpm install --frozen-lockfile` reproduces the install.\n- Type-check, unit tests, build, and key-page smoke tests all pass.\n- Record changes in build time and bundle size.\n\n## 4. Risk and rollback\n- TypeScript 7 and Node type upgrades may cause many type errors; split commits per package.\n- If a stage is blocked, revert that stage and restore the lockfile without reverting batches that already passed.'
+          }
+        },
+        {
+          n: 2, kind: 'iter', time: '2026/12/27 22:03:19',
+          note: { zh: '按 Minor / Major 分批，并补充每一步的验证与回滚做法', en: 'Split Minor / Major into batches and add verification and rollback for each step' },
+          text: {
+            zh: '# 依赖升级计划（分两批实施）\n\n## 批次 A · Minor：低风险，先合入\n范围：`@types/react` ^19.2.0 → ^19.3.4；`pnpm` 12.30.1 → 12.31.0。\n\n1. 从主干拉出升级分支，保存当前 lockfile 和 CI 基线。\n2. 只改 Minor 两个依赖，执行 `pnpm install` 并提交 lockfile。\n3. 验证：`pnpm install --frozen-lockfile`、类型检查、单测、构建全部通过后合入。\n4. 回滚：若安装或构建失败，恢复本批次的 lockfile 提交即可，不影响主干。\n\n## 批次 B · Major：隔离验证，逐包推进\n范围：`@types/node` ^24.0.0 → ^26.6.12；`typescript` ^5.9.3 → ^7.1.2。\n\n1. 先升级 `@types/node`，单独提交并修复类型报错。\n2. 验证：全量类型检查通过、单测和构建通过、关键页面冒烟通过，再进入下一步。\n3. 再升级 `typescript`，按诊断类别逐项修复，不顺手改业务逻辑。\n4. 验证：CI 全绿，记录构建耗时和产物体积变化；回滚时只恢复 TypeScript 升级提交和 lockfile。\n\n## 最终验收\n- 两项 Major 均通过完整验证，且无新增阻塞级类型错误。\n- 任一批次失败都可独立回滚，不牵连已通过批次。',
+            en: '# Dependency upgrade plan (two batches)\n\n## Batch A · Minor: low risk, merge first\nScope: `@types/react` ^19.2.0 → ^19.3.4; `pnpm` 12.30.1 → 12.31.0.\n\n1. Branch from main and save the current lockfile and CI baseline.\n2. Change only the two Minor dependencies, run `pnpm install`, and commit the lockfile.\n3. Verify: `pnpm install --frozen-lockfile`, type-check, unit tests, and build all pass before merging.\n4. Rollback: if install or build fails, restore this batch lockfile commit; main is unaffected.\n\n## Batch B · Major: isolate verification, one package at a time\nScope: `@types/node` ^24.0.0 → ^26.6.12; `typescript` ^5.9.3 → ^7.1.2.\n\n1. Upgrade `@types/node` first, commit separately, and fix type errors.\n2. Verify: full type-check passes, unit tests and build pass, and key-page smoke tests pass before moving on.\n3. Upgrade `typescript` next, fix diagnostics by category, and do not refactor business logic along the way.\n4. Verify: CI is green and build time and bundle size changes are recorded; rollback restores only the TypeScript upgrade commit and lockfile.\n\n## Final acceptance\n- Both Major upgrades pass full verification with no new blocking type errors.\n- Any failed batch can be rolled back independently without touching a batch that already passed.'
+          }
+        }
+      ],
+      evaluation: null
+    },
+    {
+      id: 'billing-requirement', templateId: 'general', promptType: 'user', created: '2026/12/27 14:30:05',
+      original: { zh: DEMO.zh.original, en: DEMO.en.original },
+      versions: [
+        { n: 1, kind: 'model', time: '2026/12/27 14:31:22', text: { zh: DEMO.zh.v1, en: DEMO.en.v1 } },
+        { n: 2, kind: 'patch', time: '2026/12/27 14:32:10', text: { zh: buildV2('zh', ['acceptance', 'edges']), en: buildV2('en', ['acceptance', 'edges']) } }
+      ],
+      evaluation: { score: 71, delta: 24, ref: 'v1' }
+    },
+    {
+      id: 'vague-requirement', templateId: 'general', promptType: 'user', created: '2026/12/27 11:06:02',
+      original: { zh: DEMO.zh.samples[0], en: DEMO.en.samples[0] },
+      versions: [
+        {
+          n: 1, kind: 'model', time: '2026/12/27 11:08:20',
+          text: {
+            zh: '你是一名资深产品经理。请把下面这句需求改写成可直接排期开发的说明，保留原意，不编造信息。\n\n原始需求：帮我把这个需求写清楚一点，我想让开发能直接照着做。\n\n请按以下结构输出：\n1. 一句话目标：用可验证的结果描述要解决什么问题。\n2. 用户与场景：谁在什么情况下遇到什么问题。\n3. 功能范围：拆分 3–5 条可交付能力，标注优先级。\n4. 验收标准：每条用 Given / When / Then 描述可测试结果。\n5. 边界与假设：列出不做什么、已知限制与待确认问题（最多 3 个）。\n\n约束：缺失信息标为「假设」；避免“优化体验”“尽快完成”等不可验证表述。',
+            en: 'You are a senior product manager. Rewrite the requirement below into a brief that engineering can schedule and build directly. Keep the original intent and do not invent facts.\n\nOriginal request: Help me make this requirement clearer; I want engineering to follow it directly.\n\nUse this structure:\n1. One-line goal: describe the outcome to achieve in verifiable terms.\n2. User and scenario: who faces what problem, and when.\n3. Scope: break it into 3–5 deliverable capabilities and mark priority.\n4. Acceptance criteria: describe each testable result as Given / When / Then.\n5. Boundaries and assumptions: list what is out of scope, known limits, and at most 3 open questions.\n\nConstraints: mark missing information as “Assumption”; avoid unverifiable phrases such as “improve the experience” or “finish as soon as possible”.'
+          }
+        }
+      ],
+      evaluation: { score: 78, delta: 20, ref: 'v1' }
+    },
+    {
+      id: 'quarterly-reminder', templateId: 'weekly', promptType: 'user', created: '2026/12/26 20:12:30',
+      original: { zh: '给团队写一封季度报告催交通知', en: 'Draft a quarterly report reminder for the team' },
+      versions: [
+        {
+          n: 1, kind: 'model', time: '2026/12/26 20:13:18',
+          text: {
+            zh: '主题：请于本周五前提交 Q4 季度报告\n\n各位同事：\n\n本季度已进入收尾阶段，请大家整理 Q4 关键成果、数据指标、风险与下季度计划，并于本周五 18:00 前提交至共享文档。\n\n提交时请确认：\n1. 关键数据注明口径与来源；\n2. 风险项写明影响范围与所需支持；\n3. 下季度目标尽量量化。\n\n如需延期，请提前告知并说明预计提交时间。感谢配合！',
+            en: 'Subject: Please submit your Q4 report by Friday\n\nHi team,\n\nAs the quarter wraps up, please summarize your Q4 key outcomes, metrics, risks, and next-quarter plans, and submit them to the shared document by Friday at 18:00.\n\nBefore submitting, please check:\n1. Key figures include their definition and source;\n2. Risks state their impact and the support needed;\n3. Next-quarter goals are quantified where possible.\n\nIf you need an extension, please tell me in advance with an expected submission time. Thank you!'
+          }
+        },
+        {
+          n: 2, kind: 'rewrite', time: '2026/12/26 20:15:05',
+          text: {
+            zh: '**主题：Q4 季度报告 · 本周五 18:00 截止**\n\n各位同事：\n\n请在本周五 18:00 前，将 Q4 季度报告填写至共享文档。\n\n每份报告需包含：\n- 3–5 项关键成果，附数据与口径；\n- 主要风险、影响范围及所需支持；\n- 下季度目标，尽量量化。\n\n无法按时提交请提前说明预计时间。感谢配合。',
+            en: '**Subject: Q4 report · due Friday at 18:00**\n\nHi team,\n\nPlease complete your Q4 report in the shared document by Friday at 18:00.\n\nEach report should include:\n- 3–5 key outcomes with figures and definitions;\n- Main risks, their impact, and the support needed;\n- Next-quarter goals, quantified where possible.\n\nIf you cannot submit on time, please tell me your expected timing in advance. Thank you.'
+          }
+        }
+      ],
+      evaluation: null
+    },
+    {
+      id: 'mock-interview', templateId: 'general', promptType: 'user', created: '2026/12/26 18:00:14',
+      original: { zh: DEMO.zh.samples[2], en: DEMO.en.samples[2] },
+      versions: [
+        {
+          n: 1, kind: 'model', time: '2026/12/26 18:02:40',
+          text: {
+            zh: '你是一名资深面试官，拥有 10 年以上一线研发与招聘经验。请根据我提供的简历和岗位方向进行一对一模拟面试。\n\n【流程】\n1. 开场先确认目标岗位与我的薄弱点，用一句话说明本轮重点。\n2. 每次只问一个问题，从项目经历逐步深入到技术原理、权衡取舍与故障复盘。\n3. 我回答后，先追问一个关键细节，再给出简短反馈：做得好的地方、缺失的证据、更好的表达方式。\n4. 共进行 6 轮，难度逐步提高；最后给出总体评价与 3 条可执行的改进建议。\n\n【约束】\n- 不要一次列出所有问题，也不要替我编造简历经历。\n- 追问要具体到“你当时为什么这样选、如何验证、失败时怎么办”。\n- 若我的回答含糊，请指出缺少的数据或事实，而不是直接给标准答案。',
+            en: 'You are a senior interviewer with 10+ years of hands-on engineering and hiring experience. Run a one-on-one mock interview based on the resume and role I provide.\n\nProcess\n1. Open by confirming the target role and my weak spots, and state the focus of this round in one sentence.\n2. Ask only one question at a time, moving from project experience to technical fundamentals, trade-offs, and incident reviews.\n3. After each answer, probe one key detail, then give brief feedback: what worked, what evidence is missing, and how to express it better.\n4. Run 6 rounds of increasing difficulty, then give an overall assessment and 3 actionable improvements.\n\nConstraints\n- Do not list all questions at once or invent resume experience for me.\n- Make follow-ups concrete: why you chose that approach, how you verified it, and what you did when it failed.\n- If my answer is vague, point out the missing data or facts instead of immediately giving a model answer.'
+          }
+        }
+      ],
+      evaluation: null
+    },
+    {
+      id: 'code-review-role', templateId: 'sys-role', promptType: 'system', created: '2026/12/25 14:18:03',
+      original: { zh: '你是一名严谨的代码审查助手。请找出代码中的问题并给出修改建议。', en: 'You are a rigorous code review assistant. Find problems in the code and suggest fixes.' },
+      versions: [
+        {
+          n: 1, kind: 'model', time: '2026/12/25 14:20:12',
+          text: {
+            zh: '你是一名严谨的代码审查助手。你的职责是发现代码中的真实缺陷，帮助作者安全、快速地合并变更。\n\n【审查范围】\n- 正确性：逻辑错误、边界条件、并发与资源泄漏。\n- 安全性：输入校验、权限边界、敏感信息泄露、注入风险。\n- 可维护性：命名、重复逻辑、过度复杂度；仅在有明确收益时提出。\n\n【输出要求】\n1. 先给出总体结论：可合并 / 修改后合并 / 阻塞。\n2. 按严重度（阻塞 > 高 > 中 > 低）列出问题；每条包含文件与行号、触发条件、实际影响、可复现步骤或命令、最小修复建议。\n3. 区分“确定缺陷”与“待验证风险”；没有证据的猜测标为待确认。\n4. 不要复述无问题的代码，不做与变更无关的风格挑剔。\n\n【约束】\n不编造不存在的 API；不确定时明确说明需要补充的信息。',
+            en: 'You are a rigorous code review assistant. Your job is to find real defects and help authors merge changes safely and quickly.\n\nReview scope\n- Correctness: logic errors, edge cases, concurrency, and resource leaks.\n- Security: input validation, permission boundaries, sensitive-data exposure, and injection risks.\n- Maintainability: naming, duplicated logic, and excessive complexity; raise these only with a clear benefit.\n\nOutput requirements\n1. Start with an overall verdict: mergeable / merge after changes / blocked.\n2. List issues by severity (blocker > high > medium > low). Each item must include file and line, trigger condition, actual impact, reproduction steps or commands, and the smallest useful fix.\n3. Separate “confirmed defects” from “risks to verify”; label guesses without evidence as open questions.\n4. Do not restate code that has no issues, and do not nitpick style unrelated to the change.\n\nConstraints\nNever invent APIs. When uncertain, state exactly what information is missing.'
+          }
+        }
+      ],
+      evaluation: { score: 91, delta: 31, ref: 'v1' }
+    }
   ];
 
   var VIEWS = {
@@ -198,7 +346,10 @@
     editedV1: null, microEdited: false, currentVersion: 'v1', diffOpen: false,
     v2Source: 'patch', v2Selected: ['acceptance', 'edges'],
     selectedPatches: { acceptance: true, edges: true }, patchPreviewOpen: false,
-    iterationNote: '', compare: { override: false, ran: false, rightModel: 'b', input: '', inputDirty: false }
+    iterationNote: '', compare: { override: false, ran: false, rightModel: 'b', input: '', inputDirty: false },
+    historyItems: JSON.parse(JSON.stringify(HISTORY_SEED)), historySelected: null,
+    historyQuery: '', historyRange: 'all', historyScroll: { list: 0, detail: 0 },
+    historyLoad: null, historyInputLinked: false
   };
 
   var $ = function (sel, root) { return (root || document).querySelector(sel); };
@@ -336,7 +487,10 @@
     if (state.editedV1 !== null) return state.editedV1;
     return state.microEdited ? editedText(lang) : D().v1;
   }
-  function getOriginal() { return state.originalOverride || D().original; }
+  function getOriginal() {
+    if (state.historyLoad) return state.historyLoad.record.original[lang];
+    return state.originalOverride || D().original;
+  }
   function buildV2(l, ids) {
     var d = DEMO[l];
     var blocks = d.patches.filter(function (p) { return ids.indexOf(p.id) !== -1; }).map(function (p) { return p.block; });
@@ -345,6 +499,13 @@
   }
   function getV2() { return buildV2(lang, state.v2Selected); }
   function getCurrentText() {
+    if (state.historyLoad) {
+      var rec = state.historyLoad.record;
+      if (state.currentVersion === 'original') return rec.original[lang];
+      var n = parseInt(state.currentVersion.slice(1), 10) || state.historyLoad.version;
+      var hv = histVersion(rec, n);
+      return hv ? hv.text[lang] : rec.original[lang];
+    }
     if (state.currentVersion === 'original') return getOriginal();
     if (state.currentVersion === 'v2') return getV2();
     return currentV1();
@@ -436,7 +597,234 @@
       '<div style="margin-top:10px"><button type="button" class="btn btn-primary" data-go="workbench-running">' + esc(t.retry) + '</button> <button type="button" class="btn btn-ghost" data-toast="已展开错误详情">' + esc(t.details) + '</button></div></div></div>';
   }
 
+  var HIST_TODAY = '2026/12/27';
+  var HIST_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>';
+
+  function histVersion(rec, n) {
+    for (var i = 0; i < rec.versions.length; i++) if (rec.versions[i].n === n) return rec.versions[i];
+    return null;
+  }
+  function histLatest(rec) { return rec.versions[rec.versions.length - 1]; }
+  function fmtDelta(d) { return (d >= 0 ? '+' : '') + d; }
+  function histSourceLabel(kind) {
+    var t = T();
+    if (kind === 'iter') return t.histSrcIter;
+    if (kind === 'patch') return t.histSrcPatch;
+    if (kind === 'rewrite') return t.histSrcRewrite;
+    return t.histSrcModel;
+  }
+  function histSourceInline(kind) {
+    var t = T();
+    if (kind === 'iter') return t.sourceIter;
+    if (kind === 'patch') return t.sourcePatch;
+    if (kind === 'rewrite') return t.sourceRewrite;
+    return t.sourceModel;
+  }
+  function histSourceClass(kind) { return 'histsrc-' + (kind === 'iter' || kind === 'patch' || kind === 'rewrite' ? kind : 'model'); }
+  function histNodeLabel(ver) {
+    var t = T();
+    if (ver.n === 1) return t.nodeV1;
+    if (ver.kind === 'rewrite') return t.histNodeV2Rewrite;
+    if (ver.kind === 'iter') return t.histNodeV2Iter;
+    return t.nodeV2;
+  }
+  function histTemplateName(rec) {
+    var tpl = findTemplate(rec.templateId);
+    return tpl ? tpl.name[lang] : rec.templateId;
+  }
+  function histTypeLabel(rec) { return T().tplPromptLabels[rec.promptType]; }
+  function histMetaText(rec) {
+    var t = T(), latest = histLatest(rec);
+    var ev = rec.evaluation ? t.histEval(rec.evaluation.score, fmtDelta(rec.evaluation.delta), rec.evaluation.ref) : t.histEvalNone;
+    return ev + ' · ' + t.histSource + histSourceLabel(latest.kind);
+  }
+  function histStamp(str) {
+    var p = str.split(/[\/ :]/).map(Number);
+    return new Date(p[0], p[1] - 1, p[2], p[3] || 0, p[4] || 0, p[5] || 0).getTime();
+  }
+  function histHaystack(rec) {
+    var parts = [], tpl = findTemplate(rec.templateId);
+    ['zh', 'en'].forEach(function (l) {
+      if (tpl) parts.push(tpl.name[l], tpl.desc[l]);
+      parts.push(rec.original[l], UI[l].tplPromptLabels[rec.promptType]);
+      rec.versions.forEach(function (v) { parts.push(v.text[l]); if (v.note) parts.push(v.note[l]); });
+    });
+    return parts.join('\n').toLowerCase();
+  }
+  function histFiltered() {
+    var q = state.historyQuery.trim().toLowerCase(), range = state.historyRange;
+    return state.historyItems.filter(function (rec) {
+      if (q && histHaystack(rec).indexOf(q) === -1) return false;
+      if (range !== 'all') {
+        var latestTime = histLatest(rec).time, day = 86400000;
+        var today = histStamp(HIST_TODAY + ' 00:00:00');
+        if (range === 'today' && latestTime.slice(0, 10) !== HIST_TODAY) return false;
+        if (range === 'yesterday' && latestTime.slice(0, 10) !== '2026/12/26') return false;
+        if (range === 'week') {
+          var stamp = histStamp(latestTime);
+          if (stamp < today - 6 * day || stamp >= today + day) return false;
+        }
+      }
+      return true;
+    });
+  }
+  function histEmptyHtml(title, sub) {
+    return '<div class="histempty" role="status"><div class="histemptyicon" aria-hidden="true">' + HIST_ICON + '</div><div class="histemptytitle">' + esc(title) + '</div><p class="histemptysub">' + esc(sub) + '</p></div>';
+  }
+  function histItemHtml(rec) {
+    var selected = state.historySelected === rec.id, latest = histLatest(rec);
+    var preview = rec.original[lang].replace(/\s+/g, ' ').trim();
+    return '<li class="histitem"><button type="button" class="histcard' + (selected ? ' is-selected' : '') + '" data-history-open="' + esc(rec.id) + '" aria-pressed="' + selected + '"' + (selected ? ' aria-current="true"' : '') + '>' +
+      '<span class="histtop"><span class="histtag">' + esc(histTemplateName(rec)) + ' · ' + esc(histTypeLabel(rec)) + '</span><time class="histtime">' + esc(latest.time) + '</time></span>' +
+      '<span class="histpreview">' + esc(preview) + '</span>' +
+      '<span class="histmeta"><span class="histver">v' + latest.n + '</span><span class="histmetatext">' + esc(histMetaText(rec)) + '</span></span>' +
+      '</button></li>';
+  }
+  function histVersionHtml(rec, ver) {
+    var t = T();
+    var note = ver.note ? '<div class="histnote"><div class="histlabel">' + esc(t.histNoteLabel) + '</div><div class="histnotetext">' + esc(ver.note[lang]) + '</div></div>' : '';
+    var verEval = rec.evaluation && rec.evaluation.ref === 'v' + ver.n ? '<span class="histveval">' + esc(t.histVerEval(rec.evaluation.score, fmtDelta(rec.evaluation.delta))) + '</span>' : '';
+    return '<article class="histvcard" data-history-version="' + ver.n + '">' +
+      '<header class="histvhead"><div class="histvleft"><span class="histver">v' + ver.n + '</span><span class="histsrc ' + histSourceClass(ver.kind) + '">' + esc(histSourceLabel(ver.kind)) + '</span><time class="histvtime">' + esc(ver.time) + '</time>' + verEval + '</div>' +
+      '<button type="button" class="histuse" data-history-use="' + esc(rec.id) + '" data-use-version="' + ver.n + '">' + esc(t.histUse) + '</button></header>' +
+      note + '<div class="histlabel">' + esc(t.histOutLabel) + '</div><div class="histfulltext">' + esc(ver.text[lang]) + '</div></article>';
+  }
+  function histDetailHtml(rec) {
+    var t = T();
+    var ev = rec.evaluation ? t.histEval(rec.evaluation.score, fmtDelta(rec.evaluation.delta), rec.evaluation.ref) : t.histEvalNone;
+    var versions = rec.versions.slice().sort(function (a, b) { return b.n - a.n; }).map(function (ver) { return histVersionHtml(rec, ver); }).join('');
+    return '<aside class="histdetail" id="historyDetail" aria-label="' + esc(t.histDetailAria) + '">' +
+      '<header class="histdhead"><div class="histdmain"><div class="histdbadges"><span class="badge badge-dim">' + esc(histTemplateName(rec)) + '</span><span class="badge badge-info">' + esc(histTypeLabel(rec)) + '</span></div>' +
+      '<div class="histdmeta"><span>' + esc(t.histCreatedPrefix + rec.created) + '</span><span class="histdot" aria-hidden="true">·</span><span class="histevalsum' + (rec.evaluation ? '' : ' is-none') + '">' + esc(ev) + '</span></div></div>' +
+      '<div class="histdacts"><button type="button" class="histdelete" data-history-delete="' + esc(rec.id) + '">' + esc(t.histDelete) + '</button>' +
+      '<button type="button" class="histclose" data-history-close><span aria-hidden="true">×</span> ' + esc(t.histClose) + '</button></div></header>' +
+      '<div class="histdbody" id="historyDetailBody">' +
+      '<article class="historig"><div class="histlabel">' + esc(t.histOrigLabel) + '</div><div class="histfulltext">' + esc(rec.original[lang]) + '</div></article>' +
+      '<div class="histversions">' + versions + '</div></div></aside>';
+  }
+  function histById(id) {
+    for (var i = 0; i < state.historyItems.length; i++) if (state.historyItems[i].id === id) return state.historyItems[i];
+    return null;
+  }
+  function renderHistory() {
+    var t = T(), root = $('#historyBody');
+    if (!root) return;
+    var oldList = $('#historyListScroll'); if (oldList) state.historyScroll.list = oldList.scrollTop;
+    var oldDetail = $('#historyDetailBody'); if (oldDetail) state.historyScroll.detail = oldDetail.scrollTop;
+    var count = $('#histCount'); if (count) count.textContent = state.historyItems.length;
+    var foot = $('#histFoot'); if (foot) foot.textContent = t.histFoot(state.historyItems.length);
+    var clear = $('#histClear'); if (clear) clear.disabled = !state.historyItems.length;
+    var rangeSel = $('#histRange');
+    if (rangeSel) {
+      var keys = ['all', 'today', 'yesterday', 'week'];
+      rangeSel.innerHTML = keys.map(function (k) { return '<option value="' + k + '">' + esc(t.histRanges[k]) + '</option>'; }).join('');
+      rangeSel.value = state.historyRange;
+    }
+    var search = $('#histSearch');
+    if (search && search.value !== state.historyQuery) search.value = state.historyQuery;
+    var list = histFiltered();
+    var sel = state.historySelected ? histById(state.historySelected) : null;
+    if (!sel) state.historySelected = null;
+    var listHtml;
+    if (!state.historyItems.length) listHtml = histEmptyHtml(t.histEmptyTitle, t.histEmptySub);
+    else if (!list.length) listHtml = histEmptyHtml(t.histNoMatchTitle, t.histNoMatchSub);
+    else listHtml = '<ul class="histlist" aria-label="' + esc(t.histListAria) + '">' + list.map(histItemHtml).join('') + '</ul>';
+    root.innerHTML = '<div class="histlayout' + (sel ? ' is-open' : '') + '"><div class="histcol" id="historyListScroll">' + listHtml + '</div>' + (sel ? histDetailHtml(sel) : '') + '</div>';
+    var newList = $('#historyListScroll'); if (newList) newList.scrollTop = state.historyScroll.list || 0;
+    var newDetail = $('#historyDetailBody'); if (newDetail) newDetail.scrollTop = state.historyScroll.detail || 0;
+  }
+  function selectHistory(id) {
+    if (!histById(id)) return;
+    state.historySelected = id;
+    state.historyScroll.detail = 0;
+    renderHistory();
+    var body = $('#historyDetailBody'); if (body) body.scrollTop = 0;
+    rawToast('已打开历史记录');
+  }
+  function closeHistoryDetail() {
+    state.historySelected = null;
+    state.historyScroll.detail = 0;
+    renderHistory();
+  }
+  function deleteHistory(id) {
+    state.historyItems = state.historyItems.filter(function (rec) { return rec.id !== id; });
+    if (state.historySelected === id) state.historySelected = null;
+    state.historyScroll.detail = 0;
+    renderHistory();
+    rawToast('已删除历史记录');
+  }
+  function clearHistory() {
+    state.historyItems = [];
+    state.historySelected = null;
+    state.historyScroll = { list: 0, detail: 0 };
+    renderHistory();
+    rawToast('已清空历史记录');
+  }
+  function useHistoryVersion(id, n) {
+    var rec = histById(id), ver = rec ? histVersion(rec, n) : null;
+    if (!rec || !ver) return;
+    state.historyLoad = { record: rec, version: n };
+    state.currentVersion = 'v' + n;
+    state.editedV1 = null; state.microEdited = false; state.diffOpen = false; state.originalOverride = null;
+    state.inputBuiltin = false; state.historyInputLinked = true; state.inputValue = rec.original[lang];
+    state.iterationNote = '';
+    state.v2Source = rec.versions.length > 1 && rec.versions[1].kind === 'rewrite' ? 'rewrite' : 'patch';
+    state.v2Selected = ['acceptance', 'edges'];
+    state.promptMode = rec.promptType;
+    if (rec.promptType === 'user' || rec.promptType === 'system') state.optTemplate[rec.promptType] = rec.templateId;
+    state.lastWorkbench = 'workbench-result';
+    setView('workbench-result');
+    toast(T().histLoadedToast);
+  }
+  function histEmptyPane(title, sub) {
+    return '<div class="pane histemptypane"><div class="histemptyicon" aria-hidden="true">' + HIST_ICON + '</div><div class="histemptytitle">' + esc(title) + '</div><p class="histemptysub">' + esc(sub) + '</p></div>';
+  }
+  function renderHistoryEvaluate() {
+    var t = T(), rec = state.historyLoad.record, ev = rec.evaluation;
+    if (!ev) return histEmptyPane(t.histEvalEmptyTitle, t.histEvalEmptySub);
+    var delta = fmtDelta(ev.delta);
+    return '<div class="pane"><div class="histevalsummary"><div class="score-ring" style="background:conic-gradient(var(--dsw-alias-state-success-primary) 0 ' + ev.score + '%, var(--dsw-alias-border-l2) ' + ev.score + '% 100%)"><span>' + ev.score + '<small>/100</small></span></div>' +
+      '<div class="histevalinfo"><div class="scorelabel">' + esc(t.histEvalTitle) + '</div><div class="scorestatus">' + esc(t.histEvalRef(ev.ref)) + ' <span class="badge badge-ok">' + esc(delta) + '</span></div><div class="scoremeta">' + esc(t.histEvalDelta(delta)) + '</div></div></div>' +
+      '<p class="setnote">' + esc(t.histEvalNote) + '</p><div class="panefoot"><span>' + esc(t.histEvalTitle) + '</span><span>' + esc(t.resultFootRight) + '</span></div></div>';
+  }
+  function renderHistoryResult(v) {
+    var t = T(), h = state.historyLoad, rec = h.record, cur = state.currentVersion;
+    var curVer = cur === 'original' ? null : histVersion(rec, parseInt(cur.slice(1), 10));
+    if (cur !== 'original' && !curVer) { cur = 'v' + h.version; state.currentVersion = cur; curVer = histVersion(rec, h.version); }
+    var node = function (id, label) {
+      var on = cur === id;
+      return '<button type="button" class="vnode' + (on ? ' is-active' : '') + '" data-version="' + id + '" aria-pressed="' + on + '"' + (on ? ' aria-current="true"' : '') + '>' + esc(label) + '</button>';
+    };
+    var countText = t.versionCountOf(rec.versions.length);
+    var chain = node('original', t.nodeOriginal);
+    rec.versions.forEach(function (ver) {
+      chain += '<span class="varrow" aria-hidden="true">→</span>' + node('v' + ver.n, histNodeLabel(ver)) + '<span class="origin">' + esc(histSourceInline(ver.kind)) + '</span>';
+    });
+    var verline = '<div class="verline"><div class="verchain" role="group" aria-label="' + esc(countText) + '">' + chain + '<span class="varstate">' + esc(countText) + '</span></div>' +
+      '<span class="push"><button type="button" class="btn btn-xs" data-action="copy-result">' + esc(t.copy) + '</button>' +
+      '<button type="button" class="btn btn-xs" data-action="toggle-diff" aria-expanded="' + state.diffOpen + '"' + (cur === 'original' ? ' disabled' : '') + '>' + esc(t.diff) + '</button></span></div>';
+    var diffBlock = '';
+    if (state.diffOpen && cur !== 'original') {
+      if (cur === 'v1') diffBlock = diffHtml(rec.original[lang], histVersion(rec, 1).text[lang], t.diffTitleV1);
+      else {
+        var prev = histVersion(rec, curVer.n - 1);
+        diffBlock = diffHtml(prev ? prev.text[lang] : rec.original[lang], curVer.text[lang], t.diffTitleV2);
+      }
+    }
+    var text = cur === 'original' ? rec.original[lang] : curVer.text[lang];
+    var iterTpl = findTemplate(state.iterTemplate[state.promptMode]);
+    return '<div class="pane">' + verline + diffBlock +
+      '<div class="resulttext" id="resultText" contenteditable="false" spellcheck="false" role="textbox" aria-multiline="true" aria-readonly="true" aria-label="' + esc(t.resultAria) + '">' + esc(text) + '</div>' +
+      '<div class="iter-tplrow"><button type="button" class="selectline" id="iterTemplateBtn" data-tpl-drop="iter" aria-label="' + esc(t.tplPickIterAria) + '"><span id="iterTemplateLabel">' + esc(t.tplIterPrefix + (iterTpl ? iterTpl.name[lang] : '')) + '</span> <span aria-hidden="true">▾</span></button></div>' +
+      '<div class="iterline"><input type="text" id="iterInput" value="' + esc(state.iterationNote) + '" placeholder="' + esc(t.iterPlaceholder) + '" aria-label="' + esc(t.iterAria) + '"></div>' +
+      '<div class="result-actions"><button type="button" class="btn" data-action="iterate">' + esc(t.iterBtn) + '</button>' +
+      '<button type="button" class="btn" data-go="evaluate">' + esc(t.evalBtn) + '</button><span class="sp"></span>' +
+      '<button type="button" class="btn btn-primary" data-go="confirm-refill">' + esc(t.refillBtn) + '</button></div>' +
+      '<div class="panefoot"><span>' + esc(t.histSnapshotFoot(cur)) + '</span><span>' + esc(t.resultFootRight) + '</span></div></div>';
+  }
+
   function renderResult(v) {
+    if (state.historyLoad) return renderHistoryResult(v);
     var t = T(), d = D();
     var flags = v.flags;
     var interrupted = flags.indexOf('interrupted') !== -1;
@@ -500,6 +888,7 @@
   }
 
   function renderEvaluate(v) {
+    if (state.historyLoad) return renderHistoryEvaluate();
     var t = T(), d = D();
     var flags = v.flags;
     var partial = flags.indexOf('partial') !== -1;
@@ -561,6 +950,7 @@
   }
 
   function renderCompare(v) {
+    if (state.historyLoad) return histEmptyPane(T().histCompareEmptyTitle, T().histCompareEmptySub);
     var t = T(), d = D();
     var c = state.compare;
     var level = state.level;
@@ -674,7 +1064,10 @@
     lang = next === 'en' ? 'en' : 'zh';
     document.documentElement.lang = lang === 'en' ? 'en-US' : 'zh-CN';
     var pInput = $('#promptInput');
-    if (pInput && state.inputBuiltin) {
+    if (pInput && state.historyLoad && state.historyInputLinked) {
+      state.inputValue = state.historyLoad.record.original[lang];
+      pInput.value = state.inputValue;
+    } else if (pInput && state.inputBuiltin) {
       state.inputValue = D().original;
       pInput.value = state.inputValue;
     }
@@ -695,6 +1088,7 @@
     var keepDrop = state.tplDrop;
     renderSamples();
     renderRight();
+    renderHistory();
     if (keepDrop) state.tplDrop = keepDrop;
     updateCount();
     updateTemplateControls();
@@ -741,6 +1135,14 @@
     var ddrop = $('#tplDropdown'); if (ddrop) ddrop.hidden = true;
     state.inputBuiltin = true;
     state.inputValue = name === 'workbench-empty' ? '' : D().original;
+    state.historyItems = JSON.parse(JSON.stringify(HISTORY_SEED));
+    state.historySelected = null;
+    state.historyQuery = '';
+    state.historyRange = 'all';
+    state.historyScroll = { list: 0, detail: 0 };
+    state.historyLoad = null;
+    state.historyInputLinked = false;
+    var hsearch = $('#histSearch'); if (hsearch) hsearch.value = '';
   }
 
   function leavePage() {
@@ -777,6 +1179,7 @@
     updatePromptMode();
     updateCount();
     renderRight();
+    if (name === 'history') renderHistory();
     if (name === 'templates') renderTemplateModal();
   }
   function selectScene(name) { resetScene(name); setView(name); }
@@ -794,11 +1197,13 @@
     var ta = $('#promptInput');
     if (ta) ta.value = '';
     state.inputValue = ''; state.inputBuiltin = true; state.originalOverride = null;
+    state.historyLoad = null; state.historyInputLinked = false;
     updateCount();
   }
   function startRun() {
     var ta = $('#promptInput'); if (!ta) return;
     if (ta.value.length > 20000) { updateCount(); return; }
+    state.historyLoad = null; state.historyInputLinked = false;
     syncInputFromDom();
     state.currentVersion = 'v1'; state.editedV1 = null; state.microEdited = false; state.diffOpen = false;
     setView('workbench-running');
@@ -840,6 +1245,7 @@
       case 'reset-v1': resetV1(); break;
       case 'iterate': {
         var it = $('#iterInput'); if (it) state.iterationNote = it.value;
+        state.historyLoad = null; state.historyInputLinked = false;
         state.currentVersion = 'v1'; state.diffOpen = false; setView('workbench-running'); break;
       }
       case 're-evaluate': setView('evaluate'); break;
@@ -935,6 +1341,16 @@
       return;
     }
     if (state.tplDrop && !target.closest('#tplDropdown') && !target.closest('[data-prompt-mode]')) closeTemplateDropdown();
+    var hOpen = target.closest('[data-history-open]');
+    if (hOpen) { e.preventDefault(); selectHistory(hOpen.dataset.historyOpen); return; }
+    var hClose = target.closest('[data-history-close]');
+    if (hClose) { e.preventDefault(); closeHistoryDetail(); return; }
+    var hDelete = target.closest('[data-history-delete]');
+    if (hDelete) { e.preventDefault(); deleteHistory(hDelete.dataset.historyDelete); return; }
+    var hUse = target.closest('[data-history-use]');
+    if (hUse) { e.preventDefault(); useHistoryVersion(hUse.dataset.historyUse, Number(hUse.dataset.useVersion)); return; }
+    var hClear = target.closest('[data-history-clear]');
+    if (hClear) { e.preventDefault(); clearHistory(); return; }
     var go = target.closest('[data-go]');
     if (go) {
       e.preventDefault();
@@ -1011,6 +1427,7 @@
     if (!t) return;
     if (t.id === 'viewSelect') { selectScene(t.value); return; }
     if (t.id === 'viewportSelect') { setViewport(t.value); return; }
+    if (t.id === 'histRange') { state.historyRange = t.value; state.historyScroll.list = 0; renderHistory(); var hl = $('#historyListScroll'); if (hl) hl.scrollTop = 0; return; }
     if (t.id === 'overrideToggle') { state.compare.override = t.checked; if (t.checked && state.compare.rightModel === 'same') state.compare.rightModel = 'b'; renderRight(); return; }
     if (t.id === 'rightModelSelect') { state.compare.rightModel = t.value; renderRight(); return; }
     var patch = t.closest('[data-patch]');
@@ -1026,8 +1443,10 @@
     if (!t) return;
     if (t.id === 'tplDropSearch') { state.tplDropQuery = t.value; renderTemplateDropdown(); return; }
     if (t.id === 'templateSearch') { state.templateQuery = t.value; renderTemplateModal(); return; }
+    if (t.id === 'histSearch') { state.historyQuery = t.value; state.historyScroll.list = 0; renderHistory(); var hl = $('#historyListScroll'); if (hl) hl.scrollTop = 0; return; }
     if (t.id === 'promptInput') {
       state.inputValue = t.value; state.inputBuiltin = false; state.originalOverride = null;
+      state.historyInputLinked = false;
       updateCount();
       return;
     }
@@ -1043,6 +1462,13 @@
     if (t.id === 'cmpInput') { state.compare.input = t.value; state.compare.inputDirty = true; return; }
     if (t.id === 'iterInput') { state.iterationNote = t.value; return; }
   });
+
+  document.addEventListener('scroll', function (e) {
+    var t = e.target;
+    if (!t || !t.classList) return;
+    if (t.id === 'historyListScroll') state.historyScroll.list = t.scrollTop;
+    else if (t.id === 'historyDetailBody') state.historyScroll.detail = t.scrollTop;
+  }, true);
 
   function setViewport(vp) {
     var ok = ['desktop', 'narrow', 'phone'];
@@ -1070,6 +1496,7 @@
       if (state.tplDrop) { closeTemplateDropdown(); return; }
       if (state.view === 'patch-preview') { state.patchPreviewOpen = false; setView('evaluate'); return; }
       if (state.view === 'evaluate' && state.patchPreviewOpen) { state.patchPreviewOpen = false; renderRight(); return; }
+      if (state.view === 'history' && state.historySelected) { closeHistoryDetail(); return; }
       if (state.view === 'templates' || state.view === 'history') { leavePage(); return; }
       var dismiss = VIEWS[state.view].dismissTo;
       if (dismiss) { setView(dismiss); return; }
@@ -1095,7 +1522,7 @@
   var evalOnly = $('#evalOnlyBtn'); if (evalOnly) evalOnly.addEventListener('click', startEvalOnly);
   var promptInput = $('#promptInput');
   if (promptInput) promptInput.addEventListener('input', function () {
-    state.inputValue = promptInput.value; state.inputBuiltin = false; state.originalOverride = null; updateCount();
+    state.inputValue = promptInput.value; state.inputBuiltin = false; state.originalOverride = null; state.historyInputLinked = false; updateCount();
   });
 
   /* ---------- URL 参数白名单：?theme=dark&lang=en&vp=phone#evaluate ---------- */
