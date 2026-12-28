@@ -70,7 +70,7 @@
       thinkSummary: '思考过程 · 1,028 字 · 已折叠（流式时展开，不混入正文）',
       thinkBody: '原句只有意图，没有角色、受众和验收标准。先补角色与输出结构，再把三条需求拆成可测试的验收标准；对缺失信息标「假设」，不编造数据。',
       editBanner: '✎ 已微调 · 仅更新当前版本 · ', resetV1: '重置为生成原文',
-      abortedBadge: '已中断 · aborted',
+      abortedBadge: '已中断',
       stopBanner: '已停止生成 · 已保留 62% 内容 · ', resume: '继续生成', stopTail: ' · 已用的 Token 不退回',
       iterPlaceholder: '输入本轮修改方向… 例如：再精简 30%', iterAria: '迭代意见', iterBtn: '继续优化',
       iterCapPlaceholder: '已达 v6 上限，复制新链后可继续迭代', iterHistPlaceholder: '历史快照只读，复制新链后可继续迭代',
@@ -555,6 +555,12 @@
     if (typeof ver.text === 'string') return ver.text;
     return (ver.text && (ver.text[l] || ver.text.zh)) || '';
   }
+  function isVersionEdited(ver, l, allowGlobalV1) {
+    if (!ver) return false;
+    if (typeof ver.edited === 'string') return true;
+    if (ver.edited && typeof ver.edited === 'object' && typeof ver.edited[l] === 'string') return true;
+    return !!(allowGlobalV1 && ver.n === 1 && (state.editedV1 !== null || state.microEdited));
+  }
   function versionDisplayText(ver, l) {
     if (!ver) return '';
     var raw = rawVersionText(ver, l);
@@ -634,8 +640,7 @@
   }
   function deriveActiveText(ver, kind, note, targetN) {
     if (!ver) return '';
-    var edited = typeof ver.edited === 'string' || (ver.edited && typeof ver.edited === 'object') || (ver.n === 1 && (state.editedV1 !== null || state.microEdited));
-    if (ver.text && typeof ver.text === 'object' && !ver.interrupted && !edited) return deriveTextFromRaw(ver.text, kind, note, targetN);
+    if (ver.text && typeof ver.text === 'object' && !ver.interrupted && !isVersionEdited(ver, lang, true)) return deriveTextFromRaw(ver.text, kind, note, targetN);
     return transformKind(versionDisplayText(ver, lang), lang, kind, note && (note[lang] || note.zh), targetN);
   }
   function getCurrentText() {
@@ -1070,8 +1075,7 @@
       curVer = last || null;
     }
     var interrupted = !!(curVer && curVer.interrupted);
-    var curEdited = !!(curVer && (typeof curVer.edited === 'string' || (curVer.edited && typeof curVer.edited === 'object')));
-    var micro = cur !== 'original' && (curEdited || (cur === 'v1' && (state.microEdited || flags.indexOf('micro') !== -1)));
+    var micro = cur !== 'original' && (isVersionEdited(curVer, lang, false) || (cur === 'v1' && (state.microEdited || flags.indexOf('micro') !== -1)));
     var atCap = chain.versions.length >= MAX_VERSIONS;
     var countText = t.versionCountOf(chain.versions.length);
     var node = function (id, label) {
@@ -1448,7 +1452,7 @@
         zh: iterationOutput(state.chain.original.zh, 'zh', rawNote, targetN),
         en: iterationOutput(state.chain.original.en, 'en', rawNote, targetN)
       };
-    } else if (typeof cv.text === 'object' && !cv.interrupted && !(cv.n === 1 && (state.editedV1 !== null || state.microEdited))) {
+    } else if (typeof cv.text === 'object' && !cv.interrupted && !isVersionEdited(cv, lang, true)) {
       text = deriveTextFromRaw(cv.text, 'iter', noteObj, targetN);
     } else {
       text = iterationOutput(versionDisplayText(cv, lang), lang, rawNote, targetN);
@@ -1461,7 +1465,7 @@
   }
   function buildPatchText(ids, targetN) {
     var cv = activeVersion(parseInt(state.currentVersion.slice(1), 10));
-    if (cv && typeof cv.text === 'object' && !cv.interrupted && !(cv.n === 1 && (state.editedV1 !== null || state.microEdited))) {
+    if (cv && typeof cv.text === 'object' && !cv.interrupted && !isVersionEdited(cv, lang, true)) {
       return { zh: patchOutput(cv.text.zh, 'zh', ids, targetN), en: patchOutput(cv.text.en, 'en', ids, targetN) };
     }
     return patchOutput(getCurrentText(), lang, ids, targetN);
@@ -1497,7 +1501,7 @@
     clearRunTimer();
     state.pendingRun = null;
     var effectiveText = versionDisplayText(ver, lang);
-    var copiedText = ver.text && typeof ver.text === 'object' && !ver.interrupted && !(typeof ver.edited === 'string' || (ver.edited && typeof ver.edited === 'object') || (ver.n === 1 && !fromHistory && (state.editedV1 !== null || state.microEdited)))
+    var copiedText = ver.text && typeof ver.text === 'object' && !ver.interrupted && !isVersionEdited(ver, lang, !fromHistory)
       ? cloneText(ver.text)
       : { zh: effectiveText, en: effectiveText };
     var v1 = { n: 1, kind: 'copy', copyFrom: n, time: nextDemoTime(), text: copiedText };
@@ -1509,7 +1513,9 @@
     state.inputValue = original[lang]; state.inputBuiltin = false;
     state.iterationNote = '';
     state.promptMode = promptType;
-    if (findTemplate(templateId) && (promptType === 'user' || promptType === 'system')) state.optTemplate[promptType] = templateId;
+    if (promptType === 'user' || promptType === 'system') {
+      state.optTemplate[promptType] = findTemplate(templateId) ? templateId : (promptType === 'system' ? 'sys-role' : 'general');
+    }
     syncChainToHistory();
     state.lastWorkbench = 'workbench-result';
     setView('workbench-result');
@@ -1652,7 +1658,14 @@
   function resetV1() {
     var cur = state.currentVersion;
     var cv = cur === 'original' ? null : activeVersion(parseInt(cur.slice(1), 10));
-    if (cv) delete cv.edited;
+    if (cv && cv.edited) {
+      if (typeof cv.edited === 'object') {
+        delete cv.edited[lang];
+        if (!Object.keys(cv.edited).length) delete cv.edited;
+      } else {
+        delete cv.edited;
+      }
+    }
     if (cur === 'v1' || !cv) { state.editedV1 = null; state.microEdited = false; }
     setView('workbench-result');
   }
@@ -1748,7 +1761,13 @@
         var inp2 = $('#iterInput'); if (inp2) inp2.focus();
         break;
       }
-      case 'clear-input': clearInput(); break;
+      case 'clear-input': {
+        var clrTa = $('#promptInput');
+        if (clrTa) clrTa.value = '';
+        state.inputValue = ''; state.inputBuiltin = true; state.originalOverride = null;
+        updateCount();
+        break;
+      }
       case 'copy-only': copyText(getCurrentText()); setView('workbench-result'); rawToast('已仅复制文本'); break;
       case 'fill-back': setView('workbench-result'); rawToast('已回填到对话'); break;
       case 'clone-template': {
@@ -1960,7 +1979,8 @@
       startRun();
       return;
     }
-    if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z') && !editing && VIEWS[state.view].screen === 'workbench' && (state.microEdited || state.editedV1 !== null)) {
+    var activeVerForUndo = state.currentVersion === 'original' ? null : activeVersion(parseInt(state.currentVersion.slice(1), 10));
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z') && !editing && VIEWS[state.view].screen === 'workbench' && isVersionEdited(activeVerForUndo, lang, state.currentVersion === 'v1')) {
       e.preventDefault(); resetV1(); return;
     }
     if (e.key === 'Escape') {

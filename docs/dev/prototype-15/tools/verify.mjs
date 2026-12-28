@@ -1091,6 +1091,13 @@ const overflow = page => page.evaluate(() => ({ doc: document.documentElement.sc
   has(await text(bpMicro, '#resultText'), 'MICRO_EDIT_MARKER', '复制新链保留 v2 手工微调内容');
   await bpMicro.close();
 
+  const bpUndo = await boot(browser, 'workbench-result');
+  await click(bpUndo, '[data-version="v2"]');
+  await bpUndo.locator('#resultText').evaluate(el => { el.innerText = el.innerText + '\nUNDO_V2_MARKER'; el.dispatchEvent(new Event('input', { bubbles: true })); el.blur(); });
+  await bpUndo.keyboard.press('Control+z');
+  notHas(await text(bpUndo, '#resultText'), 'UNDO_V2_MARKER', 'v2 微调后 Ctrl+Z 撤销恢复原文');
+  await bpUndo.close();
+
   const bpSync = await boot(browser, 'workbench-result');
   await click(bpSync, '[data-action="iterate"]');
   await bpSync.waitForTimeout(850);
