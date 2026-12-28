@@ -1053,6 +1053,63 @@ const overflow = page => page.evaluate(() => ({ doc: document.documentElement.sc
   eq(await view(apRun), 'workbench-empty', '运行中切离再返回工作台不卡死在运行态');
   await apRun.close();
 
+  // ============ 17. 批次 B 回归：无障碍、单一主按钮、版本链与模板删除联动 ============
+  const bpA11y = await boot(browser, 'history');
+  await bpA11y.locator('#histSearch').focus();
+  const histOutline = await bpA11y.locator('#histSearch').evaluate(el => getComputedStyle(el).outlineStyle);
+  eq(histOutline !== 'none', true, '历史搜索框聚焦保留焦点环');
+  await bpA11y.close();
+
+  const bpTab = await boot(browser, 'workbench-result');
+  await bpTab.locator('#tab-iteration').focus();
+  await bpTab.keyboard.press('ArrowRight');
+  eq(await view(bpTab), 'evaluate', 'Tab 页签 ArrowRight 切换到评估');
+  eq(await bpTab.evaluate(() => document.activeElement && document.activeElement.id), 'tab-evaluate', 'Tab 页签 ArrowRight 同步移动焦点');
+  await click(bpTab, '[data-action="clear-input"]');
+  eq(await bpTab.locator('#promptInput').inputValue(), '', '底部清空清除输入内容');
+  eq(await view(bpTab), 'evaluate', '底部清空不改变当前场景');
+  await bpTab.close();
+
+  const bpCap = await boot(browser, 'workbench-limit');
+  eq(await bpCap.locator('#pane-iteration .btn-primary').count(), 1, 'v6 上限态 Tab 1 仅保留 1 个主按钮');
+  await bpCap.locator('#tab-compare').click();
+  eq(await bpCap.locator('#pane-compare .btn-primary').count(), 1, 'v6 上限态 Tab 3 仅保留 1 个主按钮');
+  await bpCap.close();
+
+  const bpInt = await boot(browser, 'workbench-interrupted');
+  eq(await bpInt.locator('.verchain .histaborted').count(), 1, '中断版本显示已中断徽标');
+  await click(bpInt, '#pane-iteration .btn-copy-chain');
+  eq(await bpInt.locator('.verchain .histaborted').count(), 0, '复制中断版得到的新链 v1 不继承中断态');
+  await bpInt.close();
+
+  const bpMicro = await boot(browser, 'workbench-result');
+  await click(bpMicro, '[data-version="v2"]');
+  eq(await bpMicro.locator('#resultText').getAttribute('contenteditable'), 'true', '动态版本 v2 允许就地微调');
+  await bpMicro.locator('#resultText').evaluate(el => { el.innerText = el.innerText + '\nMICRO_EDIT_MARKER'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+  eq(await bpMicro.locator('#editBanner').isHidden(), false, '编辑 v2 显示微调提示条');
+  await click(bpMicro, '#pane-iteration .btn-copy-chain');
+  has(await text(bpMicro, '#resultText'), 'MICRO_EDIT_MARKER', '复制新链保留 v2 手工微调内容');
+  await bpMicro.close();
+
+  const bpSync = await boot(browser, 'workbench-result');
+  await click(bpSync, '[data-action="iterate"]');
+  await bpSync.waitForTimeout(850);
+  await click(bpSync, '.navlink[data-go="history"]');
+  eq(await bpSync.locator('.screen-history .histitem').count(), 7, '预设结果页继续优化同步新增历史记录');
+  await bpSync.close();
+
+  const bpTpl = await boot(browser, 'templates');
+  await click(bpTpl, '[data-action="delete-template"][data-template="weekly"]');
+  await click(bpTpl, '.navlink[data-go="history"]');
+  const qrCard = await text(bpTpl, '.histcard[data-history-open="quarterly-reminder"]');
+  has(qrCard, '周报小秘书', '删除自定义模板后历史记录不泄露裸英文 ID');
+  await click(bpTpl, '.histcard[data-history-open="quarterly-reminder"]');
+  await click(bpTpl, '[data-history-use="quarterly-reminder"][data-use-version="1"]');
+  eq(await text(bpTpl, '#optTemplateLabel'), '优化模板：默认通用', '历史载入已删模板时回退默认槽位');
+  await bpTpl.selectOption('#viewSelect', 'templates');
+  eq(await bpTpl.locator('#templateGrid .tmcard').count(), 9, '切换场景重置后恢复初始 9 张模板');
+  await bpTpl.close();
+
   } finally {
     await browser.close();
   }
