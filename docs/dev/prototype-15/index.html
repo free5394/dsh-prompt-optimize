@@ -753,7 +753,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
 .histtools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .histsearch { flex: 1; min-width: 160px; position: relative; display: flex; align-items: center; }
 .histsearch svg { position: absolute; left: 10px; color: var(--dsw-alias-label-tertiary); pointer-events: none; }
-.histsearch input { width: 100%; min-width: 0; height: var(--ps-control-h); border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-1); padding: 0 10px 0 32px; font-size: var(--ps-text-sm); color: var(--dsw-alias-label-primary); outline: none; }
+.histsearch input { width: 100%; min-width: 0; height: var(--ps-control-h); border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-1); padding: 0 10px 0 32px; font-size: var(--ps-text-sm); color: var(--dsw-alias-label-primary); }
 .histsearch input:focus { border-color: var(--dsw-alias-border-selected); }
 .histtools select { height: var(--ps-control-h); border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-1); padding: 0 8px; font-size: var(--ps-text-sm); color: var(--dsw-alias-label-primary); }
 .histlayout { display: block; min-width: 0; margin-bottom: 12px; }
@@ -815,6 +815,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
 .histsrc-patch { background: var(--dsw-alias-state-business-tertiary); color: var(--dsw-alias-state-business-primary); }
 .histsrc-rewrite { background: var(--dsw-alias-state-success-tertiary); color: var(--dsw-alias-state-success-primary); }
 .histsrc-copy { background: var(--dsw-alias-state-business-tertiary); color: var(--dsw-alias-state-business-primary); }
+.histaborted { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 6px; font-size: 11px; line-height: 1.45; font-weight: 600; white-space: nowrap; background: var(--dsw-alias-state-warn-tertiary); color: var(--dsw-alias-state-warn-label); }
 .histvtime { font-size: 11px; color: var(--dsw-alias-label-tertiary); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .histveval { font-size: 11px; line-height: 1.45; color: var(--dsw-alias-label-tertiary); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .histvacts { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -1040,7 +1041,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
                 <span id="overHint" class="overhint" hidden></span>
                 <span class="pushright">
                   <button type="button" class="linkbtn" data-toast="已从剪贴板粘贴">粘贴</button>
-                  <button type="button" class="linkbtn" data-go="workbench-empty" data-clear="1">清空</button>
+                  <button type="button" class="linkbtn" data-action="clear-input" data-clear="1">清空</button>
                 </span>
               </div>
             </div>
@@ -1307,6 +1308,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
       thinkSummary: '思考过程 · 1,028 字 · 已折叠（流式时展开，不混入正文）',
       thinkBody: '原句只有意图，没有角色、受众和验收标准。先补角色与输出结构，再把三条需求拆成可测试的验收标准；对缺失信息标「假设」，不编造数据。',
       editBanner: '✎ 已微调 · 仅更新当前版本 · ', resetV1: '重置为生成原文',
+      abortedBadge: '已中断 · aborted',
       stopBanner: '已停止生成 · 已保留 62% 内容 · ', resume: '继续生成', stopTail: ' · 已用的 Token 不退回',
       iterPlaceholder: '输入本轮修改方向… 例如：再精简 30%', iterAria: '迭代意见', iterBtn: '继续优化',
       iterCapPlaceholder: '已达 v6 上限，复制新链后可继续迭代', iterHistPlaceholder: '历史快照只读，复制新链后可继续迭代',
@@ -1404,6 +1406,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
       thinkSummary: 'Reasoning · 1,028 chars · collapsed (expands while streaming, kept out of output)',
       thinkBody: 'The original only states intent — no role, audience, or acceptance criteria. Add role and output structure first, then turn the three needs into testable acceptance criteria. Mark missing details as “assumption”; never invent data.',
       editBanner: '✎ Edited · updates the current version only · ', resetV1: 'Reset to generated text',
+      abortedBadge: 'Aborted',
       stopBanner: 'Generation stopped · 62% kept · ', resume: 'Resume', stopTail: ' · Used tokens are not refunded',
       iterPlaceholder: 'Describe the change for this round… e.g. trim another 30%', iterAria: 'Iteration feedback', iterBtn: 'Keep optimizing',
       iterCapPlaceholder: 'v6 limit reached — copy to a new chain to keep iterating', iterHistPlaceholder: 'Read-only history snapshot — copy to a new chain to keep iterating',
@@ -1493,6 +1496,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
     { id: 'iter-regression', promptType: 'system', purpose: 'iter', owner: 'readonly', name: { zh: '系统约束回归', en: 'Constraint regression' }, desc: { zh: '核对角色、安全与输出约束是否仍成立。', en: 'Check that role, safety, and output constraints still hold.' } },
     { id: 'iter-tools', promptType: 'system', purpose: 'iter', owner: 'mine', name: { zh: '工具规则迭代', en: 'Tool rule iteration' }, desc: { zh: '收紧工具调用条件与失败兜底规则。', en: 'Tighten tool-call conditions and failure fallbacks.' } }
   ];
+  var TEMPLATES_SEED = JSON.parse(JSON.stringify(TEMPLATES));
 
   var HISTORY_SEED = [
     {
@@ -1792,7 +1796,9 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
   function versionDisplayText(ver, l) {
     if (!ver) return '';
     var raw = rawVersionText(ver, l);
-    if (ver.n === 1 && state.chain && state.chain.versions && state.chain.versions[0] === ver) {
+    if (typeof ver.edited === 'string') raw = ver.edited;
+    else if (ver.edited && typeof ver.edited === 'object' && typeof ver.edited[l] === 'string') raw = ver.edited[l];
+    else if (ver.n === 1 && state.chain && state.chain.versions && state.chain.versions[0] === ver) {
       if (state.editedV1 !== null) raw = state.editedV1;
       else if (state.microEdited) raw = editedText(l);
     }
@@ -1866,7 +1872,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
   }
   function deriveActiveText(ver, kind, note, targetN) {
     if (!ver) return '';
-    var edited = ver.n === 1 && (state.editedV1 !== null || state.microEdited);
+    var edited = typeof ver.edited === 'string' || (ver.edited && typeof ver.edited === 'object') || (ver.n === 1 && (state.editedV1 !== null || state.microEdited));
     if (ver.text && typeof ver.text === 'object' && !ver.interrupted && !edited) return deriveTextFromRaw(ver.text, kind, note, targetN);
     return transformKind(versionDisplayText(ver, lang), lang, kind, note && (note[lang] || note.zh), targetN);
   }
@@ -1888,6 +1894,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
   function appendActiveVersion(kind, text, extra) {
     var chain = state.chain;
     if (!chain || chain.versions.length >= MAX_VERSIONS) return null;
+    if (!chain.id) chain.id = nextChainId();
     var n = chain.versions.length + 1;
     var ver = { n: n, kind: kind, time: nextDemoTime(), text: cloneText(text) };
     if (extra) for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) ver[k] = extra[k];
@@ -2081,7 +2088,9 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
   }
   function histTemplateName(rec) {
     var tpl = findTemplate(rec.templateId);
-    return tpl ? tpl.name[lang] : rec.templateId;
+    if (tpl) return tpl.name[lang];
+    for (var i = 0; i < TEMPLATES_SEED.length; i++) if (TEMPLATES_SEED[i].id === rec.templateId) return TEMPLATES_SEED[i].name[lang];
+    return lang === 'en' ? 'Deleted template' : '已删除模板';
   }
   function histTypeLabel(rec) { return T().tplPromptLabels[rec.promptType]; }
   function histMetaText(rec) {
@@ -2136,8 +2145,9 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
     var noteText = ver.note ? (typeof ver.note === 'string' ? ver.note : (ver.note[lang] || ver.note.zh || '')) : '';
     var note = noteText ? '<div class="histnote"><div class="histlabel">' + esc(t.histNoteLabel) + '</div><div class="histnotetext">' + esc(noteText) + '</div></div>' : '';
     var verEval = rec.evaluation && rec.evaluation.ref === 'v' + ver.n ? '<span class="histveval">' + esc(t.histVerEval(rec.evaluation.score, fmtDelta(rec.evaluation.delta))) + '</span>' : '';
+    var aborted = ver.interrupted ? '<span class="histaborted">' + esc(t.abortedBadge) + '</span>' : '';
     return '<article class="histvcard" data-history-version="' + ver.n + '">' +
-      '<header class="histvhead"><div class="histvleft"><span class="histver">v' + ver.n + '</span><span class="histsrc ' + histSourceClass(ver.kind) + '">' + esc(histSourceLabel(ver)) + '</span><time class="histvtime">' + esc(ver.time) + '</time>' + verEval + '</div>' +
+      '<header class="histvhead"><div class="histvleft"><span class="histver">v' + ver.n + '</span><span class="histsrc ' + histSourceClass(ver.kind) + '">' + esc(histSourceLabel(ver)) + '</span>' + aborted + '<time class="histvtime">' + esc(ver.time) + '</time>' + verEval + '</div>' +
       '<span class="histvacts"><button type="button" class="histcopy" data-history-copy="' + esc(rec.id) + '" data-copy-version="' + ver.n + '">' + esc(t.copyOnCard) + '</button>' +
       '<button type="button" class="histuse" data-history-use="' + esc(rec.id) + '" data-use-version="' + ver.n + '">' + esc(t.histUse) + '</button></span></header>' +
       note + '<div class="histlabel">' + esc(t.histOutLabel) + '</div><div class="histfulltext">' + esc(versionDisplayText(ver, lang)) + '</div></article>';
@@ -2224,7 +2234,10 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
     state.v2Source = rec.versions.length > 1 && rec.versions[1].kind === 'rewrite' ? 'rewrite' : 'patch';
     state.v2Selected = ['acceptance', 'edges'];
     state.promptMode = rec.promptType;
-    if (rec.promptType === 'user' || rec.promptType === 'system') state.optTemplate[rec.promptType] = rec.templateId;
+    if (rec.promptType === 'user' || rec.promptType === 'system') {
+      var fallbackOpt = rec.promptType === 'system' ? 'sys-role' : 'general';
+      state.optTemplate[rec.promptType] = findTemplate(rec.templateId) ? rec.templateId : fallbackOpt;
+    }
     state.lastWorkbench = 'workbench-result';
     setView('workbench-result');
     toast(T().histLoadedToast);
@@ -2243,7 +2256,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
   function capBannerHtml() {
     var t = T();
     return '<div class="banner banner-info chainlimit" id="chainLimit" role="status"><span class="chainlimit-text"><strong>' + esc(t.capTitle) + '</strong> · ' + esc(t.capBody) + '</span>' +
-      '<button type="button" class="btn btn-xs btn-primary" data-action="copy-chain" data-copy-version="' + MAX_VERSIONS + '">' + esc(t.capCopyBtn) + '</button></div>';
+      '<button type="button" class="btn btn-xs" data-action="copy-chain" data-copy-version="' + MAX_VERSIONS + '">' + esc(t.capCopyBtn) + '</button></div>';
   }
   function renderHistoryResult(v) {
     var t = T(), h = state.historyLoad, rec = h.record, cur = state.currentVersion;
@@ -2256,7 +2269,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
     var countText = t.versionCountOf(rec.versions.length), atCap = rec.versions.length >= MAX_VERSIONS;
     var chain = node('original', t.nodeOriginal);
     rec.versions.forEach(function (ver) {
-      chain += '<span class="varrow" aria-hidden="true">→</span>' + node('v' + ver.n, histNodeLabel(ver)) + '<span class="origin">' + esc(histSourceInline(ver)) + '</span>';
+      chain += '<span class="varrow" aria-hidden="true">→</span>' + node('v' + ver.n, histNodeLabel(ver)) + '<span class="origin">' + esc(histSourceInline(ver)) + '</span>' + (ver.interrupted ? '<span class="histaborted">' + esc(t.abortedBadge) + '</span>' : '');
     });
     var copyLabel = cur === 'original' ? t.copyChainPlain : t.copyChainBtn('v' + curVer.n);
     var verline = '<div class="verline"><div class="verchain" role="group" aria-label="' + esc(countText) + '">' + chain + '<span class="varstate">' + esc(countText) + '</span></div>' +
@@ -2267,9 +2280,9 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
     var diffBlock = '';
     if (state.diffOpen && cur !== 'original') {
       var prev = curVer.n > 1 ? histVersion(rec, curVer.n - 1) : null;
-      diffBlock = diffHtml(prev ? rawVersionText(prev, lang) : rec.original[lang], rawVersionText(curVer, lang), t.diffTitleFor(prev ? 'v' + prev.n : t.nodeOriginal, 'v' + curVer.n));
+      diffBlock = diffHtml(prev ? versionDisplayText(prev, lang) : rec.original[lang], versionDisplayText(curVer, lang), t.diffTitleFor(prev ? 'v' + prev.n : t.nodeOriginal, 'v' + curVer.n));
     }
-    var text = cur === 'original' ? rec.original[lang] : rawVersionText(curVer, lang);
+    var text = cur === 'original' ? rec.original[lang] : versionDisplayText(curVer, lang);
     var iterTpl = findTemplate(state.iterTemplate[state.promptMode]);
     var dis = ' disabled';
     return '<div class="pane">' + verline + notice + diffBlock +
@@ -2295,7 +2308,8 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
       curVer = last || null;
     }
     var interrupted = !!(curVer && curVer.interrupted);
-    var micro = cur === 'v1' && (state.microEdited || flags.indexOf('micro') !== -1);
+    var curEdited = !!(curVer && (typeof curVer.edited === 'string' || (curVer.edited && typeof curVer.edited === 'object')));
+    var micro = cur !== 'original' && (curEdited || (cur === 'v1' && (state.microEdited || flags.indexOf('micro') !== -1)));
     var atCap = chain.versions.length >= MAX_VERSIONS;
     var countText = t.versionCountOf(chain.versions.length);
     var node = function (id, label) {
@@ -2304,7 +2318,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
     };
     var nodes = node('original', t.nodeOriginal);
     chain.versions.forEach(function (ver) {
-      nodes += '<span class="varrow" aria-hidden="true">→</span>' + node('v' + ver.n, histNodeLabel(ver)) + '<span class="origin">' + esc(histSourceInline(ver)) + '</span>';
+      nodes += '<span class="varrow" aria-hidden="true">→</span>' + node('v' + ver.n, histNodeLabel(ver)) + '<span class="origin">' + esc(histSourceInline(ver)) + '</span>' + (ver.interrupted ? '<span class="histaborted">' + esc(t.abortedBadge) + '</span>' : '');
     });
     var copyLabel = cur === 'original' ? t.copyChainPlain : t.copyChainBtn('v' + curVer.n);
     var verline = '<div class="verline"><div class="verchain" role="group" aria-label="' + esc(countText) + '">' + nodes +
@@ -2328,7 +2342,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
       (interrupted ? '<div class="banner banner-warn">' + esc(t.stopBanner) + esc(curVer ? t.stopLanded('v' + curVer.n) : '') + '<button type="button" class="linkbtn" data-action="resume-run">' + esc(t.resume) + '</button>' + esc(t.stopTail) + '</div>' : '');
 
     var text = cur === 'original' ? getOriginal() : versionDisplayText(curVer, lang);
-    var editable = cur === 'v1' && !interrupted;
+    var editable = cur !== 'original' && !interrupted;
     var bodyHtml;
     if (interrupted && curVer && !curVer.interrupted) {
       var cut = Math.floor(text.length * 0.62);
@@ -2627,6 +2641,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
     } else if (p.type === 'resume') {
       var vr = activeVersion(p.n);
       if (!vr) return;
+      if (!state.chain.id) state.chain.id = nextChainId();
       delete vr.interrupted;
       vr.time = nextDemoTime();
       syncChainToHistory();
@@ -2703,7 +2718,8 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
   function copyVersionToNewChain(n, recId) {
     var ver = null, original = null, templateId = 'general', promptType = 'user';
     var picked = recId ? histById(recId) : null;
-    if (picked || state.historyLoad) {
+    var fromHistory = !!(picked || state.historyLoad);
+    if (fromHistory) {
       var rec = picked || state.historyLoad.record;
       ver = histVersion(rec, n);
       original = cloneText(rec.original);
@@ -2718,8 +2734,11 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
     if (!ver || !original) return;
     clearRunTimer();
     state.pendingRun = null;
-    var v1 = { n: 1, kind: 'copy', copyFrom: n, time: nextDemoTime(), text: cloneText(ver.text) };
-    if (ver.interrupted) v1.interrupted = true;
+    var effectiveText = versionDisplayText(ver, lang);
+    var copiedText = ver.text && typeof ver.text === 'object' && !ver.interrupted && !(typeof ver.edited === 'string' || (ver.edited && typeof ver.edited === 'object') || (ver.n === 1 && !fromHistory && (state.editedV1 !== null || state.microEdited)))
+      ? cloneText(ver.text)
+      : { zh: effectiveText, en: effectiveText };
+    var v1 = { n: 1, kind: 'copy', copyFrom: n, time: nextDemoTime(), text: copiedText };
     var chain = { id: nextChainId(), original: original, versions: [v1], templateId: templateId, promptType: promptType, copiedFrom: n, created: v1.time };
     state.chain = chain;
     state.historyLoad = null; state.historyInputLinked = false;
@@ -2766,6 +2785,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
     var ddrop = $('#tplDropdown'); if (ddrop) ddrop.hidden = true;
     state.inputBuiltin = true;
     state.inputValue = name === 'workbench-empty' ? '' : D().original;
+    TEMPLATES = JSON.parse(JSON.stringify(TEMPLATES_SEED));
     state.historyItems = JSON.parse(JSON.stringify(HISTORY_SEED));
     state.historySelected = null;
     state.historyQuery = '';
@@ -2868,7 +2888,10 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
     setView('evaluate');
   }
   function resetV1() {
-    state.editedV1 = null; state.microEdited = false; state.currentVersion = 'v1';
+    var cur = state.currentVersion;
+    var cv = cur === 'original' ? null : activeVersion(parseInt(cur.slice(1), 10));
+    if (cv) delete cv.edited;
+    if (cur === 'v1' || !cv) { state.editedV1 = null; state.microEdited = false; }
     setView('workbench-result');
   }
   function copyText(text) {
@@ -2963,7 +2986,8 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
         var inp2 = $('#iterInput'); if (inp2) inp2.focus();
         break;
       }
-      case 'copy-only': copyText(currentV1()); setView('workbench-result'); rawToast('已仅复制文本'); break;
+      case 'clear-input': clearInput(); break;
+      case 'copy-only': copyText(getCurrentText()); setView('workbench-result'); rawToast('已仅复制文本'); break;
       case 'fill-back': setView('workbench-result'); rawToast('已回填到对话'); break;
       case 'clone-template': {
         if (!findTemplate(el.dataset.template)) break;
@@ -3135,12 +3159,13 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
       return;
     }
     if (t.id === 'resultText') {
-      state.editedV1 = t.innerText; state.microEdited = true; state.currentVersion = 'v1';
+      var curVerEd = state.currentVersion === 'original' ? null : activeVersion(parseInt(state.currentVersion.slice(1), 10));
+      if (curVerEd && !curVerEd.interrupted) {
+        if (!curVerEd.edited || typeof curVerEd.edited !== 'object') curVerEd.edited = {};
+        curVerEd.edited[lang] = t.innerText;
+        if (curVerEd.n === 1) { state.editedV1 = t.innerText; state.microEdited = true; }
+      }
       var eb = $('#editBanner'); if (eb) eb.hidden = false;
-      if (window.__editTimer) clearTimeout(window.__editTimer);
-      window.__editTimer = setTimeout(function () {
-        if (state.view !== 'workbench-running' && state.currentVersion === 'v1') renderRight();
-      }, 900);
       return;
     }
     if (t.id === 'cmpInput') { state.compare.input = t.value; state.compare.inputDirty = true; return; }
@@ -3186,6 +3211,18 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
       if (dismiss) { setView(dismiss); return; }
       return;
     }
+    if (t && t.getAttribute && t.getAttribute('role') === 'tab' && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].indexOf(e.key) !== -1) {
+      e.preventDefault();
+      var tabOrder = ['iteration', 'evaluate', 'compare'];
+      var curIdx = tabOrder.indexOf(t.dataset.tabGo);
+      if (curIdx === -1) return;
+      var nextIdx = e.key === 'Home' ? 0 : e.key === 'End' ? tabOrder.length - 1 : (curIdx + (e.key === 'ArrowRight' ? 1 : -1) + tabOrder.length) % tabOrder.length;
+      var nextTab = tabOrder[nextIdx];
+      setView(nextTab === 'iteration' ? 'workbench-result' : nextTab);
+      var focusTab = $('#tab-' + nextTab);
+      if (focusTab) focusTab.focus();
+      return;
+    }
     if (editing) return;
     if (e.key === '?') {
       if (VIEWS[state.view].screen === 'workbench') { setView('shortcuts'); return; }
@@ -3198,16 +3235,10 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
   });
 
   /* ---------- 静态按钮 ---------- */
-  var viewSel = $('#viewSelect'); if (viewSel) viewSel.addEventListener('change', function () { selectScene(viewSel.value); });
-  var vpSel = $('#viewportSelect'); if (vpSel) vpSel.addEventListener('change', function () { setViewport(vpSel.value); });
   var themeToggle = $('#themeToggle'); if (themeToggle) themeToggle.addEventListener('click', function () { setTheme(state.theme === 'dark' ? 'light' : 'dark'); });
   var langToggle = $('#langToggle'); if (langToggle) langToggle.addEventListener('click', function () { applyLang(lang === 'zh' ? 'en' : 'zh'); });
   var runBtn = $('#runBtn'); if (runBtn) runBtn.addEventListener('click', startRun);
   var evalOnly = $('#evalOnlyBtn'); if (evalOnly) evalOnly.addEventListener('click', startEvalOnly);
-  var promptInput = $('#promptInput');
-  if (promptInput) promptInput.addEventListener('input', function () {
-    state.inputValue = promptInput.value; state.inputBuiltin = false; state.originalOverride = null; state.historyInputLinked = false; updateCount();
-  });
 
   /* ---------- URL 参数白名单：?theme=dark&lang=en&vp=phone#evaluate ---------- */
   var q = new URLSearchParams(location.search);

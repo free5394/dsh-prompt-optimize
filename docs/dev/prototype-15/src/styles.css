@@ -746,7 +746,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
 .histtools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .histsearch { flex: 1; min-width: 160px; position: relative; display: flex; align-items: center; }
 .histsearch svg { position: absolute; left: 10px; color: var(--dsw-alias-label-tertiary); pointer-events: none; }
-.histsearch input { width: 100%; min-width: 0; height: var(--ps-control-h); border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-1); padding: 0 10px 0 32px; font-size: var(--ps-text-sm); color: var(--dsw-alias-label-primary); outline: none; }
+.histsearch input { width: 100%; min-width: 0; height: var(--ps-control-h); border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-1); padding: 0 10px 0 32px; font-size: var(--ps-text-sm); color: var(--dsw-alias-label-primary); }
 .histsearch input:focus { border-color: var(--dsw-alias-border-selected); }
 .histtools select { height: var(--ps-control-h); border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-1); padding: 0 8px; font-size: var(--ps-text-sm); color: var(--dsw-alias-label-primary); }
 .histlayout { display: block; min-width: 0; margin-bottom: 12px; }
@@ -808,6 +808,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
 .histsrc-patch { background: var(--dsw-alias-state-business-tertiary); color: var(--dsw-alias-state-business-primary); }
 .histsrc-rewrite { background: var(--dsw-alias-state-success-tertiary); color: var(--dsw-alias-state-success-primary); }
 .histsrc-copy { background: var(--dsw-alias-state-business-tertiary); color: var(--dsw-alias-state-business-primary); }
+.histaborted { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 6px; font-size: 11px; line-height: 1.45; font-weight: 600; white-space: nowrap; background: var(--dsw-alias-state-warn-tertiary); color: var(--dsw-alias-state-warn-label); }
 .histvtime { font-size: 11px; color: var(--dsw-alias-label-tertiary); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .histveval { font-size: 11px; line-height: 1.45; color: var(--dsw-alias-label-tertiary); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .histvacts { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
