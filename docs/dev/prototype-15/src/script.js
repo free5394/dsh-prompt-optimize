@@ -808,7 +808,7 @@
   function renderError() {
     var t = T();
     return '<div class="pane"><div class="errcard" role="alert"><h2>' + esc(t.errTitle) + '</h2><p>' + esc(t.errDesc) + '</p><div class="ernote">' + esc(t.errCode) + '</div>' +
-      '<div style="margin-top:10px"><button type="button" class="btn btn-primary" data-go="workbench-running">' + esc(t.retry) + '</button> <button type="button" class="btn btn-ghost" data-toast="已展开错误详情">' + esc(t.details) + '</button></div></div></div>';
+      '<div style="margin-top:10px"><button type="button" class="btn btn-primary" data-action="retry-run">' + esc(t.retry) + '</button> <button type="button" class="btn btn-ghost" data-toast="已展开错误详情">' + esc(t.details) + '</button></div></div></div>';
   }
 
   var HIST_TODAY = '2026/12/27';
@@ -1548,7 +1548,13 @@
   function setView(name) {
     if (!VIEWS[name]) name = 'workbench-empty';
     closeTemplateDropdown();
-    if (state.pendingRun && name !== 'workbench-running') { clearRunTimer(); state.pendingRun = null; }
+    if (state.pendingRun && name !== 'workbench-running') {
+      clearRunTimer();
+      state.pendingRun = null;
+      if (state.lastWorkbench === 'workbench-running') {
+        state.lastWorkbench = state.chain && state.chain.versions.length ? 'workbench-result' : 'workbench-empty';
+      }
+    }
     state.view = name;
     var v = VIEWS[name];
     if (v.screen === 'workbench' && name.indexOf('confirm-') !== 0) state.lastWorkbench = name;
@@ -1688,6 +1694,7 @@
         toast(t.generatedToast('v' + rwVer.n, sourceShortLabel(rwVer)));
         break;
       }
+      case 'retry-run': startRun(); break;
       case 'retry-partial': state.level = 'strict'; setView('evaluate'); rawToast('已重试失败项，评估完整'); break;
       case 'run-compare': {
         var ci = $('#cmpInput'); if (ci) state.compare.input = ci.value;
@@ -1698,7 +1705,10 @@
         if (chainAtCap()) { toast(t.capToast); break; }
         var idx = Number(el.dataset.index) || 0;
         state.iterationNote = d.defects[idx] || d.defects[0];
-        if (!activeVersion(parseInt(state.currentVersion.slice(1), 10))) state.currentVersion = 'v' + state.chain.versions[state.chain.versions.length - 1].n;
+        if (!activeVersion(parseInt(state.currentVersion.slice(1), 10))) {
+          var lastDef = state.chain && state.chain.versions.length ? state.chain.versions[state.chain.versions.length - 1] : null;
+          state.currentVersion = lastDef ? 'v' + lastDef.n : 'original';
+        }
         state.diffOpen = false;
         setView('workbench-result');
         var inp = $('#iterInput'); if (inp) inp.focus();
@@ -1707,7 +1717,10 @@
       case 'bring-all': {
         if (chainAtCap()) { toast(t.capToast); break; }
         state.iterationNote = d.defects.join(lang === 'en' ? '; ' : '；');
-        if (!activeVersion(parseInt(state.currentVersion.slice(1), 10))) state.currentVersion = 'v' + state.chain.versions[state.chain.versions.length - 1].n;
+        if (!activeVersion(parseInt(state.currentVersion.slice(1), 10))) {
+          var lastAll = state.chain && state.chain.versions.length ? state.chain.versions[state.chain.versions.length - 1] : null;
+          state.currentVersion = lastAll ? 'v' + lastAll.n : 'original';
+        }
         state.diffOpen = false;
         setView('workbench-result');
         var inp2 = $('#iterInput'); if (inp2) inp2.focus();
@@ -1963,7 +1976,8 @@
   var q = new URLSearchParams(location.search);
   var qTheme = q.get('theme'); if (qTheme === 'light' || qTheme === 'dark') setTheme(qTheme);
   var qVp = q.get('vp'); if (qVp === 'desktop' || qVp === 'narrow' || qVp === 'phone') setViewport(qVp);
-  var qLang = q.get('lang'); if (qLang === 'en') applyLang('en');
+  var qLang = q.get('lang');
+  if (qLang === 'en') applyLang('en'); else renderSamples();
   var hashName = location.hash.slice(1);
   selectScene(VIEWS[hashName] ? hashName : 'workbench-empty');
 })();
