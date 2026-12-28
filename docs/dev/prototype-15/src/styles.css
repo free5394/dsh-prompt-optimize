@@ -458,9 +458,9 @@ html[lang="en-US"] .brandsub { display: none; }
 /* 第二行：工作台控制区 */
 .controlbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 20px; border-bottom: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-2); font-size: var(--ps-text-sm); }
 .controlbar .spacer { flex: 1 1 24px; }
-/* 预留本语言最宽优化模板文案的宽度，避免切换提示词类型时按钮变宽挤动模型选择器 */
-.controlbar #optTemplateBtn { min-width: 165px; }
-html[lang="en-US"] .controlbar #optTemplateBtn { min-width: 269px; }
+/* 预留本语言最宽优化模板文案的宽度，并禁止文案折行（Linux 字体更宽，英文按 System role setup 留足余量），避免切换提示词类型时按钮变高挤动模型选择器 */
+.controlbar #optTemplateBtn { min-width: 165px; white-space: nowrap; }
+html[lang="en-US"] .controlbar #optTemplateBtn { min-width: 320px; }
 /* 窄屏折到独立一行时，主模型选择器始终贴齐控制条右侧 */
 .controlbar > .selectline:last-child { margin-left: auto; }
 .selectline { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--dsw-alias-border-l2); background: transparent; border-radius: var(--dsw-radius-sm); padding: 3px 8px; font-size: var(--ps-text-sm); color: var(--dsw-alias-label-secondary); }

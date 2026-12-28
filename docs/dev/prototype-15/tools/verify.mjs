@@ -773,7 +773,7 @@ const overflow = page => page.evaluate(() => ({ doc: document.documentElement.sc
   await page.close();
 
   // ============ 11. 窄屏控制条：切换提示词类型时模型选择器不漂移 ============
-  const optMinW = { zh: 165, en: 269 };
+  const optMinW = { zh: 165, en: 320 };
   const sysOptLabel = { zh: '优化模板：系统角色设定', en: 'Optimization template: System role setup' };
   const controlGeom = p => p.evaluate(() => {
     const cbEl = document.querySelector('#controlbar');
