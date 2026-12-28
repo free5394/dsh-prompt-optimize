@@ -27,6 +27,20 @@ index.html?theme=dark&lang=en&vp=phone#evaluate-partial
 - `vp`：`desktop` | `narrow` | `phone`
 - hash：下方场景表的 `value`
 
+## 源文件与构建
+
+`index.html` 是生成物，不手改；源文件位于 [`src/`](./src)：
+
+| 文件 | 内容 |
+| --- | --- |
+| `src/shell.html` | 外层 HTML 骨架，含 `{{STYLES}}` / `{{BODY}}` / `{{SCRIPT}}` 三个占位符 |
+| `src/styles.css` | 样式与宿主令牌区（`/* tokens:start */ … /* tokens:end */` 由导出脚本写入） |
+| `src/body.html` | 产品界面正文与审阅控制条 |
+| `src/script.js` | 交互脚本，`__I18N__` 占位由构建注入双语字典 |
+| `src/i18n.json` | 中英文字典（静态文本、占位、aria、Toast 等） |
+
+改源后运行 `pnpm build:prototype` 重新生成 `index.html`；`node docs/dev/prototype-15/tools/build.mjs --check` 只校验生成物与源一致，不写文件。浏览器门禁 `pnpm verify:prototype` 会先校验生成物、再跑 228 组合矩阵与交互断言，已并入 `pnpm run ci`；需要本机 Chromium/Chrome（自动探测，也可用 `PROTOTYPE_CHROMIUM` 指定可执行文件）。
+
 ## 可交互部分
 
 - 产品顶栏「工作台 / 历史 / 模板库」与手机底部三项导航只切换主内容区，不清空当前输入或选择；「工作台」回到上次工作台视图（保留原始提示词、迭代意见、模板变量、`FocusBrief`、提示词模式与两个模板槽位）。历史记录与模板库是独立主内容区页面，工作台控制条位于工作台主内容区内，随工作台页面一并隐藏；顶栏不再有「设置」入口，控制条不再有「管理」与历史计数。
@@ -169,18 +183,20 @@ node docs/dev/prototype-15/tools/export-tokens.mjs --css-dir <…>/@deepseek-ai/
 node docs/dev/prototype-15/tools/export-tokens.mjs --css-dir <…>/src/styles --check
 ```
 
-不传 `--css-dir` 时可用 `DSH_THEME_STYLES_DIR`，或设置 `DSH_PACKAGE_PATH` 由脚本按已安装的 DSH 包解析主题样式目录。脚本从 `design-platform.css` 读取 `--dsw-static-*`、亮/暗两组 `--dsw-alias-*`（亮色取 `--dsw-alias-*` 声明最多的 `body{}`，不假定块顺序），从 `base.css` 读取 `--dsw-radius-*`，幂等替换 `index.html` 的 `/* tokens:start … */ … /* tokens:end */` 区；`--check` 在生成区与宿主不一致时以退出码 1 失败。2026-12-27 实测：static 82 / light alias 135 / dark alias 135 / radius 6，连续运行两次文件哈希不变。
+不传 `--css-dir` 时可用 `DSH_THEME_STYLES_DIR`，或设置 `DSH_PACKAGE_PATH` 由脚本按已安装的 DSH 包解析主题样式目录。脚本从 `design-platform.css` 读取 `--dsw-static-*`、亮/暗两组 `--dsw-alias-*`（亮色取 `--dsw-alias-*` 声明最多的 `body{}`，不假定块顺序），从 `base.css` 读取 `--dsw-radius-*`，幂等替换 `src/styles.css` 的 `/* tokens:start … */ … /* tokens:end */` 区，并在写入后自动调用 `tools/build.mjs` 重新生成 `index.html`。`--check` 只校验生成区与宿主一致、不写文件，不一致时以退出码 1 失败。2026-12-27 实测：static 82 / light alias 135 / dark alias 135 / radius 6，连续运行两次文件哈希不变。
 
 ## 验证记录（2026-12-28）
 
-- 全矩阵：19 个场景 × 3 种视口（桌面 1440 / 窄屏 960 / 手机 390）× 2 种主题（亮/暗）× 2 种语言（中/英）共 228 组组合逐一检查——`overflowCases=0`（无横向滚动、无越出外框元素）、`i18nCases=0`（英文视图 `html[lang="en-US"]` 下可见文本、placeholder、aria-label 无中文残留）、`errors=0`（无脚本错误、无控制台错误、无外部网络请求）。
-- 本轮交互断言 29 条全部通过（无脚本错误、无控制台错误、无外部请求），覆盖：工作台眉标「Workspace · 工作台」位于控制条上方并与历史、模板库页眉标同款，眉标与控制条紧凑相接，控制条位于工作台主内容区内并随页面切换显隐；Hero 主标题、说明与星芒已移除，旧文案无残留；模板库工具栏无导入 JSON、底栏无「单条 JSON 导入 / 导出 · 」前缀与「全部导出」；9 张模板卡归属只分「内置 / 自定义」（6 内置 + 3 自定义），每卡动作为克隆、编辑、删除且无使用与导出；内置模板的编辑与删除按钮禁用（`disabled`、`aria-disabled`、悬停提示「内置模板不可修改」、`cursor: not-allowed`），自定义模板可编辑、删除；克隆与编辑为 Toast 演示且不新增记录，内置按钮点击不触发任何动作；删除未选中的自定义模板移除卡片并弹 Toast，删除当前已选自定义模板移除卡片并把对应槽位回退到内置默认模板（控制条标签与下拉列表同步更新）；优化模板下拉归属标签为内置/自定义；英文下眉标、底栏、按钮、归属、禁用提示与 Toast 全部翻译；窄屏与手机下眉标与控制条布局正常。
-- 截图：重截受影响的 29 张归档截图（工作台头部、控制条与模板库相关），尺寸与命名不变；历史记录、快捷键与边界一览截图未受影响保持原样。
+- 浏览器门禁已入库：`pnpm verify:prototype`（`docs/dev/prototype-15/tools/verify.mjs`，并入 `pnpm run ci`）先校验 `index.html` 与 `src/` 一致，再跑矩阵与交互断言。最近一次实测：`matrix combos=228 overflowCases=0 i18nCases=0 errorCases=0`、`checks=478 failures=0 errors=0 external=0`。
+- 全矩阵：19 个场景 × 3 种视口（桌面 1440 / 窄屏 960 / 手机 390）× 2 种主题（亮/暗）× 2 种语言（中/英）共 228 组组合逐一检查——`overflowCases=0`（无横向滚动、无越出外框元素）、`i18nCases=0`（英文视图下可见文本、placeholder、aria-label、title 无中文残留）、`errorCases=0`（无脚本错误、无控制台错误）、`external=0`（无外部网络请求）。
+- 交互断言 250 条全部通过，覆盖：三导航切主内容区并保留输入/选择、历史与模板库独立页隐藏工作台控制条；工作台控制条无「管理」与历史计数；优化模板下拉与结果页迭代模板下拉按当前提示词模式过滤、支持中英文搜索/空态/✓ 选中/Esc 与外部点击关闭、打开时切模式实时刷新；用户/系统各自记忆优化与迭代槽位；切换模板与模式不清空提示词、迭代意见、模板变量与 `FocusBrief`；结果页迭代模板位于迭代输入框上方、继续优化/发起评估/回填同行；模板库两行独立筛选（提示词类型 × 模板用途）交叉组合、9 张卡、实时搜索、三枚徽标（类型/用途/归属）、当前四槽位高亮；克隆对所有模板可用且不新增记录；内置模板编辑/删除禁用并提示「内置模板不可修改」，自定义模板可编辑、可删除；删除未选中模板只移除卡片，删除当前已选模板回退到内置默认且下拉列表同步；Esc 从历史/模板库返回进入前视图；英文下动态标签、下拉、模板库、历史页与按钮无中文残留；390px 手机视口底栏导航、下拉定位与模板库单列无横向溢出。
+- 门禁实测捕获并修复一处回归：历史页/模板库页切换后工作台控制条未隐藏；已在 `src/script.js` 的 `setView` 按 `v.screen !== 'workbench'` 同步 `#controlbar.hidden`，重建 `index.html` 后复跑通过。
+- 截图：归档截图见 [`shots/`](./shots)；33 张截图已按最终原型全量重截（内容未变的文件字节不变），历史页与模板库页的归档图均不再出现工作台控制条。
 - 双语：静态文案、属性、Toast、内置示例与对比样本随语言切换；切回中文恢复；用户已编辑的输入与对比样本保持原样；动态重渲染的视图（历史、模板、错误、快捷键、partial 等）同样翻译；英文 partial 用 `Partially degraded` 且不出现 `fallback`，英文运行中/中断省略号为 `...` 而非 `……`；审阅控制条固定中文，不计入产品界面。
 - 超限：填入 20,001 字后计数为 `20,001 / 20,000 字`，计数与输入框外框同时带超限类，`aria-invalid=true`，优化/仅评估按钮禁用；20,000 字时全部恢复。
 - 暗色：关键卡片（边界一览 `.btag`、错误卡、partial 评估卡等）已在暗色桌面与 390px 英文截图中人工审阅，令牌来自宿主、层级与对比可读。
 - 原型不计入包体积：`package.json` 的 `files` 只含 `dist`、`cordis.patch.yml`、`locale` 与少量文档/图标；本目录位于 `docs/dev/`，不进入构建产物。
-- 仓库门禁：本轮文档与原型改动后运行 `pnpm run ci` 退出码 0——Prettier、oxlint（0 warning / 0 error）、tsc、build、20 项测试全过、host-deps OK、locale keys OK；dist 仍为 `31,284 / 262,144 bytes`，生产依赖 0。`docs/dev/` 不参与生产构建。
+- 仓库门禁：本轮文档与原型改动后运行 `pnpm run ci` 退出码 0——Prettier、oxlint（0 warning / 0 error）、tsc、build、20 项测试全过、host-deps OK、locale keys OK、原型浏览器门禁通过；dist 仍为 `31,284 / 262,144 bytes`，生产依赖 0。`docs/dev/` 不参与生产构建；`playwright-core` 仅为开发依赖，不进入生产依赖。
 
 ## 定稿后的动作
 
