@@ -5,7 +5,16 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
-export const CI_STEPS = ['format', 'lint', 'typecheck', 'build', 'test', 'check:host-deps', 'check:locale']
+export const CI_STEPS = [
+  'format',
+  'lint',
+  'typecheck',
+  'build',
+  'test',
+  'check:host-deps',
+  'check:locale',
+  'verify:prototype',
+]
 
 /** 宿主可能注入 Git 目录变量；CI 的各步骤都应在当前仓库上下文运行。 */
 export function ciEnvironment(source = process.env) {
