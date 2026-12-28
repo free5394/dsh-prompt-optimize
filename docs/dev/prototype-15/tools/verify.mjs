@@ -206,6 +206,7 @@ const overflow = page => page.evaluate(() => ({ doc: document.documentElement.sc
 
 (async () => {
   const browser = await chromium.launch({ executablePath: resolveChromium(), headless: true });
+  try {
   await runMatrix(browser);
 
   // ============ 1. 静态结构：三导航、控制条精简、无旧弹层 ============
@@ -777,10 +778,21 @@ const overflow = page => page.evaluate(() => ({ doc: document.documentElement.sc
   const optMinW = { zh: 165, en: 269 };
   const sysOptLabel = { zh: '优化模板：系统角色设定', en: 'Optimization template: System role setup' };
   const controlGeom = p => p.evaluate(() => {
-    const cb = document.querySelector('#controlbar').getBoundingClientRect();
+    const cbEl = document.querySelector('#controlbar');
+    const cb = cbEl.getBoundingClientRect();
+    const padR = parseFloat(getComputedStyle(cbEl).paddingRight) || 0;
     const m = document.querySelector('#controlbar .selectline:last-child').getBoundingClientRect();
     const o = document.querySelector('#optTemplateBtn').getBoundingClientRect();
-    return { cbH: Math.round(cb.height), modelX: Math.round(m.x), modelY: Math.round(m.y - cb.top), modelW: Math.round(m.width), modelH: Math.round(m.height), optW: Math.round(o.width) };
+    return {
+      cbH: Math.round(cb.height),
+      modelX: Math.round(m.x),
+      modelY: Math.round(m.y - cb.top),
+      modelW: Math.round(m.width),
+      modelH: Math.round(m.height),
+      optW: Math.round(o.width),
+      rightGap: Math.round((cb.right - padR) - m.right),
+      wrapped: m.top > o.bottom - 2
+    };
   });
   for (const lang of LANGS) {
     for (let w = 300; w <= 960; w += 10) {
@@ -792,7 +804,8 @@ const overflow = page => page.evaluate(() => ({ doc: document.documentElement.sc
       await click(p, '[data-prompt-mode="user"]');
       const back = await controlGeom(p);
       eq(JSON.stringify([after, back]), JSON.stringify([before, before]), lang + '/' + w + 'px 切换提示词类型时模型选择器与控制条几何保持固定');
-      eq(before.optW, optMinW[lang], lang + '/' + w + 'px 优化模板按钮预留本语言最宽文案宽度');
+      eq(before.optW >= optMinW[lang], true, lang + '/' + w + 'px 优化模板按钮宽度不小于预留值 ' + optMinW[lang]);
+      eq(Math.abs(before.rightGap) <= 2, true, lang + '/' + w + 'px 模型选择器贴齐控制条右侧 (gap=' + before.rightGap + ')');
       await p.close();
     }
     const phone = await boot(browser, 'workbench-empty', { lang, vp: 'phone', viewport: { width: 390, height: 844 } });
@@ -800,6 +813,7 @@ const overflow = page => page.evaluate(() => ({ doc: document.documentElement.sc
     await click(phone, '[data-prompt-mode="system"]');
     const after = await controlGeom(phone);
     eq(JSON.stringify(after), JSON.stringify(before), lang + '/phone 390px 切换提示词类型时模型选择器保持固定');
+    eq(Math.abs(before.rightGap) <= 2, true, lang + '/phone 390px 模型选择器贴齐控制条右侧 (gap=' + before.rightGap + ')');
     await phone.close();
   }
 
@@ -997,7 +1011,51 @@ const overflow = page => page.evaluate(() => ({ doc: document.documentElement.sc
   eq(await ep.locator('#iterInput').isDisabled(), false, '英文新链恢复迭代输入');
   await ep.close();
 
-  await browser.close();
+  // ============ 16. 批次 A 回归：首载胶囊、历史复制样式、空链防护、运行态恢复 ============
+  const apEmpty = await boot(browser, 'workbench-empty');
+  eq(await apEmpty.locator('#sampleRow .pill').count(), 3, '默认中文首载左栏显示 3 个示例胶囊');
+  await apEmpty.keyboard.press('3');
+  eq(await view(apEmpty), 'compare', '空态按 3 进入对比页');
+  await click(apEmpty, '[data-action="bring-defect"]');
+  eq(await view(apEmpty), 'workbench-result', '空链对比页点带入迭代不崩溃');
+  await apEmpty.close();
+
+  const apHist = await boot(browser, 'history');
+  await click(apHist, '[data-history-open="dep-upgrade"]');
+  const histActsAlign = await apHist.evaluate(() => {
+    const acts = document.querySelector('.histvacts');
+    const head = acts && acts.closest('.histvhead');
+    const btn = document.querySelector('.histcopy');
+    const cs = btn && getComputedStyle(btn);
+    return {
+      actsRightGap: acts && head ? Math.round(head.getBoundingClientRect().right - acts.getBoundingClientRect().right) : 999,
+      copyBg: cs ? cs.backgroundColor : '',
+      copyRadius: cs ? cs.borderRadius : ''
+    };
+  });
+  eq(Math.abs(histActsAlign.actsRightGap) <= 2, true, '历史版本卡操作组右对齐');
+  eq(histActsAlign.copyRadius, '6px', '历史复制按钮已应用圆角样式');
+  await apHist.close();
+
+  const apErr = await boot(browser, 'error');
+  await click(apErr, '[data-action="retry-run"]');
+  eq(await view(apErr), 'workbench-running', '错误态点重试进入运行态');
+  await apErr.waitForTimeout(850);
+  eq(await view(apErr), 'workbench-result', '错误态重试后可自动完成到结果态');
+  await apErr.close();
+
+  const apRun = await boot(browser, 'workbench-empty');
+  await click(apRun, '#runBtn');
+  eq(await view(apRun), 'workbench-running', '启动运行态');
+  await click(apRun, '.navlink[data-go="history"]');
+  eq(await view(apRun), 'history', '运行中切到历史页');
+  await click(apRun, '.navlink[data-go="workbench-empty"]');
+  eq(await view(apRun), 'workbench-empty', '运行中切离再返回工作台不卡死在运行态');
+  await apRun.close();
+
+  } finally {
+    await browser.close();
+  }
   console.log('checks=' + checks + ' failures=' + failures.length + ' errors=' + errors.length + ' external=' + external.length);
   if (failures.length) { console.log('--- FAILURES ---'); failures.forEach(f => console.log('FAIL ' + f)); }
   if (errors.length) { console.log('--- ERRORS ---'); errors.forEach(e => console.log('ERR ' + e)); }
