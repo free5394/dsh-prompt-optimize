@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 原型浏览器门禁：228 组合矩阵 + 交互/双语/响应式断言（使用开发依赖 playwright-core，需本机 Chromium/Chrome）
+// 原型浏览器门禁：252 组合矩阵 + 交互/双语/响应式断言（使用开发依赖 playwright-core，需本机 Chromium/Chrome）
 import { chromium } from 'playwright-core';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
@@ -74,7 +74,7 @@ function resolveChromium() {
   return found;
 }
 
-const SCENES = ['workbench-empty', 'workbench-result', 'workbench-running', 'workbench-interrupted', 'workbench-micro', 'evaluate', 'evaluate-stale', 'evaluate-partial', 'compare', 'history', 'templates', 'confirm-overwrite', 'confirm-refill', 'diff', 'shortcuts', 'boundary', 'error', 'patch-preview', 'compare-override'];
+const SCENES = ['workbench-empty', 'workbench-result', 'workbench-running', 'workbench-interrupted', 'workbench-micro', 'evaluate', 'evaluate-stale', 'evaluate-partial', 'compare', 'history', 'templates', 'confirm-overwrite', 'confirm-refill', 'diff', 'shortcuts', 'boundary', 'error', 'patch-preview', 'compare-override', 'workbench-limit', 'workbench-copied'];
 const VIEWPORTS = { desktop: { width: 1440, height: 1000 }, narrow: { width: 960, height: 900 }, phone: { width: 390, height: 844 } };
 const THEMES = ['light', 'dark'];
 const LANGS = ['zh', 'en'];
@@ -189,6 +189,8 @@ const click = async (page, sel) => page.locator(sel).first().evaluate(el => el.c
 const text = async (page, sel) => (await page.locator(sel).first().innerText()).trim();
 const attr = async (page, sel, name) => page.locator(sel).first().getAttribute(name);
 const view = page => page.evaluate(() => document.body.dataset.view);
+const waitView = (page, name) => page.waitForFunction(n => document.body.dataset.view === n, name, { timeout: 8000 });
+const verNodes = page => page.locator('.verchain .vnode').evaluateAll(els => els.map(e => e.dataset.version + (e.classList.contains('is-active') ? '*' : '')));
 const ddHidden = page => page.locator('#tplDropdown').evaluate(el => el.hidden || getComputedStyle(el).display === 'none');
 const dropIds = page => page.locator('#tplDropList [data-pick-template]').evaluateAll(els => els.map(e => e.dataset.pickTemplate));
 const dropOn = page => page.locator('#tplDropList .tpldropitem.is-on').evaluateAll(els => els.map(e => e.dataset.pickTemplate));
@@ -354,7 +356,7 @@ const overflow = page => page.evaluate(() => ({ doc: document.documentElement.sc
   eq(await page.locator('.screen-history .histitem').count(), 6, '历史页 6 条示例记录');
   eq(await page.locator('.screen-history .histtools input').count(), 1, '历史页搜索框');
   eq(await page.locator('.screen-history .histtools select').count(), 1, '历史页时间范围');
-  has(await text(page, '.screen-history'), '共 6 条 · 上限 100 条 · 隐私模式下不落盘', '历史页底部说明');
+  has(await text(page, '.screen-history'), '共 6 条版本链 · 上限 100 条 · 隐私模式下不落盘', '历史页底部说明');
   await click(page, '.screen-history .histcard[data-history-open="dep-upgrade"]');
   eq(await text(page, '#toast'), '已打开历史记录', '历史页打开记录 Toast');
   eq(await page.locator('.histlayout.is-open').count(), 1, '点击历史记录后进入左右布局');
@@ -800,6 +802,200 @@ const overflow = page => page.evaluate(() => ({ doc: document.documentElement.sc
     eq(JSON.stringify(after), JSON.stringify(before), lang + '/phone 390px 切换提示词类型时模型选择器保持固定');
     await phone.close();
   }
+
+  // ============ 12. 动态版本链：生成、迭代、中断续生成、复制新链、补丁与重写 ============
+  let dp = await boot(browser, 'workbench-empty');
+  await click(dp, '#runBtn');
+  eq(await view(dp), 'workbench-running', '首次生成进入运行态');
+  eq(await text(dp, '#pane-iteration .runhead strong'), '正在生成 v1 · 已接收 48%', '首次运行标题为 v1');
+  await waitView(dp, 'workbench-result');
+  eq(await text(dp, '#toast'), '已生成 v1 · 模型生成', '首次生成完成 Toast');
+  eq((await verNodes(dp)).join(','), 'original,v1*', '首次生成版本链 original/v1');
+  has(await text(dp, '.verchain'), '版本链 · 1 个版本 · 还可追加 5 个', '首次生成动态版本计数');
+  has(await text(dp, '.verchain'), '来源 · 模型生成', '首次生成来源标签');
+  has(await text(dp, '#resultText'), '【输出结构】', '首次生成正文为演示 v1');
+
+  await dp.locator('#iterInput').fill('补充可测试的验收标准');
+  await click(dp, '[data-action="iterate"]');
+  eq(await view(dp), 'workbench-running', '迭代进入运行态');
+  eq(await text(dp, '#pane-iteration .runhead strong'), '正在生成 v2 · 已接收 48%', '迭代运行标题为 v2');
+  await waitView(dp, 'workbench-result');
+  eq(await text(dp, '#toast'), '已生成 v2 · 迭代', '迭代完成 Toast');
+  eq((await verNodes(dp)).join(','), 'original,v1,v2*', '迭代后版本链 original/v1/v2');
+  has(await text(dp, '.verchain'), '版本链 · 2 个版本 · 还可追加 4 个', '迭代后动态版本计数');
+  has(await text(dp, '.verchain'), '来源 · 迭代', '迭代版本来源标签');
+  const v2Body = await text(dp, '#resultText');
+  has(v2Body, '【第 2 版迭代】', '迭代正文包含 v2 区块');
+  has(v2Body, '补充可测试的验收标准', '迭代正文保留本轮迭代意见');
+  has(v2Body, '【输出结构】', '迭代正文保留 v1 结构');
+
+  await dp.locator('#iterInput').fill('精简措辞，保留约束');
+  await click(dp, '[data-action="iterate"]');
+  eq(await text(dp, '#pane-iteration .runhead strong'), '正在生成 v3 · 已接收 48%', '第三次运行标题为 v3');
+  await click(dp, '[data-action="stop-run"]');
+  eq(await view(dp), 'workbench-interrupted', '停止生成进入中断态');
+  eq((await verNodes(dp)).join(','), 'original,v1,v2,v3*', '中断仍占用 v3 版本号');
+  const stopWarn = await text(dp, '#pane-iteration .banner-warn');
+  has(stopWarn, '已停止生成 · 已保留 62% 内容', '中断横幅保留比例');
+  has(stopWarn, '已落盘为 v3（占 1 个版本号）', '中断横幅标明落盘版本');
+  has(stopWarn, '继续生成', '中断横幅提供继续生成');
+  eq(await attr(dp, '#resultText', 'aria-readonly'), 'true', '中断的部分内容只读');
+  has(await text(dp, '#resultText'), '……', '中断正文带截断标记');
+  await click(dp, '.navlink[data-go="history"]');
+  eq(await view(dp), 'history', '中断后可进入历史页');
+  eq(await dp.locator('.screen-history .histitem').count(), 7, '中断版本同步进入历史');
+  const stoppedCard = await text(dp, '.screen-history .histitem:first-child');
+  has(stoppedCard, 'v3', '历史首卡显示中断版本 v3');
+  has(stoppedCard, '未评估 · 来源 迭代', '历史首卡显示迭代来源与未评估');
+  await click(dp, '.navlink[data-go="workbench-empty"]');
+  eq(await view(dp), 'workbench-interrupted', '离开历史后恢复工作台中断态');
+  await click(dp, '[data-action="resume-run"]');
+  eq(await view(dp), 'workbench-running', '继续生成回到运行态');
+  eq(await text(dp, '#pane-iteration .runhead strong'), '正在生成 v3 · 已接收 48%', '继续生成沿用 v3 版本号');
+  await waitView(dp, 'workbench-result');
+  eq(await text(dp, '#toast'), '已生成 v3 · 迭代', '续生成完成 Toast');
+  eq((await verNodes(dp)).join(','), 'original,v1,v2,v3*', '续生成版本链 original/v1/v2/v3');
+  eq(await dp.locator('#pane-iteration .banner-warn').count(), 0, '续生成后中断横幅消失');
+  const v3Body = await text(dp, '#resultText');
+  has(v3Body, '【第 3 版迭代】', '续生成正文包含 v3 区块');
+  has(v3Body, '精简措辞，保留约束', '续生成正文包含本轮意见');
+  has(v3Body, '补充可测试的验收标准', '续生成保留 v2 意见');
+  await click(dp, '.verchain .vnode[data-version="v2"]');
+  eq(await text(dp, '#resultText'), v2Body, 'v3 生成后 v2 快照保持不变');
+  await click(dp, '.verchain .vnode[data-version="v3"]');
+  eq(await text(dp, '#resultText'), v3Body, '切回 v3 显示续生成正文');
+
+  await click(dp, '#pane-iteration .btn-copy-chain');
+  eq(await view(dp), 'workbench-result', '复制新链后停留在结果页');
+  eq(await text(dp, '#toast'), '已复制 v3 为新链 v1 · 还可追加 5 个版本至 v6', '复制新链 Toast');
+  eq((await verNodes(dp)).join(','), 'original,v1*', '复制新链只有 original/v1');
+  const copiedChain = await text(dp, '.verchain');
+  has(copiedChain, 'v1 · 复制', '新链 v1 标识为复制');
+  has(copiedChain, '来源 · 复制自原链 v3', '新链 v1 记录来源版本');
+  has(copiedChain, '版本链 · 1 个版本 · 还可追加 5 个', '新链重置版本计数');
+  eq(await text(dp, '#resultText'), v3Body, '新链 v1 正文等于原链 v3');
+  await click(dp, '.navlink[data-go="history"]');
+  eq(await dp.locator('.screen-history .histitem').count(), 8, '复制新链同步追加历史');
+  has(await text(dp, '.screen-history .histitem:first-child'), '未评估 · 来源 复制自原链 v3', '历史首卡显示复制来源');
+  await click(dp, '.navlink[data-go="workbench-empty"]');
+  eq(await view(dp), 'workbench-result', '从历史返回复制后的结果页');
+
+  await click(dp, '[data-tab-go="evaluate"]');
+  eq(await view(dp), 'evaluate', '新链进入评估页');
+  has(await text(dp, '#pane-evaluate .ppfoot'), '将新建 v2', '新链应用补丁目标为 v2');
+  await click(dp, '[data-action="toggle-preview"]');
+  has(await text(dp, '#pane-evaluate .prevcap'), '预览：v1 → v2', '补丁预览标注 v1 → v2');
+  await click(dp, '[data-action="apply-patches"]');
+  eq(await view(dp), 'workbench-result', '应用补丁后返回结果页');
+  eq(await text(dp, '#toast'), '已生成 v2 · 补丁', '应用补丁 Toast');
+  eq((await verNodes(dp)).join(','), 'original,v1,v2*', '补丁生成 v2');
+  has(await text(dp, '.verchain'), 'v2 · 补丁', '补丁版本节点标签');
+  has(await text(dp, '.verchain'), '来源 · 补丁', '补丁版本来源标签');
+  await click(dp, '[data-tab-go="evaluate"]');
+  has(await text(dp, '#pane-evaluate .ppfoot'), '将新建 v3', '补丁后再次评估目标为 v3');
+  await click(dp, '[data-action="rewrite"]');
+  eq(await view(dp), 'workbench-result', '评估重写后返回结果页');
+  eq(await text(dp, '#toast'), '已生成 v3 · 评估重写', '评估重写 Toast');
+  eq((await verNodes(dp)).join(','), 'original,v1,v2,v3*', '评估重写生成 v3');
+  has(await text(dp, '.verchain'), 'v3 · 重写', '重写版本节点标签');
+  has(await text(dp, '.verchain'), '来源 · 评估重写', '重写版本来源标签');
+  has(await text(dp, '#resultText'), '【评估重写 · v3】', '重写正文标记 v3');
+  await dp.close();
+
+  // ============ 13. 单链上限 v6：禁用续写、保留复制入口、复制后可继续 ============
+  dp = await boot(browser, 'workbench-limit');
+  eq(await view(dp), 'workbench-limit', '上限示例默认呈现结果页上限态');
+  eq((await verNodes(dp)).join(','), 'original,v1,v2,v3,v4,v5,v6*', '上限示例定位到 v6');
+  const limitText = await text(dp, '#chainLimit');
+  has(limitText, '已达单链上限 v6', '上限提示标题');
+  has(limitText, '复制任一版本为新链后可继续', '上限提示给出复制路径');
+  has(limitText, '复制 v6 为新链', '上限提示提供 v6 复制按钮');
+  eq(await dp.locator('#pane-iteration [data-action="iterate"]').isDisabled(), true, '达到上限禁用继续优化');
+  eq(await dp.locator('#iterInput').isDisabled(), true, '达到上限禁用迭代意见输入');
+  eq(await dp.locator('#pane-iteration .btn-copy-chain').isDisabled(), false, '达到上限仍可复制新链');
+  eq(await text(dp, '#pane-iteration .btn-copy-chain'), '复制 v6 为新链', '达到上限复制按钮标注 v6');
+  await click(dp, '[data-tab-go="evaluate"]');
+  eq(await view(dp), 'evaluate', '上限态可进入评估页');
+  has(await text(dp, '#pane-evaluate'), '已达单链上限 v6', '评估页显示上限提示');
+  eq(await dp.locator('#pane-evaluate [data-action="apply-patches"]').isDisabled(), true, '达到上限禁用应用补丁');
+  eq(await dp.locator('#pane-evaluate [data-action="rewrite"]').isDisabled(), true, '达到上限禁用评估重写');
+  await click(dp, '[data-tab-go="compare"]');
+  eq(await view(dp), 'compare', '上限态可进入对比页');
+  has(await text(dp, '#pane-compare'), '已达单链上限 v6', '对比页显示上限提示');
+  const cmpDisabled = sel => dp.locator(sel).evaluateAll(els => els.length > 0 && els.every(e => e.disabled));
+  eq(await cmpDisabled('#pane-compare [data-action="bring-defect"]'), true, '达到上限禁用全部带入迭代按钮');
+  eq(await cmpDisabled('#pane-compare [data-action="bring-all"]'), true, '达到上限禁用全部带入按钮');
+  await click(dp, '[data-tab-go="iteration"]');
+  eq(await view(dp), 'workbench-result', '上限态返回迭代结果页');
+  await click(dp, '#pane-iteration .btn-copy-chain');
+  eq(await view(dp), 'workbench-result', '上限态复制后停留在结果页');
+  eq(await text(dp, '#toast'), '已复制 v6 为新链 v1 · 还可追加 5 个版本至 v6', '上限态复制 Toast');
+  eq((await verNodes(dp)).join(','), 'original,v1*', '上限态复制后版本链重置');
+  has(await text(dp, '.verchain'), '来源 · 复制自原链 v6', '上限态新链来源为 v6');
+  await dp.locator('#iterInput').fill('继续优化新链');
+  await click(dp, '[data-action="iterate"]');
+  eq(await view(dp), 'workbench-running', '新链恢复迭代能力');
+  eq(await text(dp, '#pane-iteration .runhead strong'), '正在生成 v2 · 已接收 48%', '新链从 v2 继续编号');
+  await waitView(dp, 'workbench-result');
+  eq(await text(dp, '#toast'), '已生成 v2 · 迭代', '新链继续迭代 Toast');
+  eq((await verNodes(dp)).join(','), 'original,v1,v2*', '新链生成 original/v1/v2');
+  has(await text(dp, '#resultText'), '【第 2 版迭代】', '新链 v2 正文含迭代区块');
+  has(await text(dp, '#resultText'), '继续优化新链', '新链 v2 正文含本轮意见');
+  await dp.close();
+
+  // ============ 14. 首次生成中断、续生成与历史只读复制 ============
+  const sp = await boot(browser, 'workbench-empty');
+  await click(sp, '#runBtn');
+  eq(await text(sp, '#pane-iteration .runhead strong'), '正在生成 v1 · 已接收 48%', '首次运行标题为 v1 后再中断');
+  await click(sp, '[data-action="stop-run"]');
+  eq(await view(sp), 'workbench-interrupted', '首次生成可停止进入中断态');
+  eq((await verNodes(sp)).join(','), 'original,v1*', '首次生成中断保留 v1');
+  has(await text(sp, '#pane-iteration .banner-warn'), '已落盘为 v1（占 1 个版本号）', '首次中断落盘为 v1');
+  eq(await attr(sp, '#resultText', 'aria-readonly'), 'true', '首次中断正文只读');
+  await click(sp, '[data-action="resume-run"]');
+  eq(await view(sp), 'workbench-running', '首次中断可继续生成');
+  eq(await text(sp, '#pane-iteration .runhead strong'), '正在生成 v1 · 已接收 48%', '续生成沿用 v1');
+  await waitView(sp, 'workbench-result');
+  eq(await text(sp, '#toast'), '已生成 v1 · 模型生成', '首次续生成完成 Toast');
+  eq((await verNodes(sp)).join(','), 'original,v1*', '首次续生成完成仍为 original/v1');
+  eq(await sp.locator('#pane-iteration .banner-warn').count(), 0, '首次续生成后横幅消失');
+  has(await text(sp, '#resultText'), '【约束】', '首次续生成恢复完整正文');
+  await sp.close();
+
+  const hp = await boot(browser, 'history');
+  await click(hp, '.histcard[data-history-open="dep-upgrade"]');
+  eq(await hp.locator('.histlayout.is-open').count(), 1, '历史只读复制前已打开依赖升级详情');
+  await click(hp, '[data-history-copy="dep-upgrade"][data-copy-version="2"]');
+  eq(await view(hp), 'workbench-result', '历史版本复制后进入工作台结果页');
+  eq(await text(hp, '#toast'), '已复制 v2 为新链 v1 · 还可追加 5 个版本至 v6', '历史版本复制 Toast');
+  eq((await verNodes(hp)).join(','), 'original,v1*', '历史复制得到新链 original/v1');
+  const histCopyChain = await text(hp, '.verchain');
+  has(histCopyChain, 'v1 · 复制', '历史复制的新链 v1 标识为复制');
+  has(histCopyChain, '来源 · 复制自原链 v2', '历史复制记录来源为 v2');
+  const copiedPrompt = await hp.locator('#promptInput').inputValue();
+  has(copiedPrompt, '我想要升级依赖，具体是：', '历史复制恢复左栏原始提示词');
+  has(copiedPrompt, 'Backwards-compatible features', '历史复制保留原文代码围栏内容');
+  has(copiedPrompt, '帮我制定一个升级计划', '历史复制保留原文需求结尾');
+  const histCopyBody = await text(hp, '#resultText');
+  has(histCopyBody, '# 依赖升级计划（分两批实施）', '历史复制正文为依赖 v2 标题');
+  has(histCopyBody, '批次 A · Minor', '历史复制正文保留依赖 v2 内容');
+  await click(hp, '.navlink[data-go="history"]');
+  eq(await hp.locator('.screen-history .histitem').count(), 7, '历史复制追加动态链到历史');
+  has(await text(hp, '.screen-history .histitem:first-child'), '未评估 · 来源 复制自原链 v2', '历史复制首卡记录来源');
+  eq(await hp.locator('.histcard[data-history-open="dep-upgrade"]').count(), 1, '历史复制不改动原始只读记录');
+  await hp.close();
+
+  // ============ 15. 动态文案英文态：上限与复制 ============
+  const ep = await boot(browser, 'workbench-limit', { lang: 'en' });
+  has(await text(ep, '#chainLimit'), 'v6 limit reached', '英文上限提示');
+  eq(await text(ep, '#pane-iteration .btn-copy-chain'), 'Copy v6 to new chain', '英文上限复制按钮');
+  await click(ep, '#pane-iteration .btn-copy-chain');
+  eq(await text(ep, '#toast'), 'Copied v6 as new chain v1 · 5 more versions available up to v6', '英文复制 Toast');
+  eq((await verNodes(ep)).join(','), 'original,v1*', '英文复制后版本链重置');
+  has(await text(ep, '.verchain'), 'v1 · Copy', '英文新链 v1 复制标签');
+  has(await text(ep, '.verchain'), 'Copied from original chain v6', '英文新链来源');
+  eq(await ep.locator('#iterInput').isDisabled(), false, '英文新链恢复迭代输入');
+  await ep.close();
 
   await browser.close();
   console.log('checks=' + checks + ' failures=' + failures.length + ' errors=' + errors.length + ' external=' + external.length);
