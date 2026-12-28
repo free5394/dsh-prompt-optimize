@@ -351,12 +351,20 @@ const overflow = page => page.evaluate(() => ({ doc: document.documentElement.sc
   eq(await screenVisible(page, 'workbench'), false, '工作台主内容区隐藏');
   eq(await ctlHidden(page), true, '历史页隐藏第二行控制条');
   eq(await page.locator('.navlink.is-active').innerText(), '历史', '顶栏历史高亮');
-  eq(await page.locator('.screen-history .histitem').count(), 5, '历史页 5 条示例记录');
+  eq(await page.locator('.screen-history .histitem').count(), 6, '历史页 6 条示例记录');
   eq(await page.locator('.screen-history .histtools input').count(), 1, '历史页搜索框');
   eq(await page.locator('.screen-history .histtools select').count(), 1, '历史页时间范围');
-  has(await text(page, '.screen-history'), '共 12 条 · 上限 100 条 · 隐私模式下不落盘', '历史页底部说明');
-  await click(page, '.screen-history .histitem [data-toast="已打开历史记录"]');
+  has(await text(page, '.screen-history'), '共 6 条 · 上限 100 条 · 隐私模式下不落盘', '历史页底部说明');
+  await click(page, '.screen-history .histcard[data-history-open="dep-upgrade"]');
   eq(await text(page, '#toast'), '已打开历史记录', '历史页打开记录 Toast');
+  eq(await page.locator('.histlayout.is-open').count(), 1, '点击历史记录后进入左右布局');
+  eq(await page.locator('.histlayout.is-open .histcol .histitem').count(), 6, '打开详情后左侧仍保留完整历史列表');
+  eq(await page.locator('#historyDetail').count(), 1, '打开详情后右侧出现详情面板');
+  eq(await page.locator('#historyDetail [data-history-version]').evaluateAll(els => els.map(e => e.dataset.historyVersion).join(',')), '2,1', '依赖升级记录版本卡倒序 v2→v1');
+  await click(page, '[data-history-close]');
+  eq(await page.locator('#historyDetail').count(), 0, '关闭详情后详情面板移除');
+  eq(await page.locator('.histlayout.is-open').count(), 0, '关闭详情后恢复单列列表');
+  eq(await page.locator('.screen-history .histitem').count(), 6, '关闭详情后列表仍为 6 条');
   await click(page, '.navlink[data-go="templates"]');
   eq(await view(page), 'templates', '顶栏模板库进入模板页');
   eq(await screenVisible(page, 'templates'), true, '模板库主内容区可见');
@@ -542,6 +550,17 @@ const overflow = page => page.evaluate(() => ({ doc: document.documentElement.sc
   has(enHist, 'History', '英文历史页标题'); has(enHist, 'Clear history', '英文清空历史');
   eq(await page.locator('.screen-history .histtools input').getAttribute('placeholder'), 'Search history…', '英文历史搜索 placeholder');
   eq(await page.locator('.screen-history .histtools input').getAttribute('aria-label'), 'Search history', '英文历史搜索 aria');
+  await click(page, '.screen-history .histcard[data-history-open="billing-requirement"]');
+  const enDetail = await text(page, '#historyDetail');
+  ok(!CJK.test(enDetail), '英文历史详情无中文残留: ' + enDetail.slice(0, 240));
+  has(enDetail, 'Original prompt', '英文历史详情原文标签');
+  has(enDetail, 'Model generated', '英文来源：模型生成');
+  has(enDetail, 'Patch', '英文来源：补丁');
+  has(enDetail, 'Use', '英文版本卡使用按钮');
+  has(enDetail, 'Eval 71 · +24 (refers to v1)', '英文评估摘要');
+  ok(!/deepseek|volc|火山/i.test(enDetail), '英文历史详情不显示提供方或模型');
+  await click(page, '[data-history-close]');
+  eq(await page.locator('#historyDetail').count(), 0, '英文详情可关闭');
   // 切回中文：动态标签恢复
   await click(page, '#langToggle');
   eq(await text(page, '.navlink[data-go="history"]'), '历史', '切回中文导航恢复');
@@ -584,12 +603,172 @@ const overflow = page => page.evaluate(() => ({ doc: document.documentElement.sc
   await click(page, '.bottomnav [data-go="history"]');
   eq(await view(page), 'history', '手机底栏历史进入历史页');
   eq(await ctlHidden(page), true, '手机历史页隐藏控制条');
-  eq(await page.locator('.screen-history .histitem').count(), 5, '手机历史页 5 条');
+  eq(await page.locator('.screen-history .histitem').count(), 6, '手机历史页 6 条');
   of = await overflow(page);
   ok(of.doc <= of.inner + 1 && of.frame <= of.frameC + 1, '手机历史页无横向溢出: ' + JSON.stringify(of));
+  await click(page, '.screen-history .histcard[data-history-open="dep-upgrade"]');
+  eq(await page.locator('#historyDetail').count(), 1, '手机打开历史详情');
+  eq(await page.locator('.histlayout.is-open .histcol').evaluate(el => getComputedStyle(el).display), 'none', '手机详情视图隐藏左侧列表');
+  of = await overflow(page);
+  ok(of.doc <= of.inner + 1 && of.frame <= of.frameC + 1, '手机历史详情无横向溢出: ' + JSON.stringify(of));
+  await click(page, '[data-history-close]');
+  eq(await page.locator('#historyDetail').count(), 0, '手机关闭详情恢复列表');
+  eq(await page.locator('.screen-history .histitem').count(), 6, '手机关闭详情后仍为 6 条');
   await click(page, '.bottomnav [data-go="workbench-empty"]');
   eq(await view(page), 'workbench-result', '手机底栏工作台回到上次工作台视图');
   eq(await ctlHidden(page), false, '手机回到工作台恢复控制条');
+  await page.close();
+
+  // ============ 10. 历史记录：数据项、筛选、主从详情、载入、删除与清空 ============
+  page = await boot(browser, 'history');
+  const historyIds = () => page.locator('.screen-history .histcard').evaluateAll(els => els.map(e => e.dataset.historyOpen));
+  eq((await historyIds()).join(','), 'dep-upgrade,billing-requirement,vague-requirement,quarterly-reminder,mock-interview,code-review-role', '历史记录按最新版本时间倒序');
+  eq(await page.locator('.screen-history .histtag').allInnerTexts().then(a => a.map(s => s.trim()).join('|')), '默认通用 · 用户提示词|默认通用 · 用户提示词|默认通用 · 用户提示词|周报小秘书 · 用户提示词|默认通用 · 用户提示词|系统角色设定 · 系统提示词', '历史记录模板与类型标签');
+  const meta = async id => (await page.locator('.histcard[data-history-open="' + id + '"] .histmeta').innerText()).replace(/\s+/g, ' ').trim();
+  has(await meta('dep-upgrade'), 'v2 未评估 · 来源 迭代', '依赖升级：v2、未评估、来源迭代');
+  has(await meta('billing-requirement'), 'v2 评估 71 · +24（引用 v1） · 来源 补丁', '计费需求：评估摘要与来源补丁');
+  has(await meta('vague-requirement'), 'v1 评估 78 · +20（引用 v1） · 来源 模型生成', '模糊需求：v1 评估与模型生成');
+  has(await meta('quarterly-reminder'), 'v2 未评估 · 来源 评估重写', '季度报告：未评估与来源评估重写');
+  has(await meta('mock-interview'), 'v1 未评估 · 来源 模型生成', '模拟面试：v1 未评估');
+  has(await meta('code-review-role'), 'v1 评估 91 · +31（引用 v1） · 来源 模型生成', '代码审查：评估与模型生成');
+  const listAllText = await text(page, '.screen-history .histlist');
+  ok(!/deepseek|volc|火山/i.test(listAllText), '历史列表不显示提供方或模型');
+  eq((await page.locator('#histRange option').allInnerTexts()).join('|'), '全部时间|今天|昨天|近 7 天', '时间范围选项');
+  // 搜索
+  await page.locator('#histSearch').fill('依赖');
+  eq((await historyIds()).join(','), 'dep-upgrade', '搜索「依赖」只命中依赖升级');
+  await page.locator('#histSearch').fill('deepseek');
+  eq(await page.locator('.screen-history .histitem').count(), 0, '搜索不存在的模型名无结果');
+  eq(await text(page, '.screen-history .histempty .histemptytitle'), '没有匹配的历史记录', '搜索无结果空态');
+  await page.locator('#histSearch').fill('zzz');
+  eq(await text(page, '.screen-history .histempty .histemptytitle'), '没有匹配的历史记录', '搜索 zzz 无结果');
+  await page.locator('#histSearch').fill('');
+  eq((await historyIds()).length, 6, '清空搜索恢复 6 条');
+  // 时间范围（演示基准日 2026-12-27）
+  await page.locator('#histRange').selectOption('today');
+  eq((await historyIds()).join(','), 'dep-upgrade,billing-requirement,vague-requirement', '今天 3 条');
+  await page.locator('#histRange').selectOption('yesterday');
+  eq((await historyIds()).join(','), 'quarterly-reminder,mock-interview', '昨天 2 条');
+  await page.locator('#histRange').selectOption('week');
+  eq((await historyIds()).length, 6, '近 7 天 6 条');
+  await page.locator('#histRange').selectOption('all');
+  eq((await historyIds()).length, 6, '全部时间 6 条');
+
+  // 打开未评估的依赖升级记录：原文 + 倒序版本卡 + 迭代说明
+  await click(page, '.histcard[data-history-open="dep-upgrade"]');
+  eq(await page.locator('.histlayout.is-open').count(), 1, '打开依赖升级进入主从布局');
+  eq(await page.locator('.histcard.is-selected').getAttribute('data-history-open'), 'dep-upgrade', '左侧选中态跟随详情');
+  eq(await attr(page, '.histcard[data-history-open="dep-upgrade"]', 'aria-pressed'), 'true', '选中卡片 aria-pressed=true');
+  const depHead = await text(page, '#historyDetail .histdhead');
+  has(depHead, '默认通用', '详情头模板标签');
+  has(depHead, '用户提示词', '详情头类型标签');
+  has(depHead, '创建于 2026/12/27 22:02:58', '详情头创建时间');
+  has(depHead, '未评估', '详情头未评估摘要');
+  notHas(depHead, '+', '未评估不显示 Delta');
+  eq(await page.locator('#historyDetail [data-history-version]').evaluateAll(els => els.map(e => e.dataset.historyVersion).join(',')), '2,1', '版本卡按 vn→…→v1 倒序');
+  const depOrig = await text(page, '#historyDetail .historig .histfulltext');
+  has(depOrig, 'Minor  Backwards-compatible features', '原始提示词保留代码围栏内容');
+  has(depOrig, '@types/react  ^19.2.0 → ^19.3.4', '原始提示词保留依赖行');
+  has(depOrig, '帮我制定一个升级计划', '原始提示词保留完整原文');
+  const depV2 = await text(page, '[data-history-version="2"]');
+  has(depV2, 'v2', 'v2 版本徽标');
+  has(depV2, '迭代', 'v2 来源标签：迭代');
+  has(depV2, '2026/12/27 22:03:19', 'v2 版本时间');
+  has(depV2, '迭代说明', 'v2 显示迭代说明标签');
+  has(depV2, '按 Minor / Major 分批，并补充每一步的验证与回滚做法', 'v2 迭代说明正文');
+  has(depV2, '优化后', 'v2 显示优化后标签');
+  has(depV2, '批次 A · Minor', 'v2 显示优化结果');
+  const depV1 = await text(page, '[data-history-version="1"]');
+  has(depV1, '模型生成', 'v1 来源标签：模型生成');
+  has(depV1, '2026/12/27 22:03:07', 'v1 版本时间');
+  has(depV1, '一、升级范围', 'v1 显示初版结果');
+  notHas(depV1, '迭代说明', 'v1 无迭代说明');
+  const depDetail = await text(page, '#historyDetail');
+  ok(!/deepseek|volc|火山/i.test(depDetail), '历史详情不显示提供方或模型');
+  // 详情正文滚动与两列布局几何
+  const histGeom = await page.evaluate(() => {
+    const col = document.querySelector('.histcol').getBoundingClientRect();
+    const det = document.querySelector('#historyDetail').getBoundingClientRect();
+    const list = document.querySelector('.histlist').getBoundingClientRect();
+    const body = document.querySelector('#historyDetailBody');
+    return { colW: col.width, colR: col.right, detL: det.left, detW: det.width, listR: list.right, bodyScroll: body.scrollHeight > body.clientHeight, bodyOverflow: getComputedStyle(body).overflowY };
+  });
+  ok(histGeom.colW > 280 && histGeom.colW < 340, '桌面左侧列表约 312px: ' + JSON.stringify(histGeom));
+  ok(histGeom.detL > histGeom.colR, '详情位于列表右侧');
+  ok(histGeom.detW > 500, '桌面详情宽度充足: ' + JSON.stringify(histGeom));
+  ok(histGeom.bodyScroll && histGeom.bodyOverflow === 'auto', '详情正文独立滚动');
+  // Esc：先关详情，再返回工作台
+  await page.keyboard.press('Escape');
+  eq(await page.locator('#historyDetail').count(), 0, 'Esc 第一下关闭详情');
+  eq(await view(page), 'history', '关闭详情后仍在历史页');
+  eq(await page.locator('.histlayout.is-open').count(), 0, '关闭详情恢复单列列表');
+  await page.keyboard.press('Escape');
+  eq(await view(page), 'workbench-result', 'Esc 第二下离开历史页回到工作台');
+  await click(page, '.navlink[data-go="history"]');
+
+  // 打开已评估的计费记录：评估摘要 + 补丁来源；载入 v2 到工作台
+  await click(page, '.histcard[data-history-open="billing-requirement"]');
+  const billHead = await text(page, '#historyDetail .histdhead');
+  has(billHead, '创建于 2026/12/27 14:30:05', '计费记录创建时间');
+  has(billHead, '评估 71 · +24（引用 v1）', '计费记录头部评估摘要');
+  has(await text(page, '[data-history-version="2"]'), '补丁', '计费 v2 来源标签：补丁');
+  has(await text(page, '[data-history-version="1"]'), '模型生成', '计费 v1 来源标签：模型生成');
+  has(await text(page, '[data-history-version="1"]'), '评估 71 · +24', '被评估的 v1 版本卡显示评估摘要');
+  const billOrig = (await page.locator('#historyDetail .historig .histfulltext').innerText()).trim();
+  const billV1 = (await page.locator('[data-history-version="1"] .histfulltext').innerText()).trim();
+  const billV2 = (await page.locator('[data-history-version="2"] .histfulltext').innerText()).trim();
+  await click(page, '[data-history-version="2"] [data-history-use]');
+  eq(await view(page), 'workbench-result', '使用 v2 载入工作台结果视图');
+  eq(await text(page, '#toast'), '已载入工作台', '载入工作台 Toast');
+  eq((await page.locator('#promptInput').inputValue()).trim(), billOrig, '载入后左栏恢复该记录原始提示词');
+  eq((await text(page, '#resultText')).trim(), billV2, '载入后右栏默认显示所点 v2');
+  eq(await page.locator('.verchain .vnode').evaluateAll(els => els.map(e => e.dataset.version).join(',')), 'original,v1,v2', '载入后右栏版本链包含 original/v1/v2');
+  eq(await page.locator('.verchain .vnode.is-active').getAttribute('data-version'), 'v2', '载入后当前版本定位 v2');
+  has(await text(page, '.verchain'), '版本链 · 2 个版本', '载入后版本数正确');
+  has(await text(page, '#pane-iteration'), '历史快照 · 只读 · 当前 v2', '载入后脚注标识历史快照');
+  await click(page, '.verchain .vnode[data-version="v1"]');
+  eq((await text(page, '#resultText')).trim(), billV1, '载入后切换 v1 显示初版结果');
+  await click(page, '[data-tab-go="compare"]');
+  has(await text(page, '#pane-compare'), '没有对比实测数据', '历史快照对比页为空态');
+  await click(page, '[data-tab-go="evaluate"]');
+  const histEvalText = await text(page, '#pane-evaluate');
+  has(histEvalText, '评估摘要', '已评估历史记录评估页显示摘要');
+  has(histEvalText, '71', '评估摘要分数');
+  has(histEvalText, '+24', '评估摘要 Delta');
+  has(histEvalText, '评估引用 v1', '评估摘要引用版本');
+  has(histEvalText, '较原始提示词基线 +24', '评估摘要 Delta 定义');
+  has(histEvalText, '历史记录只保留评估摘要', '评估摘要边界说明');
+  await click(page, '.navlink[data-go="history"]');
+  eq(await page.locator('.histcard.is-selected').getAttribute('data-history-open'), 'billing-requirement', '从工作台回历史仍保留选中记录');
+  eq(await page.locator('#historyDetail [data-history-version]').evaluateAll(els => els.map(e => e.dataset.historyVersion).join(',')), '2,1', '回历史仍保留详情');
+
+  // 删除选中的整条记录
+  await click(page, '[data-history-delete="billing-requirement"]');
+  eq(await text(page, '#toast'), '已删除历史记录', '删除历史记录 Toast');
+  eq(await page.locator('#historyDetail').count(), 0, '删除选中记录后关闭详情');
+  eq((await historyIds()).length, 5, '删除后列表剩 5 条');
+  ok(!(await historyIds()).includes('billing-requirement'), '删除后整条版本链移除');
+  has(await text(page, '#histFoot'), '共 5 条', '删除后底部计数更新');
+
+  // 未评估记录在评估页显示空态
+  await click(page, '.histcard[data-history-open="dep-upgrade"]');
+  await click(page, '[data-history-version="1"] [data-history-use]');
+  await click(page, '[data-tab-go="evaluate"]');
+  has(await text(page, '#pane-evaluate'), '尚未评估这条历史记录', '未评估历史记录评估页显示空态');
+  has(await text(page, '#pane-evaluate'), '该记录没有关联的评估结果。', '未评估空态说明');
+  await click(page, '.navlink[data-go="history"]');
+
+  // 清空历史：空态、计数、按钮禁用；刷新恢复初始 6 条
+  await click(page, '#histClear');
+  eq(await text(page, '#toast'), '已清空历史记录', '清空历史 Toast');
+  eq(await page.locator('.screen-history .histitem').count(), 0, '清空后无记录');
+  eq(await page.locator('#historyDetail').count(), 0, '清空后关闭详情');
+  eq(await text(page, '.screen-history .histempty .histemptytitle'), '暂无历史记录', '清空后显示空态标题');
+  has(await text(page, '#histFoot'), '共 0 条', '清空后底部计数为 0');
+  eq(await page.locator('#histClear').isDisabled(), true, '清空后清空按钮禁用');
+  await page.reload();
+  await page.waitForLoadState('load');
+  eq(await page.locator('.screen-history .histitem').count(), 6, '刷新后历史恢复初始 6 条');
   await page.close();
 
   await browser.close();
