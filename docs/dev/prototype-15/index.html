@@ -465,6 +465,9 @@ html[lang="en-US"] .brandsub { display: none; }
 /* 第二行：工作台控制区 */
 .controlbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 20px; border-bottom: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-2); font-size: var(--ps-text-sm); }
 .controlbar .spacer { flex: 1 1 24px; }
+/* 预留本语言最宽优化模板文案的宽度，避免切换提示词类型时按钮变宽挤动模型选择器 */
+.controlbar #optTemplateBtn { min-width: 165px; }
+html[lang="en-US"] .controlbar #optTemplateBtn { min-width: 269px; }
 .selectline { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--dsw-alias-border-l2); background: transparent; border-radius: var(--dsw-radius-sm); padding: 3px 8px; font-size: var(--ps-text-sm); color: var(--dsw-alias-label-secondary); }
 .selectline:hover { background: var(--dsw-alias-interactive-bg-hover); }
 .countpill { display: inline-block; min-width: 18px; text-align: center; padding: 0 5px; border-radius: 99px; background: var(--dsw-alias-interactive-bg-active); color: var(--dsw-alias-label-secondary); font-size: 10px; }
