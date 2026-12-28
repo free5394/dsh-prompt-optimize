@@ -29,7 +29,7 @@
 | `pnpm check:host-deps`  | 宿主依赖白名单检查。                                                                                      |
 | `pnpm check:locale`     | 双语键与展示元数据检查。                                                                                  |
 | `pnpm build:prototype`  | 从原型源目录重新生成单文件原型 `index.html`。                                                             |
-| `pnpm verify:prototype` | 原型浏览器门禁：校验生成物与源一致，并跑 228 组合矩阵与交互断言；需本机 Chromium/Chrome。                 |
+| `pnpm verify:prototype` | 原型浏览器门禁：校验生成物与源一致，并跑 252 组合矩阵与交互断言；需本机 Chromium/Chrome。                 |
 | `pnpm export:tokens`    | 从实际 DSH 安装刷新令牌表。                                                                               |
 | `pnpm verify:host`      | 隔离 profile 打包安装与浏览器挂载实测；需 `DSH_PACKAGE_PATH`。                                            |
 | `pnpm probe:transport`  | 复测 Web 宿主上的 RPC 与两套 SSE 候选；需 `DSH_PACKAGE_PATH`。                                            |
