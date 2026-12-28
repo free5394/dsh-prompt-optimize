@@ -704,33 +704,9 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
 .defects { margin-top: 10px; border-top: 1px solid var(--dsw-alias-border-l1); padding-top: 8px; font-size: var(--ps-text-sm); }
 .defects li { margin-bottom: 3px; }
 
-/* ============ 抽屉 / 弹窗 ============ */
+/* ============ 确认对话框 ============ */
 .overlay { position: absolute; inset: 0; z-index: 60; display: flex; background: var(--dsw-alias-bg-mask-1); }
 .overlay-center { align-items: center; justify-content: center; padding: 20px; }
-.overlay-right { justify-content: flex-end; }
-.drawer { width: min(420px, 92%); height: 100%; background: var(--dsw-alias-bg-layer-2); border-left: 1px solid var(--dsw-alias-border-l2); display: flex; flex-direction: column; }
-.drawer header { display: flex; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--dsw-alias-border-l2); }
-.drawer header h2 { margin: 0; font-size: var(--ps-text-md); }
-.drawer .x { margin-left: auto; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--dsw-alias-label-secondary); font-size: 17px; }
-.drawer .x:hover { background: var(--dsw-alias-interactive-bg-hover); }
-.drawertools { display: flex; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
-.drawertools input { flex: 1; min-width: 0; height: 30px; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-1); padding: 0 8px; font-size: var(--ps-text-sm); }
-.drawerlist { margin: 0; padding: 0; list-style: none; overflow: auto; flex: 1; }
-.histitem { padding: 10px 16px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
-.histrow { display: flex; align-items: center; gap: 6px; font-size: var(--ps-text-xs); color: var(--dsw-alias-label-tertiary); }
-.histrow .delta { margin-left: auto; color: var(--dsw-alias-state-success-primary); font-weight: 600; }
-.histtitle { margin: 3px 0 1px; font-size: var(--ps-text-sm); font-weight: 600; }
-.histmeta { font-size: var(--ps-text-xs); color: var(--dsw-alias-label-tertiary); }
-.histacts { float: right; display: flex; gap: 2px; }
-.drawer footer { padding: 8px 16px; border-top: 1px solid var(--dsw-alias-border-l2); font-size: var(--ps-text-xs); color: var(--dsw-alias-label-tertiary); display: flex; align-items: center; }
-.drawer footer button { margin-left: auto; }
-.modal { background: var(--dsw-alias-bg-layer-2); border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-lg); width: min(820px, 100%); max-height: 88%; overflow: auto; box-shadow: 0 20px 60px var(--dsw-alias-bg-mask-1); }
-.modal header { display: flex; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--dsw-alias-border-l2); }
-.modal header h2 { margin: 0; font-size: var(--ps-text-md); }
-.modal .x { margin-left: auto; border: 0; background: transparent; font-size: 18px; color: var(--dsw-alias-label-secondary); }
-.modalbody { padding: 14px 18px; }
-.modaltoolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 12px; }
-.modaltoolbar input { height: 30px; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-1); padding: 0 8px; font-size: var(--ps-text-sm); width: 190px; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .chip { border: 1px solid var(--dsw-alias-border-l2); border-radius: 99px; padding: 2px 8px; font-size: 11px; color: var(--dsw-alias-label-secondary); background: transparent; }
 .chip.is-on { background: var(--dsw-alias-button-ghost-active-fill); color: var(--dsw-alias-label-primary); }
@@ -895,7 +871,6 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
   .ghostsmall.opt { display: none; }
   .safe-strip { display: none; }
   .topbar { height: 44px; padding: 0 12px; }
-  .tmgrid { grid-template-columns: 1fr 1fr; }
   .boundgrid, .cmpgrid, .cmpx { grid-template-columns: 1fr; }
   .panel-input { padding: 12px; }
   .pane { padding: 12px; }
@@ -910,8 +885,6 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
   .verline .push { margin-left: 0; }
   .result-actions { flex-wrap: wrap; }
   .page { padding: 14px 12px 24px; }
-  .drawer { width: 100%; border-left: 0; }
-  .modal { max-height: 92%; }
   .tmgrid { grid-template-columns: 1fr; }
   .topbar .ghostsmall#langToggle { font-size: 11px; padding: 4px; }
   .histdhead { padding: 12px; }
@@ -1012,13 +985,13 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
       <p class="eyebrow">Workspace · 工作台</p>
     </div>
     <div class="controlbar" id="controlbar">
-      <div class="seg" role="group" aria-label="提示词模式">
+      <div class="seg" role="group" aria-label="提示词类型">
         <button type="button" class="is-on" data-prompt-mode="user" aria-pressed="true">用户提示词</button>
         <button type="button" data-prompt-mode="system" aria-pressed="false">系统提示词</button>
       </div>
-      <button type="button" class="selectline" id="optTemplateBtn" data-tpl-drop="opt" aria-label="选择优化模板"><span id="optTemplateLabel">优化模板：默认通用</span> <span aria-hidden="true">▾</span></button>
+      <button type="button" class="selectline" id="optTemplateBtn" data-tpl-drop="opt" aria-haspopup="listbox" aria-expanded="false" aria-label="选择优化模板"><span id="optTemplateLabel">优化模板：默认通用</span> <span aria-hidden="true">▾</span></button>
       <span class="spacer"></span>
-      <button type="button" class="selectline">主模型：跟随当前模型 <span aria-hidden="true">▾</span></button>
+      <button type="button" class="selectline" data-toast="主模型跟随当前会话配置，原型中不可切换" title="原型演示：跟随当前会话配置">主模型：跟随当前模型 <span aria-hidden="true">▾</span></button>
     </div>
     <div class="pageinner">
       <div class="wb-grid">
@@ -1340,13 +1313,13 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
       applyPatches: '一键应用补丁 → 生成新版本',
       selectedCount: function (n, target, atCap) { return atCap ? '已达 v6 上限 · 不可再生成新版本' : '勾选 ' + n + ' / 2 · 将新建 v' + target; },
       previewCapFor: function (from, target) { return '预览：' + from + ' → v' + target + '（仅已勾选补丁）'; },
-      previewCapLimit: '预览：v1 + 已勾选补丁（已达上限，仅预览）',
+      previewCapLimit: function (from) { return '预览：' + from + ' + 已勾选补丁（已达上限，仅预览）'; },
       rewriteBtn: '基于评估结果定向重写 → 生成新版本',
       footStd: '评估 1.4s · 980 Token（1 次综合 Judge）', footStrict: '评估 2.1s · 2,806 Token（3× Judge）', footPartial: '评估 2.1s · 已用 1,870 Token（3× Judge，1 项超时）',
       footStale: '过期于 14:32 · 引用 v1', footDemo: '引用 v1 · 本地演示数据', footPartialRight: 'status: partial · 引用 v1', partialNote: '完整评估后才能生成补丁计划。',
       testModel: '测试模型', inherit: '继承主模型', overrideLabel: '右列单独覆写模型', rightAria: '右列模型', sameModel: '同主模型', modelB: '备用模型 B', modelC: '备用模型 C',
       compareNote: '同一输入 · 两次调用', cmpSample: '同输入测试样本（可编辑）', cmpAria: '同输入测试样本',
-      cmpOrigTitle: '原始提示词 · 实测输出', cmpOrigTag: '原始', cmpCurTitle: '当前版本 · 实测输出', cmpCurTag: '当前 v1 ✓',
+      cmpOrigTitle: '原始提示词 · 实测输出', cmpOrigTag: '原始', cmpCurTitle: '当前版本 · 实测输出', cmpCurTag: function (v) { return '当前 ' + v + ' ✓'; },
       runCompare: '运行双栏实测', sendCompare: '送入对比评估', sendStd: '送入对比评估（标准）', sendStrict: '送入对比评估（严格）',
       verdictStrongStrict: '当前版本胜 · 3 : 0', verdictTailStrict: ' · 3× Judge 一致 · AB/BA 顺序无翻转 · 置信度 高', verdictStrongStd: '当前版本胜 · 1 次综合 Judge', verdictTailStd: ' · 置信度 中',
       defectsHead: '实测缺陷 · 2', bringAll: '一键带入迭代 →', bringOne: '带入迭代',
@@ -1438,13 +1411,13 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
       applyPatches: 'Apply patches → new version',
       selectedCount: function (n, target, atCap) { return atCap ? 'v6 limit reached · no new version can be created' : n + ' / 2 selected · creates v' + target; },
       previewCapFor: function (from, target) { return 'Preview: ' + from + ' → v' + target + ' (selected patches only)'; },
-      previewCapLimit: 'Preview: v1 + selected patches (limit reached, preview only)',
+      previewCapLimit: function (from) { return 'Preview: ' + from + ' + selected patches (limit reached, preview only)'; },
       rewriteBtn: 'Rewrite from evaluation → new version',
       footStd: 'Evaluated in 1.4s · 980 tokens (1 comprehensive Judge)', footStrict: 'Evaluated in 2.1s · 2,806 tokens (3× Judge)', footPartial: 'Evaluated in 2.1s · 1,870 tokens used (3× Judge, 1 timed out)',
       footStale: 'Stale since 14:32 · refers to v1', footDemo: 'Refers to v1 · local demo data', footPartialRight: 'status: partial · refers to v1', partialNote: 'A patch plan is available only after a complete evaluation.',
       testModel: 'Test model', inherit: 'Inherit main model', overrideLabel: 'Override model for right column', rightAria: 'Right-column model', sameModel: 'Same as main', modelB: 'Backup model B', modelC: 'Backup model C',
       compareNote: 'One input · two calls', cmpSample: 'Shared test input (editable)', cmpAria: 'Shared test input',
-      cmpOrigTitle: 'Original prompt · live output', cmpOrigTag: 'Original', cmpCurTitle: 'Current version · live output', cmpCurTag: 'Current v1 ✓',
+      cmpOrigTitle: 'Original prompt · live output', cmpOrigTag: 'Original', cmpCurTitle: 'Current version · live output', cmpCurTag: function (v) { return 'Current ' + v + ' ✓'; },
       runCompare: 'Run side-by-side test', sendCompare: 'Send to comparative evaluation', sendStd: 'Send to comparative evaluation (Standard)', sendStrict: 'Send to comparative evaluation (Strict)',
       verdictStrongStrict: 'Current version wins · 3 : 0', verdictTailStrict: ' · 3× Judge agree · no AB/BA order flip · confidence high', verdictStrongStd: 'Current version wins · 1 comprehensive Judge', verdictTailStd: ' · confidence medium',
       defectsHead: 'Observed gaps · 2', bringAll: 'Send all to iteration →', bringOne: 'Send to iteration',
@@ -1622,7 +1595,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
     'compare-override': { screen: 'workbench', tab: 'compare', flags: ['compare', 'override'], nav: 'workbench' }
   };
 
-  var I18N = {"text":{"1":"1","2":"2","3":"3","12":"12","#15":"#15","Prompt Studio · 工作台高保真交互原型":"Prompt Studio · Workspace hi-fi prototype","单文件 · 无外部请求 · 可丢弃":"Single file · no network · disposable","场景":"Scene","01 · 空态 / 工作台":"01 · Empty / Workspace","02 · 优化结果 / Tab 1":"02 · Optimized / Tab 1","03 · 流式运行态":"03 · Streaming","04 · 中断态":"04 · Interrupted","05 · 手工微调态":"05 · Manual edit","06 · 评估报告 / Tab 2":"06 · Evaluation / Tab 2","07 · 评估过期提示":"07 · Stale evaluation","08 · partial 降级态":"08 · Partial degraded state","09 · 对比实测 / Tab 3":"09 · Compare / Tab 3","10 · 历史记录":"10 · History","11 · 模板库":"11 · Templates","12 · 快入口防覆盖确认":"12 · Quick-entry overwrite guard","13 · 回填冲突二次确认":"13 · Refill conflict confirm","14 · Diff 视图 / Tab 1":"14 · Diff view / Tab 1","15 · 快捷键与焦点态":"15 · Shortcuts & focus","16 · 边界与异常态一览":"16 · Edge cases overview","17 · 错误态":"17 · Error","18 · patchPlan Diff 预览":"18 · patchPlan Diff preview","19 · 对比右列模型覆写":"19 · Compare right-column model override","视口":"Viewport","桌面 1440":"Desktop 1440","窄屏 960":"Narrow 960","手机 390":"Phone 390","亮":"Light","暗":"Dark","中":"中","EN":"EN","窗口标题栏安全区 · --dsh-frame-top-clearance 48px · macOS --dsh-frame-leading-clearance 160px":"Title-bar safe area · --dsh-frame-top-clearance 48px · macOS --dsh-frame-leading-clearance 160px","✦":"✦","Prompt Studio":"Prompt Studio","提示词工坊":"Prompt Studio","工作台":"Workspace","历史":"History","模板库":"Templates","Archive · 历史":"Archive","Library · 模板":"Library","快捷键":"Shortcuts","?":"?","用户提示词":"User prompt","系统提示词":"System prompt","▾":"▾","主模型：跟随当前模型":"Main model: Follow current","Workspace · 工作台":"Workspace","01":"01","原始提示词":"Original prompt","来源 · 会话草稿（已冻结快照）":"Source · Session draft (frozen snapshot)","恢复":"Restore","清空":"Clear","粘贴":"Paste","模板变量":"Template variables","{{audience}}":"{{audience}}","{{deadline}}":"{{deadline}}","2 个变量 · 已用默认值":"2 variables · defaults applied","受众":"Audience","截止时间":"Deadline","聚焦说明":"Focus hint","FocusBrief（可选）":"FocusBrief (optional)","默认折叠":"Collapsed by default","Layer 1 · 静态预检":"Layer 1 · Static pre-check","✓ 结构良好":"✓ Well structured","开始优化":"Optimize","Ctrl ↵":"Ctrl ↵","仅评估":"Evaluate only","默认最短主路径":"Default shortest path","■ 停止":"■ Stop","正在流式生成 · 可随时停止":"Streaming · stop anytime","上次 1.2s · 1,205 Tokens":"Last run 1.2s · 1,205 tokens","本地演示数据":"Local demo data","Keyboard · 键盘":"Keyboard · Shortcuts","快捷键与焦点态":"Shortcuts & focus states","所有交互可仅用键盘完成；焦点始终可见。":"Every interaction works with the keyboard alone; focus is always visible.","切换 优化与迭代 / 评估报告 / 对比实测":"Switch Optimize & iterate / Evaluation / Compare","Esc":"Esc","关闭下拉选择、确认框与内联预览":"Close dropdowns, dialogs, and inline preview","Ctrl Z":"Ctrl Z","撤销手工微调":"Undo manual edits","打开本页":"Open this page","返回工作台":"Back to workspace","焦点态 · Focus visible":"Focus state · Focus visible","取消":"Cancel","查看详情":"View details","焦点环使用 --dsw-alias-border-selected · 2px outline · 2px offset。不要用 box-shadow 伪造。":"Focus ring uses --dsw-alias-border-selected · 2px outline · 2px offset. Never fake it with box-shadow.","Edge cases · 边界与异常":"Edge cases · Limits & errors","边界与异常态一览":"Limits & error states at a glance","每一态都能在「场景」下拉里单独打开；这里是版式速览。所有色彩用语义令牌，不写死。":"Each state opens from the “Scene” dropdown; this is the layout overview. All colors use semantic tokens — none hard-coded.","Limit · 字数超限":"Limit · Over character limit","20,012 / 20,000 字 · 超出 12 字":"20,012 / 20,000 chars · 12 over","……":"...","输入框边框转 --dsw-alias-state-error-primary，主按钮禁用。提示：请精简 12 字后再开始。":"Input border turns --dsw-alias-state-error-primary and the primary button is disabled. Hint: trim 12 characters to start.","Loading · 加载骨架":"Loading · Skeleton","骨架块用 --dsw-alias-bg-skeleton；不要转圈遮住整页。":"Skeleton blocks use --dsw-alias-bg-skeleton; never cover the whole page with a spinner.","Partial · 局部降级":"Partial · Degraded","status: partial · 1 / 3 子项失败":"status: partial · 1 / 3 checks failed","部分降级 · 已有 2 个维度可用 · ↻ 重试失败项":"Partially degraded · 2 dimensions available · ↻ Retry failed item","保留可用维度并标":"Keep available dimensions, mark ","partial":"partial","，不出完整总分，绝不伪装成完整评估。":", and withhold the overall score — never disguise it as a complete evaluation.","Interrupted · 中断":"Interrupted · Stopped","已停止生成 · 已保留 62% 内容":"Generation stopped · 62% kept","可以「继续生成」；已用 Token 不退回。用 --dsw-alias-state-warn-* 提示条。":"You can “Resume”; used tokens are not refunded. Use the --dsw-alias-state-warn-* notice bar.","Error · 报错":"Error · Failure","优化失败：模型响应超时":"Optimization failed: model timed out","错误卡 + 重试 + 查看详情。错误码放等宽字体，不把堆栈塞进正文。":"Error card + retry + details. Error codes in monospace; never dump stack traces into the body.","Empty · 空态":"Empty · Zero state","0 条历史 / 空白结果":"0 history items / empty result","空态 2–3 个零 Token 一键示例胶囊；不放无关插画。":"Empty state: 2–3 zero-token example pills; no decorative illustrations.","回退到工作台：":"Back to workspace:","← 工作台空态":"← Empty workspace","历史记录":"History","×":"×","全部时间":"All time","今天 14:32":"Today 14:32","+24":"+24","把产品需求整理成给研发的任务":"Turn a product need into an engineering brief","v2 · 2 个版本 · 评估 71 · 来源 模型生成":"v2 · 2 versions · Eval 71 · Source: Model generated","打开":"Open","删除":"Delete","今天 11:08":"Today 11:08","+18":"+18","给团队写一封季度报告催交通知":"Draft a quarterly report reminder for the team","v1 · 2 个版本 · 未评估":"v1 · 2 versions · not evaluated","昨天 20:15":"Yesterday 20:15","+31":"+31","把会议记录压缩成 5 条待办":"Compress meeting notes into 5 action items","v1 · 1 个版本 · 评估 91":"v1 · 1 version · score 91","昨天 18:02":"Yesterday 18:02","+12":"+12","让 AI 扮演面试官，逐题追问":"Let AI act as an interviewer and probe each answer","v1 · 1 个版本 · 未评估":"v1 · 1 version · not evaluated","12 月 25 日":"Dec 25","+20":"+20","把一句模糊需求改清楚":"Sharpen a vague request","v1 · 1 个版本 · 评估 78":"v1 · 1 version · score 78","共 12 条 · 上限 100 条 · 隐私模式下不落盘":"12 items · limit 100 · not persisted in privacy mode","清空历史":"Clear history","新建模板":"New template","快入口 · 防覆盖确认":"Quick entry · Overwrite guard","把这份提示词带到工作台？":"Bring this prompt to the workspace?","工作台当前有一份 128 字未提交的草稿。带入这份快捷提示词会替换它，并把带入内容冻结为新的快照，之后可随时恢复。":"The workspace has 128 characters of unsubmitted draft. Bringing in this quick-entry prompt will replace it and freeze the incoming prompt as a new snapshot, so you can restore it anytime.","当前草稿 · 将被替换":"Current draft · will be replaced","帮我写一封给团队…（128 字）":"Help me write a note to the team… (128 chars)","从快捷入口带入 · 将冻结为新快照":"From quick entry · will be frozen as a new snapshot","你是一名资深产品经理。请把…（64 字）":"You are a senior product manager. Please… (64 chars)","替换并冻结新快照":"Replace and freeze new snapshot","回填冲突 · 二次确认":"Refill conflict · Confirm again","原草稿已经变了":"The original draft has changed","开始优化时的草稿快照是 v1；现在输入框已经有新的内容（多了 24 字）。把优化结果回填到原会话会覆盖它，且不可撤销，并会清空现有引用 chip（标签）。请确认。":"The draft snapshot when optimization started was v1; the input now has new content (24 more chars). Filling the optimized result back into the original session will overwrite it, cannot be undone, and will clear existing reference chips (tags). Please confirm.","将覆盖当前输入":"Will overwrite current input","不可撤销":"Cannot be undone","引用：v1 草稿快照":"Reference: v1 draft snapshot","当时快照 · v1":"Snapshot at the time · v1","帮我写一封给团队…":"Help me write a note to the team…","当前输入框 · 已修改":"Current input · modified","帮我写一封给全体团队…":"Help me write a note to the whole team…","仅复制文本":"Copy text only","仍然回填（覆盖）":"Fill back anyway (overwrite)","◷":"◷","▤":"▤","并清空引用 chip（标签）":"Also clears reference chips (tags)","自定义模板会做安全校验，不执行模板里的代码":"Custom templates are validated for safety; template code is never executed"},"placeholder":{"在这里贴入要优化的提示词…（最多 20,000 字）":"Paste the prompt you want to improve… (up to 20,000 characters)","这一轮最想改善什么？例如：保留原意，补上验收标准。":"What do you most want to improve this round? E.g. keep the intent, add acceptance criteria.","搜索历史…":"Search history…","搜索模板…":"Search templates…"},"aria":{"原型控制条":"Prototype controls","选择场景":"Select scene","选择视口":"Select viewport","切换主题":"Toggle theme","切换语言":"Switch language","主导航":"Main navigation","切换明暗":"Toggle light or dark","提示词模式":"Prompt mode","原始提示词":"Original prompt","搜索历史":"Search history","时间范围":"Time range","搜索模板":"Search templates","底部导航":"Bottom navigation","选择优化模板":"Choose optimization template","可选模板":"Available templates"},"toast":{"已恢复草稿快照":"Draft snapshot restored","已从剪贴板粘贴":"Pasted from clipboard","已复制优化结果":"Optimized result copied","已展开错误详情":"Error details expanded","已进入对比评估":"Sent to comparative evaluation","已打开历史记录":"History opened","已删除历史记录":"History entry deleted","已清空历史记录":"History cleared","已打开新建模板":"New template opened","已应用模板":"Template applied","已重试失败项，评估完整":"Failed item retried — evaluation complete","已完成双栏实测":"Side-by-side run complete","已仅复制文本":"Text only copied","已回填到对话":"Filled back to chat","已打开克隆模板":"Clone template opened","已打开编辑模板":"Edit template opened","已删除自定义模板":"Custom template deleted","已删除模板，已回退为默认":"Template deleted — reverted to default","内置模板不可修改":"Built-in templates cannot be modified"},"levelHints":{"zh":{"light":"轻量 · 1 次 Judge · 最快","standard":"标准 · 1 次 Judge · 速度与质量平衡","strict":"严格 · 3× Judge · 更准更慢"},"en":{"light":"Light · 1 Judge · fastest","standard":"Standard · 1 Judge · balanced speed and quality","strict":"Strict · 3× Judge · more accurate, slower"}}};
+  var I18N = {"text":{"1":"1","2":"2","3":"3","12":"12","#15":"#15","Prompt Studio · 工作台高保真交互原型":"Prompt Studio · Workspace hi-fi prototype","单文件 · 无外部请求 · 可丢弃":"Single file · no network · disposable","场景":"Scene","01 · 空态 / 工作台":"01 · Empty / Workspace","02 · 优化结果 / Tab 1":"02 · Optimized / Tab 1","03 · 流式运行态":"03 · Streaming","04 · 中断态":"04 · Interrupted","05 · 手工微调态":"05 · Manual edit","06 · 评估报告 / Tab 2":"06 · Evaluation / Tab 2","07 · 评估过期提示":"07 · Stale evaluation","08 · partial 降级态":"08 · Partial degraded state","09 · 对比实测 / Tab 3":"09 · Compare / Tab 3","10 · 历史记录":"10 · History","11 · 模板库":"11 · Template library","12 · 快入口防覆盖确认":"12 · Quick-entry overwrite guard","13 · 回填冲突二次确认":"13 · Refill conflict confirm","14 · Diff 视图 / Tab 1":"14 · Diff view / Tab 1","15 · 快捷键与焦点态":"15 · Shortcuts & focus","16 · 边界与异常态一览":"16 · Edge cases overview","17 · 错误态":"17 · Error","18 · patchPlan Diff 预览":"18 · patchPlan Diff preview","19 · 对比右列模型覆写":"19 · Compare right-column model override","视口":"Viewport","桌面 1440":"Desktop 1440","窄屏 960":"Narrow 960","手机 390":"Phone 390","亮":"Light","暗":"Dark","中":"中","EN":"EN","窗口标题栏安全区 · --dsh-frame-top-clearance 48px · macOS --dsh-frame-leading-clearance 160px":"Title-bar safe area · --dsh-frame-top-clearance 48px · macOS --dsh-frame-leading-clearance 160px","✦":"✦","Prompt Studio":"Prompt Studio","提示词工坊":"Prompt Studio","工作台":"Workspace","历史":"History","模板库":"Template library","Archive · 历史":"Archive","Library · 模板":"Library","快捷键":"Shortcuts","?":"?","用户提示词":"User prompt","系统提示词":"System prompt","▾":"▾","主模型：跟随当前模型":"Main model: Follow current","Workspace · 工作台":"Workspace","01":"01","原始提示词":"Original prompt","来源 · 会话草稿（已冻结快照）":"Source · Session draft (frozen snapshot)","恢复":"Restore","清空":"Clear","粘贴":"Paste","模板变量":"Template variables","{{audience}}":"{{audience}}","{{deadline}}":"{{deadline}}","2 个变量 · 已用默认值":"2 variables · defaults applied","受众":"Audience","截止时间":"Deadline","聚焦说明":"Focus hint","FocusBrief（可选）":"FocusBrief (optional)","默认折叠":"Collapsed by default","Layer 1 · 静态预检":"Layer 1 · Static pre-check","✓ 结构良好":"✓ Well structured","开始优化":"Optimize","Ctrl ↵":"Ctrl ↵","仅评估":"Evaluate only","默认最短主路径":"Default shortest path","■ 停止":"■ Stop","正在流式生成 · 可随时停止":"Streaming · stop anytime","上次 1.2s · 1,205 Tokens":"Last run 1.2s · 1,205 tokens","本地演示数据":"Local demo data","Keyboard · 键盘":"Keyboard · Shortcuts","快捷键与焦点态":"Shortcuts & focus states","所有交互可仅用键盘完成；焦点始终可见。":"Every interaction works with the keyboard alone; focus is always visible.","切换 优化与迭代 / 评估报告 / 对比实测":"Switch Optimize & iterate / Evaluation / Compare","Esc":"Esc","关闭下拉选择、确认框与内联预览":"Close dropdowns, dialogs, and inline preview","Ctrl Z":"Ctrl Z","撤销手工微调":"Undo manual edits","打开本页":"Open this page","返回工作台":"Back to workspace","焦点态 · Focus visible":"Focus state · Focus visible","取消":"Cancel","查看详情":"View details","焦点环使用 --dsw-alias-border-selected · 2px outline · 2px offset。不要用 box-shadow 伪造。":"Focus ring uses --dsw-alias-border-selected · 2px outline · 2px offset. Never fake it with box-shadow.","Edge cases · 边界与异常":"Edge cases · Limits & errors","边界与异常态一览":"Limits & error states at a glance","每一态都能在「场景」下拉里单独打开；这里是版式速览。所有色彩用语义令牌，不写死。":"Each state opens from the “Scene” dropdown; this is the layout overview. All colors use semantic tokens — none hard-coded.","Limit · 字数超限":"Limit · Over character limit","20,012 / 20,000 字 · 超出 12 字":"20,012 / 20,000 chars · 12 over","……":"...","输入框边框转 --dsw-alias-state-error-primary，主按钮禁用。提示：请精简 12 字后再开始。":"Input border turns --dsw-alias-state-error-primary and the primary button is disabled. Hint: trim 12 characters to start.","Loading · 加载骨架":"Loading · Skeleton","骨架块用 --dsw-alias-bg-skeleton；不要转圈遮住整页。":"Skeleton blocks use --dsw-alias-bg-skeleton; never cover the whole page with a spinner.","Partial · 局部降级":"Partial · Degraded","status: partial · 1 / 3 子项失败":"status: partial · 1 / 3 checks failed","部分降级 · 已有 2 个维度可用 · ↻ 重试失败项":"Partially degraded · 2 dimensions available · ↻ Retry failed item","保留可用维度并标":"Keep available dimensions, mark ","partial":"partial","，不出完整总分，绝不伪装成完整评估。":", and withhold the overall score — never disguise it as a complete evaluation.","Interrupted · 中断":"Interrupted · Stopped","已停止生成 · 已保留 62% 内容":"Generation stopped · 62% kept","可以「继续生成」；已用 Token 不退回。用 --dsw-alias-state-warn-* 提示条。":"You can “Resume”; used tokens are not refunded. Use the --dsw-alias-state-warn-* notice bar.","Error · 报错":"Error · Failure","优化失败：模型响应超时":"Optimization failed: model timed out","错误卡 + 重试 + 查看详情。错误码放等宽字体，不把堆栈塞进正文。":"Error card + retry + details. Error codes in monospace; never dump stack traces into the body.","Empty · 空态":"Empty · Zero state","0 条历史 / 空白结果":"0 history items / empty result","空态 2–3 个零 Token 一键示例胶囊；不放无关插画。":"Empty state: 2–3 zero-token example pills; no decorative illustrations.","回退到工作台：":"Back to workspace:","← 工作台空态":"← Empty workspace","历史记录":"History","×":"×","全部时间":"All time","今天 14:32":"Today 14:32","+24":"+24","把产品需求整理成给研发的任务":"Turn a product need into an engineering brief","v2 · 2 个版本 · 评估 71 · 来源 模型生成":"v2 · 2 versions · Eval 71 · Source: Model generated","打开":"Open","删除":"Delete","今天 11:08":"Today 11:08","+18":"+18","给团队写一封季度报告催交通知":"Draft a quarterly report reminder for the team","v1 · 2 个版本 · 未评估":"v1 · 2 versions · not evaluated","昨天 20:15":"Yesterday 20:15","+31":"+31","把会议记录压缩成 5 条待办":"Compress meeting notes into 5 action items","v1 · 1 个版本 · 评估 91":"v1 · 1 version · score 91","昨天 18:02":"Yesterday 18:02","+12":"+12","让 AI 扮演面试官，逐题追问":"Let AI act as an interviewer and probe each answer","v1 · 1 个版本 · 未评估":"v1 · 1 version · not evaluated","12 月 25 日":"Dec 25","+20":"+20","把一句模糊需求改清楚":"Sharpen a vague request","v1 · 1 个版本 · 评估 78":"v1 · 1 version · score 78","共 12 条 · 上限 100 条 · 隐私模式下不落盘":"12 items · limit 100 · not persisted in privacy mode","清空历史":"Clear history","新建模板":"New template","快入口 · 防覆盖确认":"Quick entry · Overwrite guard","把这份提示词带到工作台？":"Bring this prompt to the workspace?","工作台当前有一份 128 字未提交的草稿。带入这份快捷提示词会替换它，并把带入内容冻结为新的快照，之后可随时恢复。":"The workspace has 128 characters of unsubmitted draft. Bringing in this quick-entry prompt will replace it and freeze the incoming prompt as a new snapshot, so you can restore it anytime.","当前草稿 · 将被替换":"Current draft · will be replaced","帮我写一封给团队…（128 字）":"Help me write a note to the team… (128 chars)","从快捷入口带入 · 将冻结为新快照":"From quick entry · will be frozen as a new snapshot","你是一名资深产品经理。请把…（64 字）":"You are a senior product manager. Please… (64 chars)","替换并冻结新快照":"Replace and freeze new snapshot","回填冲突 · 二次确认":"Refill conflict · Confirm again","原草稿已经变了":"The original draft has changed","开始优化时的草稿快照是 v1；现在输入框已经有新的内容（多了 24 字）。把优化结果回填到原会话会覆盖它，且不可撤销，并会清空现有引用 chip（标签）。请确认。":"The draft snapshot when optimization started was v1; the input now has new content (24 more chars). Filling the optimized result back into the original session will overwrite it, cannot be undone, and will clear existing reference chips (tags). Please confirm.","将覆盖当前输入":"Will overwrite current input","不可撤销":"Cannot be undone","引用：v1 草稿快照":"Reference: v1 draft snapshot","当时快照 · v1":"Snapshot at the time · v1","帮我写一封给团队…":"Help me write a note to the team…","当前输入框 · 已修改":"Current input · modified","帮我写一封给全体团队…":"Help me write a note to the whole team…","仅复制文本":"Copy text only","仍然回填（覆盖）":"Fill back anyway (overwrite)","◷":"◷","▤":"▤","并清空引用 chip（标签）":"Also clears reference chips (tags)","自定义模板会做安全校验，不执行模板里的代码":"Custom templates are validated for safety; template code is never executed"},"placeholder":{"在这里贴入要优化的提示词…（最多 20,000 字）":"Paste the prompt you want to improve… (up to 20,000 characters)","这一轮最想改善什么？例如：保留原意，补上验收标准。":"What do you most want to improve this round? E.g. keep the intent, add acceptance criteria.","搜索历史…":"Search history…","搜索模板…":"Search templates…"},"aria":{"原型控制条":"Prototype controls","选择场景":"Select scene","选择视口":"Select viewport","切换主题":"Toggle theme","切换语言":"Switch language","主导航":"Main navigation","切换明暗":"Toggle light or dark","提示词模式":"Prompt mode","提示词类型":"Prompt type","原型演示：跟随当前会话配置":"Prototype demo: follows current session config","原始提示词":"Original prompt","搜索历史":"Search history","时间范围":"Time range","搜索模板":"Search templates","底部导航":"Bottom navigation","选择优化模板":"Choose optimization template","可选模板":"Available templates"},"toast":{"已恢复草稿快照":"Draft snapshot restored","已从剪贴板粘贴":"Pasted from clipboard","已复制优化结果":"Optimized result copied","已展开错误详情":"Error details expanded","已进入对比评估":"Sent to comparative evaluation","已打开历史记录":"History opened","已删除历史记录":"History entry deleted","已清空历史记录":"History cleared","已打开新建模板":"New template opened","已应用模板":"Template applied","已重试失败项，评估完整":"Failed item retried — evaluation complete","已完成双栏实测":"Side-by-side run complete","已仅复制文本":"Text only copied","已回填到对话":"Filled back to chat","已打开克隆模板":"Clone template opened","已打开编辑模板":"Edit template opened","已删除自定义模板":"Custom template deleted","已删除模板，已回退为默认":"Template deleted — reverted to default","内置模板不可修改":"Built-in templates cannot be modified","主模型跟随当前会话配置，原型中不可切换":"Main model follows the current session and cannot be switched in this prototype"}};
   var lang = 'zh';
   var state = {
     view: 'workbench-empty', theme: 'light', vp: 'desktop', promptMode: 'user', level: 'standard',
@@ -1741,17 +1714,31 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
     list.innerHTML = templateDropHtml(kind);
     positionTemplateDropdown();
   }
+  function setDropExpanded(kind, expanded) {
+    var trig = kind === 'opt' ? $('#optTemplateBtn') : $('#iterTemplateBtn');
+    if (trig) trig.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+  }
   function openTemplateDropdown(kind) {
-    state.tplDrop = kind === 'iter' ? 'iter' : 'opt';
+    var k = kind === 'iter' ? 'iter' : 'opt';
+    state.tplDrop = k;
     state.tplDropQuery = '';
+    setDropExpanded('opt', k === 'opt');
+    setDropExpanded('iter', k === 'iter');
     var inp = $('#tplDropSearch'); if (inp) inp.value = '';
     renderTemplateDropdown();
     if (inp) inp.focus();
   }
-  function closeTemplateDropdown() {
+  function closeTemplateDropdown(restoreFocus) {
+    var prev = state.tplDrop;
     state.tplDrop = null;
     state.tplDropQuery = '';
+    setDropExpanded('opt', false);
+    setDropExpanded('iter', false);
     var dd = $('#tplDropdown'); if (dd) dd.hidden = true;
+    if (restoreFocus && prev) {
+      var trig = prev === 'opt' ? $('#optTemplateBtn') : $('#iterTemplateBtn');
+      if (trig) trig.focus();
+    }
   }
 
   /* 收集静态文本节点：EN 用字典替换，ZH 还原原文；动态右栏由 renderRight 重绘 */
@@ -1781,7 +1768,6 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
   }
   function nextChainId() { chainSeq++; return 'workbench-chain-' + chainSeq; }
   function cloneText(text) { return text && typeof text === 'object' ? { zh: text.zh, en: text.en } : text; }
-  function cloneVersion(ver) { return JSON.parse(JSON.stringify(ver)); }
   function editedText(l) { var d = DEMO[l]; return d.v1.replace(d.editTarget, d.editTarget + d.editInsert); }
   function activeVersion(n) {
     if (!state.chain) return null;
@@ -1839,7 +1825,6 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
     var blocks = d.patches.filter(function (p) { return ids.indexOf(p.id) !== -1; }).map(function (p) { return p.block; });
     return insertPromptBlocks(d.v1, l, blocks);
   }
-  function getV2() { return buildV2(lang, state.v2Selected); }
   function iterationOutput(base, l, note, targetN) {
     var feedback = (note || '').trim();
     if (!feedback) feedback = l === 'en' ? 'Continue converging from the previous result; keep every requirement actionable and testable.' : '在上一轮结果上继续收敛，保持每条要求可执行、可验证。';
@@ -2069,26 +2054,30 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
   }
   function histLatest(rec) { return rec.versions[rec.versions.length - 1]; }
   function fmtDelta(d) { return (d >= 0 ? '+' : '') + d; }
+  /* 版本来源单一元信息表（P3-3） */
+  var VERSION_KIND_META = {
+    model: { srcKey: 'histSrcModel', inlineKey: 'sourceModel', css: 'model' },
+    iter: { srcKey: 'histSrcIter', inlineKey: 'sourceIter', css: 'iter' },
+    patch: { srcKey: 'histSrcPatch', inlineKey: 'sourcePatch', css: 'patch' },
+    rewrite: { srcKey: 'histSrcRewrite', inlineKey: 'sourceRewrite', css: 'rewrite' },
+    copy: { srcKey: 'histSrcCopy', inlineKey: 'sourceCopy', css: 'copy', withCopyFrom: true }
+  };
+  function kindMeta(kind) { return VERSION_KIND_META[kind] || VERSION_KIND_META.model; }
   function histSourceLabel(ver) {
-    var t = T();
-    if (ver.kind === 'iter') return t.histSrcIter;
-    if (ver.kind === 'patch') return t.histSrcPatch;
-    if (ver.kind === 'rewrite') return t.histSrcRewrite;
-    if (ver.kind === 'copy') return t.histSrcCopy(ver.copyFrom || 1);
-    return t.histSrcModel;
+    var t = T(), m = kindMeta(ver.kind);
+    return m.withCopyFrom ? t[m.srcKey](ver.copyFrom || 1) : t[m.srcKey];
   }
   function histSourceInline(ver) {
-    var t = T();
-    if (ver.kind === 'iter') return t.sourceIter;
-    if (ver.kind === 'patch') return t.sourcePatch;
-    if (ver.kind === 'rewrite') return t.sourceRewrite;
-    if (ver.kind === 'copy') return t.sourceCopy(ver.copyFrom || 1);
-    return t.sourceModel;
+    var t = T(), m = kindMeta(ver.kind);
+    return m.withCopyFrom ? t[m.inlineKey](ver.copyFrom || 1) : t[m.inlineKey];
   }
-  function histSourceClass(kind) { return 'histsrc-' + (kind === 'iter' || kind === 'patch' || kind === 'rewrite' || kind === 'copy' ? kind : 'model'); }
+  function histSourceClass(kind) { return 'histsrc-' + kindMeta(kind).css; }
   function histNodeLabel(ver) {
     var t = T();
-    if (ver.n === 1) return ver.kind === 'copy' ? t.nodeV1Copy : t.nodeV1;
+    if (ver.n === 1) {
+      if (ver.kind === 'copy') return t.nodeV1Copy;
+      return ver.kind === 'model' ? t.nodeV1 : t.nodeLabelFor(1, ver.kind);
+    }
     return t.nodeLabelFor(ver.n, ver.kind);
   }
   function histTemplateName(rec) {
@@ -2347,15 +2336,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
 
     var text = cur === 'original' ? getOriginal() : versionDisplayText(curVer, lang);
     var editable = cur !== 'original' && !interrupted;
-    var bodyHtml;
-    if (interrupted && curVer && !curVer.interrupted) {
-      var cut = Math.floor(text.length * 0.62);
-      bodyHtml = esc(text.slice(0, cut)) + '\n' + (lang === 'en' ? '...' : '……');
-    } else if (micro) {
-      bodyHtml = highlightEdits(rawVersionText(curVer, lang), text);
-    } else {
-      bodyHtml = esc(text);
-    }
+    var bodyHtml = micro ? highlightEdits(rawVersionText(curVer, lang), text) : esc(text);
     var iterTpl = findTemplate(state.iterTemplate[state.promptMode]);
     var dis = atCap ? ' disabled' : '';
 
@@ -2363,7 +2344,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
       '<details class="think"><summary>' + esc(t.thinkSummary) + '</summary><div class="thinkbody">' + esc(t.thinkBody) + '</div></details>' +
       banner + diffBlock +
       '<div class="resulttext" id="resultText" contenteditable="' + editable + '" spellcheck="false" role="textbox" aria-multiline="true" aria-readonly="' + !editable + '" aria-label="' + esc(t.resultAria) + '">' + bodyHtml + '</div>' +
-      '<div class="iter-tplrow"><button type="button" class="selectline" id="iterTemplateBtn" data-tpl-drop="iter" aria-label="' + esc(t.tplPickIterAria) + '"' + dis + '><span id="iterTemplateLabel">' + esc(t.tplIterPrefix + (iterTpl ? iterTpl.name[lang] : '')) + '</span> <span aria-hidden="true">▾</span></button></div>' +
+      '<div class="iter-tplrow"><button type="button" class="selectline" id="iterTemplateBtn" data-tpl-drop="iter" aria-haspopup="listbox" aria-expanded="false" aria-label="' + esc(t.tplPickIterAria) + '"' + dis + '><span id="iterTemplateLabel">' + esc(t.tplIterPrefix + (iterTpl ? iterTpl.name[lang] : '')) + '</span> <span aria-hidden="true">▾</span></button></div>' +
       '<div class="iterline"><input type="text" id="iterInput" value="' + esc(state.iterationNote) + '" placeholder="' + esc(atCap ? t.iterCapPlaceholder : t.iterPlaceholder) + '" aria-label="' + esc(t.iterAria) + '"' + dis + '></div>' +
       '<div class="result-actions"><button type="button" class="btn" data-action="iterate"' + dis + '>' + esc(t.iterBtn) + '</button>' +
       '<button type="button" class="btn" data-go="evaluate">' + esc(t.evalBtn) + '</button><span class="sp"></span>' +
@@ -2419,9 +2400,10 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
       var previewOpen = state.patchPreviewOpen || flags.indexOf('patchpreview') !== -1;
       var evalVer = state.chain ? activeVersion(parseInt(state.currentVersion.slice(1), 10)) : null;
       if (!evalVer && state.chain && state.chain.versions.length && state.currentVersion !== 'original') evalVer = state.chain.versions[state.chain.versions.length - 1];
-      var evalLabel = state.currentVersion === 'original' ? t.nodeOriginal : 'v' + (evalVer ? evalVer.n : 1);
-      var evalBase = state.currentVersion === 'original' ? getOriginal() : (evalVer ? versionDisplayText(evalVer, lang) : d.v1);
-      var capText = atCap ? t.previewCapLimit : t.previewCapFor(evalLabel, targetN);
+      var evalIsOrig = !state.chain || !state.chain.versions.length || state.currentVersion === 'original';
+      var evalLabel = evalIsOrig ? t.nodeOriginal : 'v' + (evalVer ? evalVer.n : 1);
+      var evalBase = evalIsOrig ? getOriginal() : (evalVer ? versionDisplayText(evalVer, lang) : d.v1);
+      var capText = atCap ? t.previewCapLimit(evalLabel) : t.previewCapFor(evalLabel, targetN);
       var preview = '';
       if (previewOpen) {
         if (count === 0) preview = '<div class="pppreview"><div class="diffempty">' + esc(t.previewEmpty) + '</div></div>';
@@ -2471,13 +2453,14 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
       '<option value="b"' + (rm === 'b' ? ' selected' : '') + '>' + esc(t.modelB) + '</option>' +
       '<option value="c"' + (rm === 'c' ? ' selected' : '') + '>' + esc(t.modelC) + '</option>';
     var sendLabel = level === 'strict' ? t.sendStrict : t.sendStd;
+    var curCmpLabel = state.chain && state.chain.versions.length ? 'v' + (activeVersion(parseInt(state.currentVersion.slice(1), 10)) || state.chain.versions[state.chain.versions.length - 1]).n : t.nodeOriginal;
     return '<div class="pane">' + (cmpAtCap ? capBannerHtml() : '') + '<div class="cmpbar"><label>' + esc(t.testModel) + ' <select><option>' + esc(t.inherit) + '</option></select></label>' +
       '<label><input type="checkbox" id="overrideToggle"' + (override ? ' checked' : '') + '> ' + esc(t.overrideLabel) + '</label>' +
       '<select id="rightModelSelect" aria-label="' + esc(t.rightAria) + '"' + (override ? '' : ' disabled') + '>' + modelOptions + '</select>' +
       levelSeg(t.levelAria, false) + '<span class="evalnote">' + esc(t.compareNote) + '</span></div>' +
       '<div class="cmpinput"><label for="cmpInput">' + esc(t.cmpSample) + '</label><textarea id="cmpInput" aria-label="' + esc(t.cmpAria) + '">' + esc(c.input) + '</textarea></div>' +
       '<div class="cmpgrid"><article class="cmpcard"><h3>' + esc(t.cmpOrigTitle) + ' <span class="cmptag">' + esc(t.cmpOrigTag) + '</span></h3><p>' + esc(origOut) + '</p></article>' +
-      '<article class="cmpcard win"><h3>' + esc(t.cmpCurTitle) + ' <span class="cmptag">' + esc(t.cmpCurTag) + '</span></h3><p>' + esc(curOut) + '</p></article></div>' +
+      '<article class="cmpcard win"><h3>' + esc(t.cmpCurTitle) + ' <span class="cmptag">' + esc(t.cmpCurTag(curCmpLabel)) + '</span></h3><p>' + esc(curOut) + '</p></article></div>' +
       '<div class="cmpacts"><button type="button" class="btn btn-primary" data-action="run-compare">' + esc(t.runCompare) + '</button>' +
       '<button type="button" class="btn" data-action="send-compare">' + esc(sendLabel) + '</button></div>' +
       '<div class="verdict">' + verdict + '</div>' +
@@ -2553,6 +2536,12 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
       var key = el.dataset.zhAria;
       el.setAttribute('aria-label', lang === 'en' && I18N.aria[key] ? I18N.aria[key] : key);
     });
+    $$('[title]').forEach(function (el) {
+      if (el.closest('.proto-bar')) return;
+      if (el.dataset.zhTitle === undefined) el.dataset.zhTitle = el.getAttribute('title');
+      var key = el.dataset.zhTitle;
+      el.setAttribute('title', lang === 'en' && I18N.aria[key] ? I18N.aria[key] : key);
+    });
     $$('[data-en-value]').forEach(function (el) {
       if (el.closest('.proto-bar')) return;
       if (el.dataset.zhValue === undefined) el.dataset.zhValue = el.defaultValue || el.value;
@@ -2619,9 +2608,6 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
   }
   function sourceShortLabel(ver) {
     return histSourceLabel(ver).replace(/^来源 · /, '').replace(/^Source · /, '');
-  }
-  function partialCut(raw, l) {
-    return raw.slice(0, Math.max(1, Math.floor(raw.length * 0.62))) + '\n' + (l === 'en' ? '...' : '……');
   }
   function finishRun() {
     runTimer = null;
@@ -2825,7 +2811,6 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
     var ss = $('#viewSelect'); if (ss) ss.value = name;
     $$('[data-screen]').forEach(function (el) { el.hidden = el.dataset.screen !== v.screen; });
     $$('[data-show]').forEach(function (el) { el.hidden = !matchFlags(el.dataset.show, v.flags); });
-    $$('.tab[data-tab]').forEach(function (el) { el.classList.toggle('is-active', el.dataset.tab === v.tab); });
     $$('[data-nav]').forEach(function (el) { el.classList.toggle('is-active', v.nav !== null && el.dataset.nav === v.nav); });
     var cb = $('#controlbar'); if (cb) cb.hidden = v.screen !== 'workbench';
     var idle = $('#actionIdle'), runRow = $('#actionRun');
@@ -2845,6 +2830,10 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
     renderRight();
     if (name === 'history') renderHistory();
     if (name === 'templates') renderTemplateModal();
+    if (name === 'confirm-overwrite' || name === 'confirm-refill') {
+      var dlgBtn = document.querySelector('[data-show="' + (name === 'confirm-overwrite' ? 'confirm-ow' : 'confirm-rf') + '"] button');
+      if (dlgBtn) dlgBtn.focus();
+    }
   }
   function selectScene(name) { resetScene(name); setView(name); }
 
@@ -2928,7 +2917,6 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
         var ta = $('#promptInput'); if (ta) ta.value = d.original;
         state.inputValue = d.original; state.inputBuiltin = true; state.originalOverride = null; updateCount(); rawToast('已恢复草稿快照'); break;
       }
-      case 'eval-only': startEvalOnly(); break;
       case 'toggle-diff': state.diffOpen = !state.diffOpen; renderRight(); break;
       case 'copy-result': copyText(getCurrentText()); rawToast('已复制优化结果'); break;
       case 'copy-chain': {
@@ -3222,7 +3210,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
       e.preventDefault(); resetV1(); return;
     }
     if (e.key === 'Escape') {
-      if (state.tplDrop) { closeTemplateDropdown(); return; }
+      if (state.tplDrop) { closeTemplateDropdown(true); return; }
       if (state.view === 'patch-preview') { state.patchPreviewOpen = false; setView('evaluate'); return; }
       if (state.view === 'evaluate' && state.patchPreviewOpen) { state.patchPreviewOpen = false; renderRight(); return; }
       if (state.view === 'history' && state.historySelected) { closeHistoryDetail(); return; }

@@ -697,33 +697,9 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
 .defects { margin-top: 10px; border-top: 1px solid var(--dsw-alias-border-l1); padding-top: 8px; font-size: var(--ps-text-sm); }
 .defects li { margin-bottom: 3px; }
 
-/* ============ 抽屉 / 弹窗 ============ */
+/* ============ 确认对话框 ============ */
 .overlay { position: absolute; inset: 0; z-index: 60; display: flex; background: var(--dsw-alias-bg-mask-1); }
 .overlay-center { align-items: center; justify-content: center; padding: 20px; }
-.overlay-right { justify-content: flex-end; }
-.drawer { width: min(420px, 92%); height: 100%; background: var(--dsw-alias-bg-layer-2); border-left: 1px solid var(--dsw-alias-border-l2); display: flex; flex-direction: column; }
-.drawer header { display: flex; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--dsw-alias-border-l2); }
-.drawer header h2 { margin: 0; font-size: var(--ps-text-md); }
-.drawer .x { margin-left: auto; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--dsw-alias-label-secondary); font-size: 17px; }
-.drawer .x:hover { background: var(--dsw-alias-interactive-bg-hover); }
-.drawertools { display: flex; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
-.drawertools input { flex: 1; min-width: 0; height: 30px; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-1); padding: 0 8px; font-size: var(--ps-text-sm); }
-.drawerlist { margin: 0; padding: 0; list-style: none; overflow: auto; flex: 1; }
-.histitem { padding: 10px 16px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
-.histrow { display: flex; align-items: center; gap: 6px; font-size: var(--ps-text-xs); color: var(--dsw-alias-label-tertiary); }
-.histrow .delta { margin-left: auto; color: var(--dsw-alias-state-success-primary); font-weight: 600; }
-.histtitle { margin: 3px 0 1px; font-size: var(--ps-text-sm); font-weight: 600; }
-.histmeta { font-size: var(--ps-text-xs); color: var(--dsw-alias-label-tertiary); }
-.histacts { float: right; display: flex; gap: 2px; }
-.drawer footer { padding: 8px 16px; border-top: 1px solid var(--dsw-alias-border-l2); font-size: var(--ps-text-xs); color: var(--dsw-alias-label-tertiary); display: flex; align-items: center; }
-.drawer footer button { margin-left: auto; }
-.modal { background: var(--dsw-alias-bg-layer-2); border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-lg); width: min(820px, 100%); max-height: 88%; overflow: auto; box-shadow: 0 20px 60px var(--dsw-alias-bg-mask-1); }
-.modal header { display: flex; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--dsw-alias-border-l2); }
-.modal header h2 { margin: 0; font-size: var(--ps-text-md); }
-.modal .x { margin-left: auto; border: 0; background: transparent; font-size: 18px; color: var(--dsw-alias-label-secondary); }
-.modalbody { padding: 14px 18px; }
-.modaltoolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 12px; }
-.modaltoolbar input { height: 30px; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-1); padding: 0 8px; font-size: var(--ps-text-sm); width: 190px; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .chip { border: 1px solid var(--dsw-alias-border-l2); border-radius: 99px; padding: 2px 8px; font-size: 11px; color: var(--dsw-alias-label-secondary); background: transparent; }
 .chip.is-on { background: var(--dsw-alias-button-ghost-active-fill); color: var(--dsw-alias-label-primary); }
@@ -888,7 +864,6 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
   .ghostsmall.opt { display: none; }
   .safe-strip { display: none; }
   .topbar { height: 44px; padding: 0 12px; }
-  .tmgrid { grid-template-columns: 1fr 1fr; }
   .boundgrid, .cmpgrid, .cmpx { grid-template-columns: 1fr; }
   .panel-input { padding: 12px; }
   .pane { padding: 12px; }
@@ -903,8 +878,6 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
   .verline .push { margin-left: 0; }
   .result-actions { flex-wrap: wrap; }
   .page { padding: 14px 12px 24px; }
-  .drawer { width: 100%; border-left: 0; }
-  .modal { max-height: 92%; }
   .tmgrid { grid-template-columns: 1fr; }
   .topbar .ghostsmall#langToggle { font-size: 11px; padding: 4px; }
   .histdhead { padding: 12px; }

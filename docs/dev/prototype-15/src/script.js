@@ -102,13 +102,13 @@
       applyPatches: '一键应用补丁 → 生成新版本',
       selectedCount: function (n, target, atCap) { return atCap ? '已达 v6 上限 · 不可再生成新版本' : '勾选 ' + n + ' / 2 · 将新建 v' + target; },
       previewCapFor: function (from, target) { return '预览：' + from + ' → v' + target + '（仅已勾选补丁）'; },
-      previewCapLimit: '预览：v1 + 已勾选补丁（已达上限，仅预览）',
+      previewCapLimit: function (from) { return '预览：' + from + ' + 已勾选补丁（已达上限，仅预览）'; },
       rewriteBtn: '基于评估结果定向重写 → 生成新版本',
       footStd: '评估 1.4s · 980 Token（1 次综合 Judge）', footStrict: '评估 2.1s · 2,806 Token（3× Judge）', footPartial: '评估 2.1s · 已用 1,870 Token（3× Judge，1 项超时）',
       footStale: '过期于 14:32 · 引用 v1', footDemo: '引用 v1 · 本地演示数据', footPartialRight: 'status: partial · 引用 v1', partialNote: '完整评估后才能生成补丁计划。',
       testModel: '测试模型', inherit: '继承主模型', overrideLabel: '右列单独覆写模型', rightAria: '右列模型', sameModel: '同主模型', modelB: '备用模型 B', modelC: '备用模型 C',
       compareNote: '同一输入 · 两次调用', cmpSample: '同输入测试样本（可编辑）', cmpAria: '同输入测试样本',
-      cmpOrigTitle: '原始提示词 · 实测输出', cmpOrigTag: '原始', cmpCurTitle: '当前版本 · 实测输出', cmpCurTag: '当前 v1 ✓',
+      cmpOrigTitle: '原始提示词 · 实测输出', cmpOrigTag: '原始', cmpCurTitle: '当前版本 · 实测输出', cmpCurTag: function (v) { return '当前 ' + v + ' ✓'; },
       runCompare: '运行双栏实测', sendCompare: '送入对比评估', sendStd: '送入对比评估（标准）', sendStrict: '送入对比评估（严格）',
       verdictStrongStrict: '当前版本胜 · 3 : 0', verdictTailStrict: ' · 3× Judge 一致 · AB/BA 顺序无翻转 · 置信度 高', verdictStrongStd: '当前版本胜 · 1 次综合 Judge', verdictTailStd: ' · 置信度 中',
       defectsHead: '实测缺陷 · 2', bringAll: '一键带入迭代 →', bringOne: '带入迭代',
@@ -200,13 +200,13 @@
       applyPatches: 'Apply patches → new version',
       selectedCount: function (n, target, atCap) { return atCap ? 'v6 limit reached · no new version can be created' : n + ' / 2 selected · creates v' + target; },
       previewCapFor: function (from, target) { return 'Preview: ' + from + ' → v' + target + ' (selected patches only)'; },
-      previewCapLimit: 'Preview: v1 + selected patches (limit reached, preview only)',
+      previewCapLimit: function (from) { return 'Preview: ' + from + ' + selected patches (limit reached, preview only)'; },
       rewriteBtn: 'Rewrite from evaluation → new version',
       footStd: 'Evaluated in 1.4s · 980 tokens (1 comprehensive Judge)', footStrict: 'Evaluated in 2.1s · 2,806 tokens (3× Judge)', footPartial: 'Evaluated in 2.1s · 1,870 tokens used (3× Judge, 1 timed out)',
       footStale: 'Stale since 14:32 · refers to v1', footDemo: 'Refers to v1 · local demo data', footPartialRight: 'status: partial · refers to v1', partialNote: 'A patch plan is available only after a complete evaluation.',
       testModel: 'Test model', inherit: 'Inherit main model', overrideLabel: 'Override model for right column', rightAria: 'Right-column model', sameModel: 'Same as main', modelB: 'Backup model B', modelC: 'Backup model C',
       compareNote: 'One input · two calls', cmpSample: 'Shared test input (editable)', cmpAria: 'Shared test input',
-      cmpOrigTitle: 'Original prompt · live output', cmpOrigTag: 'Original', cmpCurTitle: 'Current version · live output', cmpCurTag: 'Current v1 ✓',
+      cmpOrigTitle: 'Original prompt · live output', cmpOrigTag: 'Original', cmpCurTitle: 'Current version · live output', cmpCurTag: function (v) { return 'Current ' + v + ' ✓'; },
       runCompare: 'Run side-by-side test', sendCompare: 'Send to comparative evaluation', sendStd: 'Send to comparative evaluation (Standard)', sendStrict: 'Send to comparative evaluation (Strict)',
       verdictStrongStrict: 'Current version wins · 3 : 0', verdictTailStrict: ' · 3× Judge agree · no AB/BA order flip · confidence high', verdictStrongStd: 'Current version wins · 1 comprehensive Judge', verdictTailStd: ' · confidence medium',
       defectsHead: 'Observed gaps · 2', bringAll: 'Send all to iteration →', bringOne: 'Send to iteration',
@@ -503,17 +503,31 @@
     list.innerHTML = templateDropHtml(kind);
     positionTemplateDropdown();
   }
+  function setDropExpanded(kind, expanded) {
+    var trig = kind === 'opt' ? $('#optTemplateBtn') : $('#iterTemplateBtn');
+    if (trig) trig.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+  }
   function openTemplateDropdown(kind) {
-    state.tplDrop = kind === 'iter' ? 'iter' : 'opt';
+    var k = kind === 'iter' ? 'iter' : 'opt';
+    state.tplDrop = k;
     state.tplDropQuery = '';
+    setDropExpanded('opt', k === 'opt');
+    setDropExpanded('iter', k === 'iter');
     var inp = $('#tplDropSearch'); if (inp) inp.value = '';
     renderTemplateDropdown();
     if (inp) inp.focus();
   }
-  function closeTemplateDropdown() {
+  function closeTemplateDropdown(restoreFocus) {
+    var prev = state.tplDrop;
     state.tplDrop = null;
     state.tplDropQuery = '';
+    setDropExpanded('opt', false);
+    setDropExpanded('iter', false);
     var dd = $('#tplDropdown'); if (dd) dd.hidden = true;
+    if (restoreFocus && prev) {
+      var trig = prev === 'opt' ? $('#optTemplateBtn') : $('#iterTemplateBtn');
+      if (trig) trig.focus();
+    }
   }
 
   /* 收集静态文本节点：EN 用字典替换，ZH 还原原文；动态右栏由 renderRight 重绘 */
@@ -543,7 +557,6 @@
   }
   function nextChainId() { chainSeq++; return 'workbench-chain-' + chainSeq; }
   function cloneText(text) { return text && typeof text === 'object' ? { zh: text.zh, en: text.en } : text; }
-  function cloneVersion(ver) { return JSON.parse(JSON.stringify(ver)); }
   function editedText(l) { var d = DEMO[l]; return d.v1.replace(d.editTarget, d.editTarget + d.editInsert); }
   function activeVersion(n) {
     if (!state.chain) return null;
@@ -601,7 +614,6 @@
     var blocks = d.patches.filter(function (p) { return ids.indexOf(p.id) !== -1; }).map(function (p) { return p.block; });
     return insertPromptBlocks(d.v1, l, blocks);
   }
-  function getV2() { return buildV2(lang, state.v2Selected); }
   function iterationOutput(base, l, note, targetN) {
     var feedback = (note || '').trim();
     if (!feedback) feedback = l === 'en' ? 'Continue converging from the previous result; keep every requirement actionable and testable.' : '在上一轮结果上继续收敛，保持每条要求可执行、可验证。';
@@ -831,26 +843,30 @@
   }
   function histLatest(rec) { return rec.versions[rec.versions.length - 1]; }
   function fmtDelta(d) { return (d >= 0 ? '+' : '') + d; }
+  /* 版本来源单一元信息表（P3-3） */
+  var VERSION_KIND_META = {
+    model: { srcKey: 'histSrcModel', inlineKey: 'sourceModel', css: 'model' },
+    iter: { srcKey: 'histSrcIter', inlineKey: 'sourceIter', css: 'iter' },
+    patch: { srcKey: 'histSrcPatch', inlineKey: 'sourcePatch', css: 'patch' },
+    rewrite: { srcKey: 'histSrcRewrite', inlineKey: 'sourceRewrite', css: 'rewrite' },
+    copy: { srcKey: 'histSrcCopy', inlineKey: 'sourceCopy', css: 'copy', withCopyFrom: true }
+  };
+  function kindMeta(kind) { return VERSION_KIND_META[kind] || VERSION_KIND_META.model; }
   function histSourceLabel(ver) {
-    var t = T();
-    if (ver.kind === 'iter') return t.histSrcIter;
-    if (ver.kind === 'patch') return t.histSrcPatch;
-    if (ver.kind === 'rewrite') return t.histSrcRewrite;
-    if (ver.kind === 'copy') return t.histSrcCopy(ver.copyFrom || 1);
-    return t.histSrcModel;
+    var t = T(), m = kindMeta(ver.kind);
+    return m.withCopyFrom ? t[m.srcKey](ver.copyFrom || 1) : t[m.srcKey];
   }
   function histSourceInline(ver) {
-    var t = T();
-    if (ver.kind === 'iter') return t.sourceIter;
-    if (ver.kind === 'patch') return t.sourcePatch;
-    if (ver.kind === 'rewrite') return t.sourceRewrite;
-    if (ver.kind === 'copy') return t.sourceCopy(ver.copyFrom || 1);
-    return t.sourceModel;
+    var t = T(), m = kindMeta(ver.kind);
+    return m.withCopyFrom ? t[m.inlineKey](ver.copyFrom || 1) : t[m.inlineKey];
   }
-  function histSourceClass(kind) { return 'histsrc-' + (kind === 'iter' || kind === 'patch' || kind === 'rewrite' || kind === 'copy' ? kind : 'model'); }
+  function histSourceClass(kind) { return 'histsrc-' + kindMeta(kind).css; }
   function histNodeLabel(ver) {
     var t = T();
-    if (ver.n === 1) return ver.kind === 'copy' ? t.nodeV1Copy : t.nodeV1;
+    if (ver.n === 1) {
+      if (ver.kind === 'copy') return t.nodeV1Copy;
+      return ver.kind === 'model' ? t.nodeV1 : t.nodeLabelFor(1, ver.kind);
+    }
     return t.nodeLabelFor(ver.n, ver.kind);
   }
   function histTemplateName(rec) {
@@ -1109,15 +1125,7 @@
 
     var text = cur === 'original' ? getOriginal() : versionDisplayText(curVer, lang);
     var editable = cur !== 'original' && !interrupted;
-    var bodyHtml;
-    if (interrupted && curVer && !curVer.interrupted) {
-      var cut = Math.floor(text.length * 0.62);
-      bodyHtml = esc(text.slice(0, cut)) + '\n' + (lang === 'en' ? '...' : '……');
-    } else if (micro) {
-      bodyHtml = highlightEdits(rawVersionText(curVer, lang), text);
-    } else {
-      bodyHtml = esc(text);
-    }
+    var bodyHtml = micro ? highlightEdits(rawVersionText(curVer, lang), text) : esc(text);
     var iterTpl = findTemplate(state.iterTemplate[state.promptMode]);
     var dis = atCap ? ' disabled' : '';
 
@@ -1125,7 +1133,7 @@
       '<details class="think"><summary>' + esc(t.thinkSummary) + '</summary><div class="thinkbody">' + esc(t.thinkBody) + '</div></details>' +
       banner + diffBlock +
       '<div class="resulttext" id="resultText" contenteditable="' + editable + '" spellcheck="false" role="textbox" aria-multiline="true" aria-readonly="' + !editable + '" aria-label="' + esc(t.resultAria) + '">' + bodyHtml + '</div>' +
-      '<div class="iter-tplrow"><button type="button" class="selectline" id="iterTemplateBtn" data-tpl-drop="iter" aria-label="' + esc(t.tplPickIterAria) + '"' + dis + '><span id="iterTemplateLabel">' + esc(t.tplIterPrefix + (iterTpl ? iterTpl.name[lang] : '')) + '</span> <span aria-hidden="true">▾</span></button></div>' +
+      '<div class="iter-tplrow"><button type="button" class="selectline" id="iterTemplateBtn" data-tpl-drop="iter" aria-haspopup="listbox" aria-expanded="false" aria-label="' + esc(t.tplPickIterAria) + '"' + dis + '><span id="iterTemplateLabel">' + esc(t.tplIterPrefix + (iterTpl ? iterTpl.name[lang] : '')) + '</span> <span aria-hidden="true">▾</span></button></div>' +
       '<div class="iterline"><input type="text" id="iterInput" value="' + esc(state.iterationNote) + '" placeholder="' + esc(atCap ? t.iterCapPlaceholder : t.iterPlaceholder) + '" aria-label="' + esc(t.iterAria) + '"' + dis + '></div>' +
       '<div class="result-actions"><button type="button" class="btn" data-action="iterate"' + dis + '>' + esc(t.iterBtn) + '</button>' +
       '<button type="button" class="btn" data-go="evaluate">' + esc(t.evalBtn) + '</button><span class="sp"></span>' +
@@ -1181,9 +1189,10 @@
       var previewOpen = state.patchPreviewOpen || flags.indexOf('patchpreview') !== -1;
       var evalVer = state.chain ? activeVersion(parseInt(state.currentVersion.slice(1), 10)) : null;
       if (!evalVer && state.chain && state.chain.versions.length && state.currentVersion !== 'original') evalVer = state.chain.versions[state.chain.versions.length - 1];
-      var evalLabel = state.currentVersion === 'original' ? t.nodeOriginal : 'v' + (evalVer ? evalVer.n : 1);
-      var evalBase = state.currentVersion === 'original' ? getOriginal() : (evalVer ? versionDisplayText(evalVer, lang) : d.v1);
-      var capText = atCap ? t.previewCapLimit : t.previewCapFor(evalLabel, targetN);
+      var evalIsOrig = !state.chain || !state.chain.versions.length || state.currentVersion === 'original';
+      var evalLabel = evalIsOrig ? t.nodeOriginal : 'v' + (evalVer ? evalVer.n : 1);
+      var evalBase = evalIsOrig ? getOriginal() : (evalVer ? versionDisplayText(evalVer, lang) : d.v1);
+      var capText = atCap ? t.previewCapLimit(evalLabel) : t.previewCapFor(evalLabel, targetN);
       var preview = '';
       if (previewOpen) {
         if (count === 0) preview = '<div class="pppreview"><div class="diffempty">' + esc(t.previewEmpty) + '</div></div>';
@@ -1233,13 +1242,14 @@
       '<option value="b"' + (rm === 'b' ? ' selected' : '') + '>' + esc(t.modelB) + '</option>' +
       '<option value="c"' + (rm === 'c' ? ' selected' : '') + '>' + esc(t.modelC) + '</option>';
     var sendLabel = level === 'strict' ? t.sendStrict : t.sendStd;
+    var curCmpLabel = state.chain && state.chain.versions.length ? 'v' + (activeVersion(parseInt(state.currentVersion.slice(1), 10)) || state.chain.versions[state.chain.versions.length - 1]).n : t.nodeOriginal;
     return '<div class="pane">' + (cmpAtCap ? capBannerHtml() : '') + '<div class="cmpbar"><label>' + esc(t.testModel) + ' <select><option>' + esc(t.inherit) + '</option></select></label>' +
       '<label><input type="checkbox" id="overrideToggle"' + (override ? ' checked' : '') + '> ' + esc(t.overrideLabel) + '</label>' +
       '<select id="rightModelSelect" aria-label="' + esc(t.rightAria) + '"' + (override ? '' : ' disabled') + '>' + modelOptions + '</select>' +
       levelSeg(t.levelAria, false) + '<span class="evalnote">' + esc(t.compareNote) + '</span></div>' +
       '<div class="cmpinput"><label for="cmpInput">' + esc(t.cmpSample) + '</label><textarea id="cmpInput" aria-label="' + esc(t.cmpAria) + '">' + esc(c.input) + '</textarea></div>' +
       '<div class="cmpgrid"><article class="cmpcard"><h3>' + esc(t.cmpOrigTitle) + ' <span class="cmptag">' + esc(t.cmpOrigTag) + '</span></h3><p>' + esc(origOut) + '</p></article>' +
-      '<article class="cmpcard win"><h3>' + esc(t.cmpCurTitle) + ' <span class="cmptag">' + esc(t.cmpCurTag) + '</span></h3><p>' + esc(curOut) + '</p></article></div>' +
+      '<article class="cmpcard win"><h3>' + esc(t.cmpCurTitle) + ' <span class="cmptag">' + esc(t.cmpCurTag(curCmpLabel)) + '</span></h3><p>' + esc(curOut) + '</p></article></div>' +
       '<div class="cmpacts"><button type="button" class="btn btn-primary" data-action="run-compare">' + esc(t.runCompare) + '</button>' +
       '<button type="button" class="btn" data-action="send-compare">' + esc(sendLabel) + '</button></div>' +
       '<div class="verdict">' + verdict + '</div>' +
@@ -1315,6 +1325,12 @@
       var key = el.dataset.zhAria;
       el.setAttribute('aria-label', lang === 'en' && I18N.aria[key] ? I18N.aria[key] : key);
     });
+    $$('[title]').forEach(function (el) {
+      if (el.closest('.proto-bar')) return;
+      if (el.dataset.zhTitle === undefined) el.dataset.zhTitle = el.getAttribute('title');
+      var key = el.dataset.zhTitle;
+      el.setAttribute('title', lang === 'en' && I18N.aria[key] ? I18N.aria[key] : key);
+    });
     $$('[data-en-value]').forEach(function (el) {
       if (el.closest('.proto-bar')) return;
       if (el.dataset.zhValue === undefined) el.dataset.zhValue = el.defaultValue || el.value;
@@ -1381,9 +1397,6 @@
   }
   function sourceShortLabel(ver) {
     return histSourceLabel(ver).replace(/^来源 · /, '').replace(/^Source · /, '');
-  }
-  function partialCut(raw, l) {
-    return raw.slice(0, Math.max(1, Math.floor(raw.length * 0.62))) + '\n' + (l === 'en' ? '...' : '……');
   }
   function finishRun() {
     runTimer = null;
@@ -1587,7 +1600,6 @@
     var ss = $('#viewSelect'); if (ss) ss.value = name;
     $$('[data-screen]').forEach(function (el) { el.hidden = el.dataset.screen !== v.screen; });
     $$('[data-show]').forEach(function (el) { el.hidden = !matchFlags(el.dataset.show, v.flags); });
-    $$('.tab[data-tab]').forEach(function (el) { el.classList.toggle('is-active', el.dataset.tab === v.tab); });
     $$('[data-nav]').forEach(function (el) { el.classList.toggle('is-active', v.nav !== null && el.dataset.nav === v.nav); });
     var cb = $('#controlbar'); if (cb) cb.hidden = v.screen !== 'workbench';
     var idle = $('#actionIdle'), runRow = $('#actionRun');
@@ -1607,6 +1619,10 @@
     renderRight();
     if (name === 'history') renderHistory();
     if (name === 'templates') renderTemplateModal();
+    if (name === 'confirm-overwrite' || name === 'confirm-refill') {
+      var dlgBtn = document.querySelector('[data-show="' + (name === 'confirm-overwrite' ? 'confirm-ow' : 'confirm-rf') + '"] button');
+      if (dlgBtn) dlgBtn.focus();
+    }
   }
   function selectScene(name) { resetScene(name); setView(name); }
 
@@ -1690,7 +1706,6 @@
         var ta = $('#promptInput'); if (ta) ta.value = d.original;
         state.inputValue = d.original; state.inputBuiltin = true; state.originalOverride = null; updateCount(); rawToast('已恢复草稿快照'); break;
       }
-      case 'eval-only': startEvalOnly(); break;
       case 'toggle-diff': state.diffOpen = !state.diffOpen; renderRight(); break;
       case 'copy-result': copyText(getCurrentText()); rawToast('已复制优化结果'); break;
       case 'copy-chain': {
@@ -1984,7 +1999,7 @@
       e.preventDefault(); resetV1(); return;
     }
     if (e.key === 'Escape') {
-      if (state.tplDrop) { closeTemplateDropdown(); return; }
+      if (state.tplDrop) { closeTemplateDropdown(true); return; }
       if (state.view === 'patch-preview') { state.patchPreviewOpen = false; setView('evaluate'); return; }
       if (state.view === 'evaluate' && state.patchPreviewOpen) { state.patchPreviewOpen = false; renderRight(); return; }
       if (state.view === 'history' && state.historySelected) { closeHistoryDetail(); return; }

@@ -18,7 +18,7 @@
     "08 · partial 降级态": "08 · Partial degraded state",
     "09 · 对比实测 / Tab 3": "09 · Compare / Tab 3",
     "10 · 历史记录": "10 · History",
-    "11 · 模板库": "11 · Templates",
+    "11 · 模板库": "11 · Template library",
     "12 · 快入口防覆盖确认": "12 · Quick-entry overwrite guard",
     "13 · 回填冲突二次确认": "13 · Refill conflict confirm",
     "14 · Diff 视图 / Tab 1": "14 · Diff view / Tab 1",
@@ -41,7 +41,7 @@
     "提示词工坊": "Prompt Studio",
     "工作台": "Workspace",
     "历史": "History",
-    "模板库": "Templates",
+    "模板库": "Template library",
     "Archive · 历史": "Archive",
     "Library · 模板": "Library",
     "快捷键": "Shortcuts",
@@ -184,6 +184,8 @@
     "主导航": "Main navigation",
     "切换明暗": "Toggle light or dark",
     "提示词模式": "Prompt mode",
+    "提示词类型": "Prompt type",
+    "原型演示：跟随当前会话配置": "Prototype demo: follows current session config",
     "原始提示词": "Original prompt",
     "搜索历史": "Search history",
     "时间范围": "Time range",
@@ -211,18 +213,7 @@
     "已打开编辑模板": "Edit template opened",
     "已删除自定义模板": "Custom template deleted",
     "已删除模板，已回退为默认": "Template deleted — reverted to default",
-    "内置模板不可修改": "Built-in templates cannot be modified"
-  },
-  "levelHints": {
-    "zh": {
-      "light": "轻量 · 1 次 Judge · 最快",
-      "standard": "标准 · 1 次 Judge · 速度与质量平衡",
-      "strict": "严格 · 3× Judge · 更准更慢"
-    },
-    "en": {
-      "light": "Light · 1 Judge · fastest",
-      "standard": "Standard · 1 Judge · balanced speed and quality",
-      "strict": "Strict · 3× Judge · more accurate, slower"
-    }
+    "内置模板不可修改": "Built-in templates cannot be modified",
+    "主模型跟随当前会话配置，原型中不可切换": "Main model follows the current session and cannot be switched in this prototype"
   }
 }

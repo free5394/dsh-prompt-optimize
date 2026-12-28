@@ -77,13 +77,13 @@
       <p class="eyebrow">Workspace · 工作台</p>
     </div>
     <div class="controlbar" id="controlbar">
-      <div class="seg" role="group" aria-label="提示词模式">
+      <div class="seg" role="group" aria-label="提示词类型">
         <button type="button" class="is-on" data-prompt-mode="user" aria-pressed="true">用户提示词</button>
         <button type="button" data-prompt-mode="system" aria-pressed="false">系统提示词</button>
       </div>
-      <button type="button" class="selectline" id="optTemplateBtn" data-tpl-drop="opt" aria-label="选择优化模板"><span id="optTemplateLabel">优化模板：默认通用</span> <span aria-hidden="true">▾</span></button>
+      <button type="button" class="selectline" id="optTemplateBtn" data-tpl-drop="opt" aria-haspopup="listbox" aria-expanded="false" aria-label="选择优化模板"><span id="optTemplateLabel">优化模板：默认通用</span> <span aria-hidden="true">▾</span></button>
       <span class="spacer"></span>
-      <button type="button" class="selectline">主模型：跟随当前模型 <span aria-hidden="true">▾</span></button>
+      <button type="button" class="selectline" data-toast="主模型跟随当前会话配置，原型中不可切换" title="原型演示：跟随当前会话配置">主模型：跟随当前模型 <span aria-hidden="true">▾</span></button>
     </div>
     <div class="pageinner">
       <div class="wb-grid">
