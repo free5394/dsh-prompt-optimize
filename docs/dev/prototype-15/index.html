@@ -1063,7 +1063,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
               <span class="hint" id="runHint">默认最短主路径</span>
             </div>
             <div class="actionrow" id="actionRun" hidden>
-              <button type="button" class="btn btn-danger" data-go="workbench-interrupted">■ 停止</button>
+<button type="button" class="btn btn-danger" data-action="stop-run">■ 停止</button>
               <span class="hint">正在流式生成 · 可随时停止</span>
             </div>
 
@@ -1282,18 +1282,36 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
       sampleCapLeft: '零 Token 一键示例',
       sampleCapRight: '零 Token 一键示例 · 不消耗 Token',
       emptyFoot: '提示：按 Ctrl+Enter 可直接开始优化',
-      sourceModel: '来源 · 模型生成', sourcePatch: '来源 · 补丁', sourceRewrite: '来源 · 评估重写',
-      nodeOriginal: '原文', nodeV1: 'v1 · 优化', nodeV2: 'v2 · 补丁', versionCount: '版本链 · 2 个版本',
+      sourceModel: '来源 · 模型生成', sourcePatch: '来源 · 补丁', sourceRewrite: '来源 · 评估重写', sourceIter: '来源 · 迭代',
+      sourceCopy: function (n) { return '来源 · 复制自原链 v' + n; },
+      nodeOriginal: '原文', nodeV1: 'v1 · 优化', nodeV1Copy: 'v1 · 复制', nodeV2: 'v2 · 补丁', versionCount: '版本链 · 2 个版本',
+      nodeLabelFor: function (n, kind) {
+        if (kind === 'iter') return 'v' + n + ' · 迭代';
+        if (kind === 'rewrite') return 'v' + n + ' · 重写';
+        if (kind === 'patch') return 'v' + n + ' · 补丁';
+        if (kind === 'copy') return 'v' + n + ' · 复制';
+        return 'v' + n + ' · 优化';
+      },
       copy: '复制', diff: 'Diff',
       thinkSummary: '思考过程 · 1,028 字 · 已折叠（流式时展开，不混入正文）',
       thinkBody: '原句只有意图，没有角色、受众和验收标准。先补角色与输出结构，再把三条需求拆成可测试的验收标准；对缺失信息标「假设」，不编造数据。',
       editBanner: '✎ 已微调 · 仅更新当前版本 · ', resetV1: '重置为生成原文',
       stopBanner: '已停止生成 · 已保留 62% 内容 · ', resume: '继续生成', stopTail: ' · 已用的 Token 不退回',
       iterPlaceholder: '输入本轮修改方向… 例如：再精简 30%', iterAria: '迭代意见', iterBtn: '继续优化',
+      iterCapPlaceholder: '已达 v6 上限，复制新链后可继续迭代', iterHistPlaceholder: '历史快照只读，复制新链后可继续迭代',
+      copyChainPlain: '复制为新链', copyChainBtn: function (v) { return '复制 ' + v + ' 为新链'; },
+      capTitle: '已达单链上限 v6', capBody: '共 6 个版本，不能继续迭代或生成 v7；复制任一版本为新链后可继续。', capCopyBtn: '复制 v6 为新链',
+      capToast: '已达单链上限 v6，请复制任一版本为新链',
+      copyToast: function (v) { return '已复制 v' + v + ' 为新链 v1 · 还可追加 5 个版本至 v6'; },
+      copyNote: function (from, remain) { return '新链 v1 · 复制自原链 v' + from + ' · 还可追加 ' + remain + ' 个版本至 v6'; },
+      copyHistoryHint: '历史快照只读 · 复制任一版本为新链后可继续迭代',
+      generatedToast: function (v, kind) { return '已生成 ' + v + ' · ' + kind; },
+      stopLanded: function (v) { return '已落盘为 ' + v + '（占 1 个版本号） · '; },
+      diffTitleFor: function (from, to) { return 'Diff · ' + from + ' → ' + to; },
       evalBtn: '发起评估', refillBtn: '回填到对话',
       resultAria: '优化结果正文', resultFootLeft: '本轮 1.2s · 1,205 Token · TTFT 0.38s', resultFootRight: '本地演示数据',
       diffTitleV1: 'Diff · 原文 → v1', diffTitleV2: 'Diff · v1 → v2', diffTitleMicro: 'Diff · 生成原文 → 已微调文本', diffNone: '没有差异',
-      runningTitle: '正在生成 v1 · 已接收 48%', runningFootLeft: '流式运行中 · 可展开思考过程', runningFootRight: '0.8s · 已用 640 Token', runningTime: '0.8s',
+    runningTitle: '正在生成 v1 · 已接收 48%', runningTitleFor: function (n) { return '正在生成 v' + n + ' · 已接收 48%'; }, runningFootLeft: '流式运行中 · 可展开思考过程', runningFootRight: '0.8s · 已用 640 Token', runningTime: '0.8s',
       errTitle: '优化失败：模型响应超时', errDesc: '30 秒内没有收到任何响应。已保留输入，可直接重试。', errCode: 'ERROR GATEWAY_TIMEOUT · 已重试 0 次 · 未消耗 Token', retry: '重试', details: '查看详情',
       judgeModel: '裁判模型', follow: '跟随主模型', overrideModel: '独立指定',
       levelAria: '评估档位', standard: '标准', strict: '严格', mult: '3× Judge', levelNote: '档位仅影响评估与对比，不改变提示词方向',
@@ -1306,7 +1324,10 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
       adviceHead: '改进建议 · 2 条', adviceHeadPartial: '改进建议 · 1 条（基于可用维度）', conflict: '冲突信号 · 0', stopSig: '停止信号 · 0',
       advices: ['补上「验收标准要可测试」：现在只有输出结构，没有判断标准。', '句子偏长：合并重复表述，保留验收标准。'], adviceBadges: ['高置信', '建议'],
       ppHead: 'patchPlan · 2 条 · 逐条勾选预览', preview: '预览 Diff', hidePreview: '收起预览', previewCap: '预览：v1 → v2（仅已勾选补丁）', previewEmpty: '先勾选至少一条补丁再预览。',
-      applyPatches: '一键应用补丁 → 生成新版本', selectedCount: function (n) { return '勾选 ' + n + ' / 2 · 将新建 v2'; },
+      applyPatches: '一键应用补丁 → 生成新版本',
+      selectedCount: function (n, target, atCap) { return atCap ? '已达 v6 上限 · 不可再生成新版本' : '勾选 ' + n + ' / 2 · 将新建 v' + target; },
+      previewCapFor: function (from, target) { return '预览：' + from + ' → v' + target + '（仅已勾选补丁）'; },
+      previewCapLimit: '预览：v1 + 已勾选补丁（已达上限，仅预览）',
       rewriteBtn: '基于评估结果定向重写 → 生成新版本',
       footStd: '评估 1.4s · 980 Token（1 次综合 Judge）', footStrict: '评估 2.1s · 2,806 Token（3× Judge）', footPartial: '评估 2.1s · 已用 1,870 Token（3× Judge，1 项超时）',
       footStale: '过期于 14:32 · 引用 v1', footDemo: '引用 v1 · 本地演示数据', footPartialRight: 'status: partial · 引用 v1', partialNote: '完整评估后才能生成补丁计划。',
@@ -1326,7 +1347,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
       tplDropEmpty: '当前提示词模式下没有匹配的模板。',
       runHints: { empty: '默认最短主路径', result: '继续优化或重新开始', evaluate: '可重新开始优化', compare: '可重新开始优化', error: '已保留输入，可直接重试', micro: '已就地更新当前版本', interrupted: '已保留部分内容', running: '正在流式生成' },
       histRanges: { all: '全部时间', today: '今天', yesterday: '昨天', week: '近 7 天' },
-      histFoot: function (n) { return '共 ' + n + ' 条 · 上限 100 条 · 隐私模式下不落盘'; },
+      histFoot: function (n) { return '共 ' + n + ' 条版本链 · 上限 100 条 · 隐私模式下不落盘'; },
       histEvalNone: '未评估',
       histEval: function (score, delta, ref) { return '评估 ' + score + ' · ' + delta + '（引用 ' + ref + '）'; },
       histSource: '来源 ',
@@ -1337,9 +1358,10 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
       histNoMatchTitle: '没有匹配的历史记录', histNoMatchSub: '换个关键词或时间范围试试。',
       histDetailAria: '历史记录详情', histListAria: '历史记录列表',
       histSrcModel: '模型生成', histSrcIter: '迭代', histSrcPatch: '补丁', histSrcRewrite: '评估重写',
-      sourceIter: '来源 · 迭代',
+      histSrcCopy: function (n) { return '复制自原链 v' + n; },
+      copyOnCard: '复制为新链',
       histNodeV2Rewrite: 'v2 · 重写', histNodeV2Iter: 'v2 · 迭代',
-      versionCountOf: function (n) { return '版本链 · ' + n + ' 个版本'; },
+      versionCountOf: function (n) { return '版本链 · ' + n + ' 个版本 · ' + (n >= 6 ? '已达上限 v6' : '还可追加 ' + (6 - n) + ' 个'); },
       histEvalTitle: '评估摘要',
       histEvalRef: function (ref) { return '评估引用 ' + ref; },
       histEvalDelta: function (d) { return '较原始提示词基线 ' + d; },
@@ -1357,18 +1379,36 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
       sampleCapLeft: 'Zero-token examples',
       sampleCapRight: 'Zero-token examples · no tokens used',
       emptyFoot: 'Tip: press Ctrl+Enter to start optimizing',
-      sourceModel: 'Source · Model generated', sourcePatch: 'Source · Patch', sourceRewrite: 'Source · Eval rewrite',
-      nodeOriginal: 'Original', nodeV1: 'v1 · Optimized', nodeV2: 'v2 · Patch', versionCount: 'Version chain · 2 versions',
+      sourceModel: 'Source · Model generated', sourcePatch: 'Source · Patch', sourceRewrite: 'Source · Eval rewrite', sourceIter: 'Source · Iteration',
+      sourceCopy: function (n) { return 'Source · Copied from original chain v' + n; },
+      nodeOriginal: 'Original', nodeV1: 'v1 · Optimized', nodeV1Copy: 'v1 · Copy', nodeV2: 'v2 · Patch', versionCount: 'Version chain · 2 versions',
+      nodeLabelFor: function (n, kind) {
+        if (kind === 'iter') return 'v' + n + ' · Iteration';
+        if (kind === 'rewrite') return 'v' + n + ' · Rewrite';
+        if (kind === 'patch') return 'v' + n + ' · Patch';
+        if (kind === 'copy') return 'v' + n + ' · Copy';
+        return 'v' + n + ' · Optimized';
+      },
       copy: 'Copy', diff: 'Diff',
       thinkSummary: 'Reasoning · 1,028 chars · collapsed (expands while streaming, kept out of output)',
       thinkBody: 'The original only states intent — no role, audience, or acceptance criteria. Add role and output structure first, then turn the three needs into testable acceptance criteria. Mark missing details as “assumption”; never invent data.',
       editBanner: '✎ Edited · updates the current version only · ', resetV1: 'Reset to generated text',
       stopBanner: 'Generation stopped · 62% kept · ', resume: 'Resume', stopTail: ' · Used tokens are not refunded',
       iterPlaceholder: 'Describe the change for this round… e.g. trim another 30%', iterAria: 'Iteration feedback', iterBtn: 'Keep optimizing',
+      iterCapPlaceholder: 'v6 limit reached — copy to a new chain to keep iterating', iterHistPlaceholder: 'Read-only history snapshot — copy to a new chain to keep iterating',
+      copyChainPlain: 'Copy to new chain', copyChainBtn: function (v) { return 'Copy ' + v + ' to new chain'; },
+      capTitle: 'v6 limit reached', capBody: 'This chain has 6 versions. You cannot iterate or create v7. Copy any version to a new chain to continue.', capCopyBtn: 'Copy v6 to new chain',
+      capToast: 'v6 limit reached — copy a version to a new chain to continue',
+      copyToast: function (v) { return 'Copied v' + v + ' as new chain v1 · 5 more versions available up to v6'; },
+      copyNote: function (from, remain) { return 'New chain v1 · Copied from original chain v' + from + ' · ' + remain + ' more versions available up to v6'; },
+      copyHistoryHint: 'History snapshot is read-only · Copy any version to a new chain to keep iterating',
+      generatedToast: function (v, kind) { return 'Created ' + v + ' · ' + kind; },
+      stopLanded: function (v) { return 'Saved as ' + v + ' (uses 1 version slot) · '; },
+      diffTitleFor: function (from, to) { return 'Diff · ' + from + ' → ' + to; },
       evalBtn: 'Run evaluation', refillBtn: 'Fill back to chat',
       resultAria: 'Optimized result body', resultFootLeft: 'This run 1.2s · 1,205 tokens · TTFT 0.38s', resultFootRight: 'Local demo data',
       diffTitleV1: 'Diff · Original → v1', diffTitleV2: 'Diff · v1 → v2', diffTitleMicro: 'Diff · Generated text → Edited text', diffNone: 'No differences',
-      runningTitle: 'Generating v1 · 48% received', runningFootLeft: 'Streaming · reasoning can be expanded', runningFootRight: '0.8s · 640 tokens used', runningTime: '0.8s',
+    runningTitle: 'Generating v1 · 48% received', runningTitleFor: function (n) { return 'Generating v' + n + ' · 48% received'; }, runningFootLeft: 'Streaming · reasoning can be expanded', runningFootRight: '0.8s · 640 tokens used', runningTime: '0.8s',
       errTitle: 'Optimization failed: model timed out', errDesc: 'No response within 30 seconds. Your input is kept — retry directly.', errCode: 'ERROR GATEWAY_TIMEOUT · 0 retries · 0 tokens used', retry: 'Retry', details: 'View details',
       judgeModel: 'Judge model', follow: 'Follow main model', overrideModel: 'Override',
       levelAria: 'Evaluation effort', standard: 'Standard', strict: 'Strict', mult: '3× Judge', levelNote: 'Effort only affects evaluation and comparison, not the prompt direction',
@@ -1381,7 +1421,10 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
       adviceHead: 'Suggestions · 2', adviceHeadPartial: 'Suggestions · 1 (from available dimensions)', conflict: 'Conflict signals · 0', stopSig: 'Stop signals · 0',
       advices: ['Add testable acceptance criteria: right now only the output structure is defined, with no pass criteria.', 'Sentences run long: merge repeated wording and keep the acceptance criteria.'], adviceBadges: ['High confidence', 'Suggestion'],
       ppHead: 'patchPlan · 2 items · tick to preview', preview: 'Preview Diff', hidePreview: 'Hide preview', previewCap: 'Preview: v1 → v2 (selected patches only)', previewEmpty: 'Tick at least one patch to preview.',
-      applyPatches: 'Apply patches → new version', selectedCount: function (n) { return n + ' / 2 selected · creates v2'; },
+      applyPatches: 'Apply patches → new version',
+      selectedCount: function (n, target, atCap) { return atCap ? 'v6 limit reached · no new version can be created' : n + ' / 2 selected · creates v' + target; },
+      previewCapFor: function (from, target) { return 'Preview: ' + from + ' → v' + target + ' (selected patches only)'; },
+      previewCapLimit: 'Preview: v1 + selected patches (limit reached, preview only)',
       rewriteBtn: 'Rewrite from evaluation → new version',
       footStd: 'Evaluated in 1.4s · 980 tokens (1 comprehensive Judge)', footStrict: 'Evaluated in 2.1s · 2,806 tokens (3× Judge)', footPartial: 'Evaluated in 2.1s · 1,870 tokens used (3× Judge, 1 timed out)',
       footStale: 'Stale since 14:32 · refers to v1', footDemo: 'Refers to v1 · local demo data', footPartialRight: 'status: partial · refers to v1', partialNote: 'A patch plan is available only after a complete evaluation.',
@@ -1401,7 +1444,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
       tplDropEmpty: 'No matching templates for this prompt type.',
       runHints: { empty: 'Default shortest path', result: 'Keep optimizing or start over', evaluate: 'You can start optimizing again', compare: 'You can start optimizing again', error: 'Input kept — retry directly', micro: 'Current version updated in place', interrupted: 'Partial content kept', running: 'Streaming' },
       histRanges: { all: 'All time', today: 'Today', yesterday: 'Yesterday', week: 'Last 7 days' },
-      histFoot: function (n) { return n + (n === 1 ? ' entry' : ' entries') + ' · limit 100 · not saved in privacy mode'; },
+      histFoot: function (n) { return n + (n === 1 ? ' version chain' : ' version chains') + ' · limit 100 · not saved in privacy mode'; },
       histEvalNone: 'Not evaluated',
       histEval: function (score, delta, ref) { return 'Eval ' + score + ' · ' + delta + ' (refers to ' + ref + ')'; },
       histSource: 'Source: ',
@@ -1412,9 +1455,10 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
       histNoMatchTitle: 'No matching history', histNoMatchSub: 'Try another keyword or time range.',
       histDetailAria: 'History entry details', histListAria: 'History list',
       histSrcModel: 'Model generated', histSrcIter: 'Iteration', histSrcPatch: 'Patch', histSrcRewrite: 'Eval rewrite',
-      sourceIter: 'Source · Iteration',
+      histSrcCopy: function (n) { return 'Copied from original chain v' + n; },
+      copyOnCard: 'Copy to new chain',
       histNodeV2Rewrite: 'v2 · Rewrite', histNodeV2Iter: 'v2 · Iteration',
-      versionCountOf: function (n) { return 'Version chain · ' + n + (n === 1 ? ' version' : ' versions'); },
+      versionCountOf: function (n) { return 'Version chain · ' + n + (n === 1 ? ' version' : ' versions') + ' · ' + (n >= 6 ? 'v6 limit reached' : (6 - n) + ' more available'); },
       histEvalTitle: 'Evaluation summary',
       histEvalRef: function (ref) { return 'Evaluation refers to ' + ref; },
       histEvalDelta: function (d) { return 'vs. original prompt baseline ' + d; },
@@ -1544,6 +1588,8 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
     'workbench-result': { screen: 'workbench', tab: 'iteration', flags: ['result'], nav: 'workbench' },
     'workbench-running': { screen: 'workbench', tab: 'iteration', flags: ['running'], nav: 'workbench' },
     'workbench-interrupted': { screen: 'workbench', tab: 'iteration', flags: ['interrupted'], nav: 'workbench' },
+    'workbench-limit': { screen: 'workbench', tab: 'iteration', flags: ['result'], nav: 'workbench' },
+    'workbench-copied': { screen: 'workbench', tab: 'iteration', flags: ['result'], nav: 'workbench' },
     'workbench-micro': { screen: 'workbench', tab: 'iteration', flags: ['micro'], nav: 'workbench' },
     'evaluate': { screen: 'workbench', tab: 'evaluate', flags: ['eval'], nav: 'workbench' },
     'evaluate-stale': { screen: 'workbench', tab: 'evaluate', flags: ['eval', 'stale'], nav: 'workbench' },
@@ -1708,33 +1754,199 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
     }
   })();
 
+  var MAX_VERSIONS = 6;
+  var runTimer = null;
+  var chainSeq = 0;
+  var demoSeconds = 23 * 3600 + 59 * 60;
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function nextDemoTime() {
+    demoSeconds++;
+    var s = demoSeconds % 86400;
+    return HIST_TODAY + ' ' + pad2(Math.floor(s / 3600)) + ':' + pad2(Math.floor((s % 3600) / 60)) + ':' + pad2(s % 60);
+  }
+  function nextChainId() { chainSeq++; return 'workbench-chain-' + chainSeq; }
+  function cloneText(text) { return text && typeof text === 'object' ? { zh: text.zh, en: text.en } : text; }
+  function cloneVersion(ver) { return JSON.parse(JSON.stringify(ver)); }
   function editedText(l) { var d = DEMO[l]; return d.v1.replace(d.editTarget, d.editTarget + d.editInsert); }
+  function activeVersion(n) {
+    if (!state.chain) return null;
+    for (var i = 0; i < state.chain.versions.length; i++) if (state.chain.versions[i].n === n) return state.chain.versions[i];
+    return null;
+  }
+  function rawVersionText(ver, l) {
+    if (!ver) return '';
+    if (typeof ver.text === 'string') return ver.text;
+    return (ver.text && (ver.text[l] || ver.text.zh)) || '';
+  }
+  function versionDisplayText(ver, l) {
+    if (!ver) return '';
+    var raw = rawVersionText(ver, l);
+    if (ver.n === 1 && state.chain && state.chain.versions && state.chain.versions[0] === ver) {
+      if (state.editedV1 !== null) raw = state.editedV1;
+      else if (state.microEdited) raw = editedText(l);
+    }
+    if (ver.interrupted) {
+      var cut = Math.max(1, Math.floor(raw.length * 0.62));
+      return raw.slice(0, cut) + '\n' + (l === 'en' ? '...' : '……');
+    }
+    return raw;
+  }
   function currentV1() {
+    if (state.historyLoad) {
+      var hv = histVersion(state.historyLoad.record, 1);
+      if (hv) return versionDisplayText(hv, lang);
+    }
+    if (state.chain && state.chain.versions[0]) return versionDisplayText(state.chain.versions[0], lang);
     if (state.editedV1 !== null) return state.editedV1;
     return state.microEdited ? editedText(lang) : D().v1;
   }
   function getOriginal() {
     if (state.historyLoad) return state.historyLoad.record.original[lang];
+    if (state.chain && state.chain.original) return state.chain.original[lang];
     return state.originalOverride || D().original;
+  }
+  function insertPromptBlocks(base, l, blocks) {
+    if (!blocks.length) return base;
+    var block = blocks.join('\n\n'), marker = DEMO[l].outputMarker, pos = base.indexOf(marker);
+    if (pos !== -1) return base.slice(0, pos) + block + '\n\n' + base.slice(pos);
+    return base + '\n\n' + block;
   }
   function buildV2(l, ids) {
     var d = DEMO[l];
     var blocks = d.patches.filter(function (p) { return ids.indexOf(p.id) !== -1; }).map(function (p) { return p.block; });
-    if (!blocks.length) return d.v1;
-    return d.v1.replace(d.outputMarker, blocks.join('\n\n') + '\n\n' + d.outputMarker);
+    return insertPromptBlocks(d.v1, l, blocks);
   }
   function getV2() { return buildV2(lang, state.v2Selected); }
+  function iterationOutput(base, l, note, targetN) {
+    var feedback = (note || '').trim();
+    if (!feedback) feedback = l === 'en' ? 'Continue converging from the previous result; keep every requirement actionable and testable.' : '在上一轮结果上继续收敛，保持每条要求可执行、可验证。';
+    var block = l === 'en'
+      ? '[Iteration ' + targetN + ']\n- Adjustment from this round\'s feedback: ' + feedback + '\n- Keep the confirmed structure, constraints, and acceptance criteria; do not add facts that were not provided.'
+      : '【第 ' + targetN + ' 版迭代】\n- 按本轮意见调整：' + feedback + '\n- 保留已确认的结构、约束与验收标准，不引入未提供的信息。';
+    return insertPromptBlocks(base, l, [block]);
+  }
+  function patchOutput(base, l, ids, targetN) {
+    if (!ids.length) return base;
+    var d = DEMO[l];
+    var blocks = d.patches.filter(function (p) { return ids.indexOf(p.id) !== -1; }).map(function (p) { return p.block; }).filter(function (b) { return base.indexOf(b) === -1; });
+    if (blocks.length) return insertPromptBlocks(base, l, blocks);
+    var review = l === 'en'
+      ? '[Patch review · v' + targetN + ']\nRe-checked the selected evaluation patches; the acceptance criteria and edge cases are already covered.'
+      : '【补丁复核 · v' + targetN + '】\n已按所选评估补丁复核当前版本，验收标准与边界条件均已覆盖。';
+    return insertPromptBlocks(base, l, [review]);
+  }
+  function rewriteOutput(base, l, targetN) {
+    var block = l === 'en'
+      ? '[Evaluation rewrite · v' + targetN + ']\nTighten wording around the evaluation findings: make each acceptance criterion testable, remove repetition, and keep missing information marked as assumptions.'
+      : '【评估重写 · v' + targetN + '】\n围绕评估发现收紧表述：让每条验收标准可测试，删除重复措辞，缺失信息继续标为「假设」。';
+    return insertPromptBlocks(base, l, [block]);
+  }
+  function transformKind(base, l, kind, note, targetN) {
+    if (kind === 'iter') return iterationOutput(base, l, note, targetN);
+    if (kind === 'patch') return patchOutput(base, l, ['acceptance', 'edges'], targetN);
+    if (kind === 'rewrite') return rewriteOutput(base, l, targetN);
+    return base;
+  }
+  function deriveTextFromRaw(raw, kind, note, targetN) {
+    if (raw && typeof raw === 'object') {
+      return { zh: transformKind(raw.zh, 'zh', kind, note && note.zh, targetN), en: transformKind(raw.en, 'en', kind, note && note.en, targetN) };
+    }
+    return transformKind(raw, lang, kind, note && (note[lang] || note.zh), targetN);
+  }
+  function deriveActiveText(ver, kind, note, targetN) {
+    if (!ver) return '';
+    var edited = ver.n === 1 && (state.editedV1 !== null || state.microEdited);
+    if (ver.text && typeof ver.text === 'object' && !ver.interrupted && !edited) return deriveTextFromRaw(ver.text, kind, note, targetN);
+    return transformKind(versionDisplayText(ver, lang), lang, kind, note && (note[lang] || note.zh), targetN);
+  }
   function getCurrentText() {
     if (state.historyLoad) {
       var rec = state.historyLoad.record;
       if (state.currentVersion === 'original') return rec.original[lang];
       var n = parseInt(state.currentVersion.slice(1), 10) || state.historyLoad.version;
       var hv = histVersion(rec, n);
-      return hv ? hv.text[lang] : rec.original[lang];
+      return hv ? versionDisplayText(hv, lang) : rec.original[lang];
     }
     if (state.currentVersion === 'original') return getOriginal();
-    if (state.currentVersion === 'v2') return getV2();
+    var n2 = parseInt(state.currentVersion.slice(1), 10);
+    var cv = activeVersion(n2);
+    if (cv) return versionDisplayText(cv, lang);
     return currentV1();
+  }
+  function chainAtCap() { return !!(state.chain && state.chain.versions.length >= MAX_VERSIONS); }
+  function appendActiveVersion(kind, text, extra) {
+    var chain = state.chain;
+    if (!chain || chain.versions.length >= MAX_VERSIONS) return null;
+    var n = chain.versions.length + 1;
+    var ver = { n: n, kind: kind, time: nextDemoTime(), text: cloneText(text) };
+    if (extra) for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) ver[k] = extra[k];
+    chain.versions.push(ver);
+    if (!chain.created) chain.created = ver.time;
+    syncChainToHistory();
+    state.currentVersion = 'v' + n;
+    return ver;
+  }
+  function syncChainToHistory() {
+    var ch = state.chain;
+    if (!ch || !ch.id || !ch.versions.length) return;
+    var rec = null;
+    for (var i = 0; i < state.historyItems.length; i++) if (state.historyItems[i].id === ch.id) rec = state.historyItems[i];
+    if (!rec) {
+      rec = { id: ch.id, templateId: ch.templateId || 'general', promptType: ch.promptType || 'user', created: ch.created || ch.versions[0].time, original: cloneText(ch.original), versions: [], evaluation: null };
+      state.historyItems.unshift(rec);
+    } else {
+      rec.templateId = ch.templateId || rec.templateId;
+      rec.promptType = ch.promptType || rec.promptType;
+      rec.original = cloneText(ch.original);
+    }
+    rec.versions = JSON.parse(JSON.stringify(ch.versions));
+    while (state.historyItems.length > 100) state.historyItems.pop();
+  }
+  function buildLimitVersions() {
+    var list = [{ n: 1, kind: 'model', time: nextDemoTime(), text: { zh: DEMO.zh.v1, en: DEMO.en.v1 } }];
+    var steps = [
+      { kind: 'iter', note: { zh: '补充可测试的验收标准', en: 'Add testable acceptance criteria' } },
+      { kind: 'patch' },
+      { kind: 'rewrite' },
+      { kind: 'iter', note: { zh: '压缩重复措辞，保留全部约束', en: 'Trim repeated wording while keeping every constraint' } },
+      { kind: 'patch' }
+    ];
+    for (var i = 0; i < steps.length; i++) {
+      var prev = list[list.length - 1], step = steps[i], target = prev.n + 1;
+      var ver = { n: target, kind: step.kind, time: nextDemoTime(), text: deriveTextFromRaw(prev.text, step.kind, step.note, target) };
+      if (step.note) ver.note = cloneText(step.note);
+      list.push(ver);
+    }
+    return list;
+  }
+  function makeSceneChain(name) {
+    var chain = { id: null, original: { zh: DEMO.zh.original, en: DEMO.en.original }, versions: [], templateId: 'general', promptType: state.promptMode, copiedFrom: null, created: null };
+    if (name === 'workbench-empty' || name === 'workbench-running') return chain;
+    if (name === 'workbench-limit') {
+      chain.versions = buildLimitVersions();
+      chain.created = chain.versions[0].time;
+      return chain;
+    }
+    if (name === 'workbench-copied') {
+      var limit = buildLimitVersions();
+      chain.versions = [{ n: 1, kind: 'copy', copyFrom: 4, time: nextDemoTime(), text: cloneText(limit[3].text) }];
+      chain.copiedFrom = 4;
+      chain.created = chain.versions[0].time;
+      return chain;
+    }
+    if (name === 'workbench-interrupted') {
+      chain.versions = [{ n: 1, kind: 'model', time: nextDemoTime(), text: { zh: DEMO.zh.v1, en: DEMO.en.v1 }, interrupted: true }];
+      chain.created = chain.versions[0].time;
+      return chain;
+    }
+    var v1 = { n: 1, kind: 'model', time: nextDemoTime(), text: { zh: DEMO.zh.v1, en: DEMO.en.v1 } };
+    chain.versions.push(v1);
+    var evalOnly = ['evaluate', 'evaluate-stale', 'evaluate-partial', 'patch-preview'].indexOf(name) !== -1;
+    if (!evalOnly) {
+      chain.versions.push({ n: 2, kind: 'patch', time: nextDemoTime(), text: { zh: buildV2('zh', ['acceptance', 'edges']), en: buildV2('en', ['acceptance', 'edges']) } });
+    }
+    chain.created = v1.time;
+    return chain;
   }
   function matchFlags(spec, flags) {
     if (!spec) return true;
@@ -1811,7 +2023,9 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
     var t = T(), d = D();
     var lines = d.v1.split('\n');
     var head = lines.slice(0, Math.min(8, lines.length)).join('\n');
-    return '<div class="pane"><div class="runhead"><span class="spinner" aria-hidden="true"></span><strong>' + esc(t.runningTitle) + '</strong><span class="grow"></span><span>' + esc(t.runningTime) + '</span></div>' +
+    var runN = state.pendingRun && (state.pendingRun.type === 'iter' || state.pendingRun.type === 'resume') && state.pendingRun.n ? state.pendingRun.n : 1;
+    var runTitle = runN > 1 ? t.runningTitleFor(runN) : t.runningTitle;
+    return '<div class="pane"><div class="runhead"><span class="spinner" aria-hidden="true"></span><strong>' + esc(runTitle) + '</strong><span class="grow"></span><span>' + esc(t.runningTime) + '</span></div>' +
       '<div class="progressbar" role="progressbar" aria-valuenow="48" aria-valuemin="0" aria-valuemax="100"><i></i></div>' +
       '<div class="streamtext" aria-live="polite">' + esc(head) + '\n' + (lang === 'en' ? '...' : '……') + '<span class="caret"></span></div>' +
       '<div class="panefoot"><span>' + esc(t.runningFootLeft) + '</span><span>' + esc(t.runningFootRight) + '</span></div></div>';
@@ -1832,27 +2046,27 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
   }
   function histLatest(rec) { return rec.versions[rec.versions.length - 1]; }
   function fmtDelta(d) { return (d >= 0 ? '+' : '') + d; }
-  function histSourceLabel(kind) {
+  function histSourceLabel(ver) {
     var t = T();
-    if (kind === 'iter') return t.histSrcIter;
-    if (kind === 'patch') return t.histSrcPatch;
-    if (kind === 'rewrite') return t.histSrcRewrite;
+    if (ver.kind === 'iter') return t.histSrcIter;
+    if (ver.kind === 'patch') return t.histSrcPatch;
+    if (ver.kind === 'rewrite') return t.histSrcRewrite;
+    if (ver.kind === 'copy') return t.histSrcCopy(ver.copyFrom || 1);
     return t.histSrcModel;
   }
-  function histSourceInline(kind) {
+  function histSourceInline(ver) {
     var t = T();
-    if (kind === 'iter') return t.sourceIter;
-    if (kind === 'patch') return t.sourcePatch;
-    if (kind === 'rewrite') return t.sourceRewrite;
+    if (ver.kind === 'iter') return t.sourceIter;
+    if (ver.kind === 'patch') return t.sourcePatch;
+    if (ver.kind === 'rewrite') return t.sourceRewrite;
+    if (ver.kind === 'copy') return t.sourceCopy(ver.copyFrom || 1);
     return t.sourceModel;
   }
-  function histSourceClass(kind) { return 'histsrc-' + (kind === 'iter' || kind === 'patch' || kind === 'rewrite' ? kind : 'model'); }
+  function histSourceClass(kind) { return 'histsrc-' + (kind === 'iter' || kind === 'patch' || kind === 'rewrite' || kind === 'copy' ? kind : 'model'); }
   function histNodeLabel(ver) {
     var t = T();
-    if (ver.n === 1) return t.nodeV1;
-    if (ver.kind === 'rewrite') return t.histNodeV2Rewrite;
-    if (ver.kind === 'iter') return t.histNodeV2Iter;
-    return t.nodeV2;
+    if (ver.n === 1) return ver.kind === 'copy' ? t.nodeV1Copy : t.nodeV1;
+    return t.nodeLabelFor(ver.n, ver.kind);
   }
   function histTemplateName(rec) {
     var tpl = findTemplate(rec.templateId);
@@ -1862,7 +2076,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
   function histMetaText(rec) {
     var t = T(), latest = histLatest(rec);
     var ev = rec.evaluation ? t.histEval(rec.evaluation.score, fmtDelta(rec.evaluation.delta), rec.evaluation.ref) : t.histEvalNone;
-    return ev + ' · ' + t.histSource + histSourceLabel(latest.kind);
+    return ev + ' · ' + t.histSource + histSourceLabel(latest);
   }
   function histStamp(str) {
     var p = str.split(/[\/ :]/).map(Number);
@@ -1873,7 +2087,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
     ['zh', 'en'].forEach(function (l) {
       if (tpl) parts.push(tpl.name[l], tpl.desc[l]);
       parts.push(rec.original[l], UI[l].tplPromptLabels[rec.promptType]);
-      rec.versions.forEach(function (v) { parts.push(v.text[l]); if (v.note) parts.push(v.note[l]); });
+      rec.versions.forEach(function (v) { parts.push(rawVersionText(v, l)); if (v.note) parts.push(typeof v.note === 'string' ? v.note : (v.note[l] || v.note.zh || '')); });
     });
     return parts.join('\n').toLowerCase();
   }
@@ -1908,12 +2122,14 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
   }
   function histVersionHtml(rec, ver) {
     var t = T();
-    var note = ver.note ? '<div class="histnote"><div class="histlabel">' + esc(t.histNoteLabel) + '</div><div class="histnotetext">' + esc(ver.note[lang]) + '</div></div>' : '';
+    var noteText = ver.note ? (typeof ver.note === 'string' ? ver.note : (ver.note[lang] || ver.note.zh || '')) : '';
+    var note = noteText ? '<div class="histnote"><div class="histlabel">' + esc(t.histNoteLabel) + '</div><div class="histnotetext">' + esc(noteText) + '</div></div>' : '';
     var verEval = rec.evaluation && rec.evaluation.ref === 'v' + ver.n ? '<span class="histveval">' + esc(t.histVerEval(rec.evaluation.score, fmtDelta(rec.evaluation.delta))) + '</span>' : '';
     return '<article class="histvcard" data-history-version="' + ver.n + '">' +
-      '<header class="histvhead"><div class="histvleft"><span class="histver">v' + ver.n + '</span><span class="histsrc ' + histSourceClass(ver.kind) + '">' + esc(histSourceLabel(ver.kind)) + '</span><time class="histvtime">' + esc(ver.time) + '</time>' + verEval + '</div>' +
-      '<button type="button" class="histuse" data-history-use="' + esc(rec.id) + '" data-use-version="' + ver.n + '">' + esc(t.histUse) + '</button></header>' +
-      note + '<div class="histlabel">' + esc(t.histOutLabel) + '</div><div class="histfulltext">' + esc(ver.text[lang]) + '</div></article>';
+      '<header class="histvhead"><div class="histvleft"><span class="histver">v' + ver.n + '</span><span class="histsrc ' + histSourceClass(ver.kind) + '">' + esc(histSourceLabel(ver)) + '</span><time class="histvtime">' + esc(ver.time) + '</time>' + verEval + '</div>' +
+      '<span class="histvacts"><button type="button" class="histcopy" data-history-copy="' + esc(rec.id) + '" data-copy-version="' + ver.n + '">' + esc(t.copyOnCard) + '</button>' +
+      '<button type="button" class="histuse" data-history-use="' + esc(rec.id) + '" data-use-version="' + ver.n + '">' + esc(t.histUse) + '</button></span></header>' +
+      note + '<div class="histlabel">' + esc(t.histOutLabel) + '</div><div class="histfulltext">' + esc(versionDisplayText(ver, lang)) + '</div></article>';
   }
   function histDetailHtml(rec) {
     var t = T();
@@ -2013,6 +2229,11 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
       '<div class="histevalinfo"><div class="scorelabel">' + esc(t.histEvalTitle) + '</div><div class="scorestatus">' + esc(t.histEvalRef(ev.ref)) + ' <span class="badge badge-ok">' + esc(delta) + '</span></div><div class="scoremeta">' + esc(t.histEvalDelta(delta)) + '</div></div></div>' +
       '<p class="setnote">' + esc(t.histEvalNote) + '</p><div class="panefoot"><span>' + esc(t.histEvalTitle) + '</span><span>' + esc(t.resultFootRight) + '</span></div></div>';
   }
+  function capBannerHtml() {
+    var t = T();
+    return '<div class="banner banner-info chainlimit" id="chainLimit" role="status"><span class="chainlimit-text"><strong>' + esc(t.capTitle) + '</strong> · ' + esc(t.capBody) + '</span>' +
+      '<button type="button" class="btn btn-xs btn-primary" data-action="copy-chain" data-copy-version="' + MAX_VERSIONS + '">' + esc(t.capCopyBtn) + '</button></div>';
+  }
   function renderHistoryResult(v) {
     var t = T(), h = state.historyLoad, rec = h.record, cur = state.currentVersion;
     var curVer = cur === 'original' ? null : histVersion(rec, parseInt(cur.slice(1), 10));
@@ -2021,29 +2242,30 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
       var on = cur === id;
       return '<button type="button" class="vnode' + (on ? ' is-active' : '') + '" data-version="' + id + '" aria-pressed="' + on + '"' + (on ? ' aria-current="true"' : '') + '>' + esc(label) + '</button>';
     };
-    var countText = t.versionCountOf(rec.versions.length);
+    var countText = t.versionCountOf(rec.versions.length), atCap = rec.versions.length >= MAX_VERSIONS;
     var chain = node('original', t.nodeOriginal);
     rec.versions.forEach(function (ver) {
-      chain += '<span class="varrow" aria-hidden="true">→</span>' + node('v' + ver.n, histNodeLabel(ver)) + '<span class="origin">' + esc(histSourceInline(ver.kind)) + '</span>';
+      chain += '<span class="varrow" aria-hidden="true">→</span>' + node('v' + ver.n, histNodeLabel(ver)) + '<span class="origin">' + esc(histSourceInline(ver)) + '</span>';
     });
+    var copyLabel = cur === 'original' ? t.copyChainPlain : t.copyChainBtn('v' + curVer.n);
     var verline = '<div class="verline"><div class="verchain" role="group" aria-label="' + esc(countText) + '">' + chain + '<span class="varstate">' + esc(countText) + '</span></div>' +
-      '<span class="push"><button type="button" class="btn btn-xs" data-action="copy-result">' + esc(t.copy) + '</button>' +
+      '<span class="push"><button type="button" class="btn btn-xs btn-copy-chain" data-action="copy-chain"' + (cur === 'original' ? ' disabled' : ' data-copy-version="' + curVer.n + '"') + '>' + esc(copyLabel) + '</button>' +
+      '<button type="button" class="btn btn-xs" data-action="copy-result">' + esc(t.copy) + '</button>' +
       '<button type="button" class="btn btn-xs" data-action="toggle-diff" aria-expanded="' + state.diffOpen + '"' + (cur === 'original' ? ' disabled' : '') + '>' + esc(t.diff) + '</button></span></div>';
+    var notice = atCap ? capBannerHtml() : '<div class="banner banner-neutral chaincopyhint" role="note">' + esc(t.copyHistoryHint) + '</div>';
     var diffBlock = '';
     if (state.diffOpen && cur !== 'original') {
-      if (cur === 'v1') diffBlock = diffHtml(rec.original[lang], histVersion(rec, 1).text[lang], t.diffTitleV1);
-      else {
-        var prev = histVersion(rec, curVer.n - 1);
-        diffBlock = diffHtml(prev ? prev.text[lang] : rec.original[lang], curVer.text[lang], t.diffTitleV2);
-      }
+      var prev = curVer.n > 1 ? histVersion(rec, curVer.n - 1) : null;
+      diffBlock = diffHtml(prev ? rawVersionText(prev, lang) : rec.original[lang], rawVersionText(curVer, lang), t.diffTitleFor(prev ? 'v' + prev.n : t.nodeOriginal, 'v' + curVer.n));
     }
-    var text = cur === 'original' ? rec.original[lang] : curVer.text[lang];
+    var text = cur === 'original' ? rec.original[lang] : rawVersionText(curVer, lang);
     var iterTpl = findTemplate(state.iterTemplate[state.promptMode]);
-    return '<div class="pane">' + verline + diffBlock +
+    var dis = ' disabled';
+    return '<div class="pane">' + verline + notice + diffBlock +
       '<div class="resulttext" id="resultText" contenteditable="false" spellcheck="false" role="textbox" aria-multiline="true" aria-readonly="true" aria-label="' + esc(t.resultAria) + '">' + esc(text) + '</div>' +
-      '<div class="iter-tplrow"><button type="button" class="selectline" id="iterTemplateBtn" data-tpl-drop="iter" aria-label="' + esc(t.tplPickIterAria) + '"><span id="iterTemplateLabel">' + esc(t.tplIterPrefix + (iterTpl ? iterTpl.name[lang] : '')) + '</span> <span aria-hidden="true">▾</span></button></div>' +
-      '<div class="iterline"><input type="text" id="iterInput" value="' + esc(state.iterationNote) + '" placeholder="' + esc(t.iterPlaceholder) + '" aria-label="' + esc(t.iterAria) + '"></div>' +
-      '<div class="result-actions"><button type="button" class="btn" data-action="iterate">' + esc(t.iterBtn) + '</button>' +
+      '<div class="iter-tplrow"><button type="button" class="selectline" id="iterTemplateBtn" data-tpl-drop="iter" aria-label="' + esc(t.tplPickIterAria) + '"' + dis + '><span id="iterTemplateLabel">' + esc(t.tplIterPrefix + (iterTpl ? iterTpl.name[lang] : '')) + '</span> <span aria-hidden="true">▾</span></button></div>' +
+      '<div class="iterline"><input type="text" id="iterInput" value="' + esc(state.iterationNote) + '" placeholder="' + esc(atCap ? t.iterCapPlaceholder : t.iterHistPlaceholder) + '" aria-label="' + esc(t.iterAria) + '"' + dis + '></div>' +
+      '<div class="result-actions"><button type="button" class="btn" data-action="iterate"' + dis + '>' + esc(t.iterBtn) + '</button>' +
       '<button type="button" class="btn" data-go="evaluate">' + esc(t.evalBtn) + '</button><span class="sp"></span>' +
       '<button type="button" class="btn btn-primary" data-go="confirm-refill">' + esc(t.refillBtn) + '</button></div>' +
       '<div class="panefoot"><span>' + esc(t.histSnapshotFoot(cur)) + '</span><span>' + esc(t.resultFootRight) + '</span></div></div>';
@@ -2051,55 +2273,70 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
 
   function renderResult(v) {
     if (state.historyLoad) return renderHistoryResult(v);
-    var t = T(), d = D();
-    var flags = v.flags;
-    var interrupted = flags.indexOf('interrupted') !== -1;
-    var micro = state.microEdited || flags.indexOf('micro') !== -1;
+    var t = T(), flags = v.flags;
+    var chain = state.chain || { versions: [], original: { zh: DEMO.zh.original, en: DEMO.en.original }, copiedFrom: null };
     var cur = state.currentVersion;
-    var v2SourceText = state.v2Source === 'rewrite' ? t.sourceRewrite : t.sourcePatch;
+    var curVer = cur === 'original' ? null : activeVersion(parseInt(cur.slice(1), 10));
+    if (cur !== 'original' && !curVer) {
+      var last = chain.versions[chain.versions.length - 1];
+      cur = last ? 'v' + last.n : 'original';
+      state.currentVersion = cur;
+      curVer = last || null;
+    }
+    var interrupted = !!(curVer && curVer.interrupted);
+    var micro = cur === 'v1' && (state.microEdited || flags.indexOf('micro') !== -1);
+    var atCap = chain.versions.length >= MAX_VERSIONS;
+    var countText = t.versionCountOf(chain.versions.length);
     var node = function (id, label) {
       var on = cur === id;
       return '<button type="button" class="vnode' + (on ? ' is-active' : '') + '" data-version="' + id + '" aria-pressed="' + on + '"' + (on ? ' aria-current="true"' : '') + '>' + esc(label) + '</button>';
     };
-    var verline = '<div class="verline"><div class="verchain" role="group" aria-label="' + esc(t.versionCount) + '">' +
-      node('original', t.nodeOriginal) + '<span class="varrow" aria-hidden="true">→</span>' +
-      node('v1', t.nodeV1) + '<span class="origin">' + esc(t.sourceModel) + '</span>' +
-      '<span class="varrow" aria-hidden="true">→</span>' + node('v2', t.nodeV2) + '<span class="origin">' + esc(v2SourceText) + '</span>' +
-      '<span class="varstate">' + esc(t.versionCount) + '</span></div>' +
-      '<span class="push"><button type="button" class="btn btn-xs" data-action="copy-result">' + esc(t.copy) + '</button>' +
+    var nodes = node('original', t.nodeOriginal);
+    chain.versions.forEach(function (ver) {
+      nodes += '<span class="varrow" aria-hidden="true">→</span>' + node('v' + ver.n, histNodeLabel(ver)) + '<span class="origin">' + esc(histSourceInline(ver)) + '</span>';
+    });
+    var copyLabel = cur === 'original' ? t.copyChainPlain : t.copyChainBtn('v' + curVer.n);
+    var verline = '<div class="verline"><div class="verchain" role="group" aria-label="' + esc(countText) + '">' + nodes +
+      '<span class="varstate">' + esc(countText) + '</span></div>' +
+      '<span class="push"><button type="button" class="btn btn-xs btn-copy-chain" data-action="copy-chain"' + (cur === 'original' ? ' disabled' : ' data-copy-version="' + curVer.n + '"') + '>' + esc(copyLabel) + '</button>' +
+      '<button type="button" class="btn btn-xs" data-action="copy-result">' + esc(t.copy) + '</button>' +
       '<button type="button" class="btn btn-xs" data-action="toggle-diff" aria-expanded="' + (state.diffOpen || flags.indexOf('diff') !== -1) + '"' + (cur === 'original' ? ' disabled' : '') + '>' + esc(t.diff) + '</button></span></div>';
+    var notice = atCap ? capBannerHtml() : (chain.copiedFrom && chain.versions.length === 1 ? '<div class="banner banner-info chaincopy" role="note">' + esc(t.copyNote(chain.copiedFrom, MAX_VERSIONS - 1)) + '</div>' : '');
 
     var diffOpen = state.diffOpen || flags.indexOf('diff') !== -1;
     var diffBlock = '';
     if (diffOpen && cur !== 'original') {
-      if (micro) diffBlock = diffHtml(d.v1, currentV1(), t.diffTitleMicro);
-      else if (cur === 'v2') diffBlock = diffHtml(d.v1, getV2(), t.diffTitleV2);
-      else diffBlock = diffHtml(getOriginal(), d.v1, t.diffTitleV1);
+      if (micro) diffBlock = diffHtml(rawVersionText(curVer, lang), versionDisplayText(curVer, lang), t.diffTitleMicro);
+      else {
+        var prev = curVer.n > 1 ? activeVersion(curVer.n - 1) : null;
+        diffBlock = diffHtml(prev ? versionDisplayText(prev, lang) : getOriginal(), versionDisplayText(curVer, lang), t.diffTitleFor(prev ? 'v' + prev.n : t.nodeOriginal, 'v' + curVer.n));
+      }
     }
 
     var banner = '<div class="editbanner" id="editBanner"' + (micro ? '' : ' hidden') + '>' + esc(t.editBanner) + '<button type="button" class="linkbtn" data-action="reset-v1">' + esc(t.resetV1) + '</button></div>' +
-      (interrupted ? '<div class="banner banner-warn">' + esc(t.stopBanner) + '<button type="button" class="linkbtn" data-go="workbench-result">' + esc(t.resume) + '</button>' + esc(t.stopTail) + '</div>' : '');
+      (interrupted ? '<div class="banner banner-warn">' + esc(t.stopBanner) + esc(curVer ? t.stopLanded('v' + curVer.n) : '') + '<button type="button" class="linkbtn" data-action="resume-run">' + esc(t.resume) + '</button>' + esc(t.stopTail) + '</div>' : '');
 
-    var text = cur === 'original' ? getOriginal() : cur === 'v2' ? getV2() : currentV1();
+    var text = cur === 'original' ? getOriginal() : versionDisplayText(curVer, lang);
     var editable = cur === 'v1' && !interrupted;
     var bodyHtml;
-    if (interrupted) {
+    if (interrupted && curVer && !curVer.interrupted) {
       var cut = Math.floor(text.length * 0.62);
       bodyHtml = esc(text.slice(0, cut)) + '\n' + (lang === 'en' ? '...' : '……');
     } else if (micro) {
-      bodyHtml = highlightEdits(d.v1, text);
+      bodyHtml = highlightEdits(rawVersionText(curVer, lang), text);
     } else {
       bodyHtml = esc(text);
     }
     var iterTpl = findTemplate(state.iterTemplate[state.promptMode]);
+    var dis = atCap ? ' disabled' : '';
 
-    return '<div class="pane">' + verline +
+    return '<div class="pane">' + verline + notice +
       '<details class="think"><summary>' + esc(t.thinkSummary) + '</summary><div class="thinkbody">' + esc(t.thinkBody) + '</div></details>' +
       banner + diffBlock +
       '<div class="resulttext" id="resultText" contenteditable="' + editable + '" spellcheck="false" role="textbox" aria-multiline="true" aria-readonly="' + !editable + '" aria-label="' + esc(t.resultAria) + '">' + bodyHtml + '</div>' +
-      '<div class="iter-tplrow"><button type="button" class="selectline" id="iterTemplateBtn" data-tpl-drop="iter" aria-label="' + esc(t.tplPickIterAria) + '"><span id="iterTemplateLabel">' + esc(t.tplIterPrefix + (iterTpl ? iterTpl.name[lang] : '')) + '</span> <span aria-hidden="true">▾</span></button></div>' +
-      '<div class="iterline"><input type="text" id="iterInput" value="' + esc(state.iterationNote) + '" placeholder="' + esc(t.iterPlaceholder) + '" aria-label="' + esc(t.iterAria) + '"></div>' +
-      '<div class="result-actions"><button type="button" class="btn" data-action="iterate">' + esc(t.iterBtn) + '</button>' +
+      '<div class="iter-tplrow"><button type="button" class="selectline" id="iterTemplateBtn" data-tpl-drop="iter" aria-label="' + esc(t.tplPickIterAria) + '"' + dis + '><span id="iterTemplateLabel">' + esc(t.tplIterPrefix + (iterTpl ? iterTpl.name[lang] : '')) + '</span> <span aria-hidden="true">▾</span></button></div>' +
+      '<div class="iterline"><input type="text" id="iterInput" value="' + esc(state.iterationNote) + '" placeholder="' + esc(atCap ? t.iterCapPlaceholder : t.iterPlaceholder) + '" aria-label="' + esc(t.iterAria) + '"' + dis + '></div>' +
+      '<div class="result-actions"><button type="button" class="btn" data-action="iterate"' + dis + '>' + esc(t.iterBtn) + '</button>' +
       '<button type="button" class="btn" data-go="evaluate">' + esc(t.evalBtn) + '</button><span class="sp"></span>' +
       '<button type="button" class="btn btn-primary" data-go="confirm-refill">' + esc(t.refillBtn) + '</button></div>' +
       '<div class="panefoot"><span>' + esc(t.resultFootLeft) + '</span><span>' + esc(t.resultFootRight) + '</span></div></div>';
@@ -2145,21 +2382,28 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
     }
 
     var pp = '';
+    var targetN = state.chain ? state.chain.versions.length + 1 : 2;
+    var atCap = chainAtCap();
     if (!partial) {
       var selectedIds = ['acceptance', 'edges'].filter(function (id) { return state.selectedPatches[id]; });
       var count = selectedIds.length;
       var previewOpen = state.patchPreviewOpen || flags.indexOf('patchpreview') !== -1;
+      var evalVer = state.chain ? activeVersion(parseInt(state.currentVersion.slice(1), 10)) : null;
+      if (!evalVer && state.chain && state.chain.versions.length && state.currentVersion !== 'original') evalVer = state.chain.versions[state.chain.versions.length - 1];
+      var evalLabel = state.currentVersion === 'original' ? t.nodeOriginal : 'v' + (evalVer ? evalVer.n : 1);
+      var evalBase = state.currentVersion === 'original' ? getOriginal() : (evalVer ? versionDisplayText(evalVer, lang) : d.v1);
+      var capText = atCap ? t.previewCapLimit : t.previewCapFor(evalLabel, targetN);
       var preview = '';
       if (previewOpen) {
         if (count === 0) preview = '<div class="pppreview"><div class="diffempty">' + esc(t.previewEmpty) + '</div></div>';
-        else preview = '<div class="pppreview"><div class="prevcap">' + esc(t.previewCap) + '</div>' + diffHtml(d.v1, buildV2(lang, selectedIds), t.previewCap) + '</div>';
+        else preview = '<div class="pppreview"><div class="prevcap">' + esc(capText) + '</div>' + diffHtml(evalBase, patchOutput(evalBase, lang, selectedIds, targetN), capText) + '</div>';
       }
       var items = d.patches.map(function (p) {
         return '<label class="ppitem"><input type="checkbox" data-patch="' + p.id + '"' + (state.selectedPatches[p.id] ? ' checked' : '') + '><span class="pptext"><strong>' + esc(p.title) + '</strong><p>' + esc(p.desc) + '</p></span></label>';
       }).join('');
       pp = '<div class="pp"><div class="pphead"><span>' + esc(t.ppHead) + '</span><span class="push"><button type="button" class="linkbtn" data-action="toggle-preview" aria-expanded="' + previewOpen + '">' + esc(previewOpen ? t.hidePreview : t.preview) + '</button></span></div>' + items + preview +
-        '<div class="ppfoot"><button type="button" class="btn btn-primary" data-action="apply-patches"' + (count === 0 ? ' disabled' : '') + '>' + esc(t.applyPatches) + '</button><span class="dim">' + esc(t.selectedCount(count)) + '</span></div></div>' +
-        '<div style="margin-top:8px"><button type="button" class="btn" data-action="rewrite">' + esc(t.rewriteBtn) + '</button></div>';
+        '<div class="ppfoot"><button type="button" class="btn btn-primary" data-action="apply-patches"' + (count === 0 || atCap ? ' disabled' : '') + '>' + esc(t.applyPatches) + '</button><span class="dim">' + esc(t.selectedCount(count, targetN, atCap)) + '</span></div></div>' +
+        '<div style="margin-top:8px"><button type="button" class="btn" data-action="rewrite"' + (atCap ? ' disabled' : '') + '>' + esc(t.rewriteBtn) + '</button></div>';
     } else {
       pp = '<p class="setnote">' + esc(t.partialNote) + '</p>';
     }
@@ -2170,7 +2414,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
     var partialBanner = partial ? '<div class="banner banner-warn">' + esc(t.partialBanner) + ' <button type="button" class="linkbtn" data-action="retry-partial">' + esc(t.retryFailed) + '</button></div>' : '';
 
     return '<div class="pane"><div class="evalbar"><label>' + esc(t.judgeModel) + ' <select><option>' + esc(t.follow) + '</option><option>' + esc(t.overrideModel) + '</option></select></label>' +
-      levelSeg(t.levelAria, partial) + '<span class="evalnote">' + esc(t.levelNote) + '</span></div>' + staleBanner + partialBanner + scoreCard +
+      levelSeg(t.levelAria, partial) + '<span class="evalnote">' + esc(t.levelNote) + '</span></div>' + (atCap ? capBannerHtml() : '') + staleBanner + partialBanner + scoreCard +
       '<div class="dims">' + dimRows + '</div><div class="advice">' + advice + '</div>' + pp +
       '<div class="panefoot"><span>' + esc(footLeft) + '</span><span>' + esc(footRight) + '</span></div></div>';
   }
@@ -2184,12 +2428,13 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
     var override = c.override;
     var rm = c.rightModel || 'b';
     var origOut = ran ? d.compareOriginalAfter : d.compareOriginal;
-    var curOut = ran ? d.compareCurrentAfter : d.v1;
+    var curOut = ran ? d.compareCurrentAfter : getCurrentText();
+    var cmpAtCap = chainAtCap();
     var verdict = level === 'strict'
       ? '<strong>' + esc(t.verdictStrongStrict) + '</strong>' + esc(t.verdictTailStrict)
       : '<strong>' + esc(t.verdictStrongStd) + '</strong>' + esc(t.verdictTailStd);
     var defects = d.defects.map(function (text, i) {
-      return '<li>' + esc(text) + ' — <button type="button" class="linkbtn" data-action="bring-defect" data-index="' + i + '">' + esc(t.bringOne) + '</button></li>';
+      return '<li>' + esc(text) + ' — <button type="button" class="linkbtn" data-action="bring-defect" data-index="' + i + '"' + (cmpAtCap ? ' disabled' : '') + '>' + esc(t.bringOne) + '</button></li>';
     }).join('');
     var footLeft = level === 'strict' ? (ran ? t.cmpFootStrictRan : t.cmpFootStrict) : (ran ? t.cmpFootStdRan : t.cmpFootStd);
     var footRight = t.ttft + (override ? ' · ' + t.rightModelPrefix + (rm === 'c' ? t.modelC : rm === 'same' ? t.sameModel : t.modelB) : '');
@@ -2197,7 +2442,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
       '<option value="b"' + (rm === 'b' ? ' selected' : '') + '>' + esc(t.modelB) + '</option>' +
       '<option value="c"' + (rm === 'c' ? ' selected' : '') + '>' + esc(t.modelC) + '</option>';
     var sendLabel = level === 'strict' ? t.sendStrict : t.sendStd;
-    return '<div class="pane"><div class="cmpbar"><label>' + esc(t.testModel) + ' <select><option>' + esc(t.inherit) + '</option></select></label>' +
+    return '<div class="pane">' + (cmpAtCap ? capBannerHtml() : '') + '<div class="cmpbar"><label>' + esc(t.testModel) + ' <select><option>' + esc(t.inherit) + '</option></select></label>' +
       '<label><input type="checkbox" id="overrideToggle"' + (override ? ' checked' : '') + '> ' + esc(t.overrideLabel) + '</label>' +
       '<select id="rightModelSelect" aria-label="' + esc(t.rightAria) + '"' + (override ? '' : ' disabled') + '>' + modelOptions + '</select>' +
       levelSeg(t.levelAria, false) + '<span class="evalnote">' + esc(t.compareNote) + '</span></div>' +
@@ -2207,7 +2452,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
       '<div class="cmpacts"><button type="button" class="btn btn-primary" data-action="run-compare">' + esc(t.runCompare) + '</button>' +
       '<button type="button" class="btn" data-action="send-compare">' + esc(sendLabel) + '</button></div>' +
       '<div class="verdict">' + verdict + '</div>' +
-      '<div class="defects"><strong>' + esc(t.defectsHead) + '</strong> <button type="button" class="linkbtn" data-action="bring-all">' + esc(t.bringAll) + '</button><ul class="advicelist">' + defects + '</ul></div>' +
+      '<div class="defects"><strong>' + esc(t.defectsHead) + '</strong> <button type="button" class="linkbtn" data-action="bring-all"' + (cmpAtCap ? ' disabled' : '') + '>' + esc(t.bringAll) + '</button><ul class="advicelist">' + defects + '</ul></div>' +
       '<div class="panefoot"><span>' + esc(footLeft) + '</span><span>' + esc(footRight) + '</span></div></div>';
   }
 
@@ -2334,7 +2579,154 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
   }
   function rawToast(key) { toast(lang === 'en' && I18N.toast[key] ? I18N.toast[key] : key, key); }
 
+  /* ---------- 版本链生成生命周期 ---------- */
+  var RUN_DELAY = 850;
+  function clearRunTimer() {
+    if (runTimer) { clearTimeout(runTimer); runTimer = null; }
+  }
+  function scheduleRun() {
+    clearRunTimer();
+    runTimer = setTimeout(finishRun, RUN_DELAY);
+  }
+  function sourceShortLabel(ver) {
+    return histSourceLabel(ver).replace(/^来源 · /, '').replace(/^Source · /, '');
+  }
+  function partialCut(raw, l) {
+    return raw.slice(0, Math.max(1, Math.floor(raw.length * 0.62))) + '\n' + (l === 'en' ? '...' : '……');
+  }
+  function finishRun() {
+    runTimer = null;
+    var p = state.pendingRun;
+    if (!p) return;
+    state.pendingRun = null;
+    if (!state.chain) return;
+    if (p.type === 'initial') {
+      if (state.chain.versions.length) return;
+      var v1 = appendActiveVersion('model', { zh: DEMO.zh.v1, en: DEMO.en.v1 });
+      if (!v1) return;
+      state.currentVersion = 'v1'; state.diffOpen = false;
+      setView('workbench-result');
+      toast(T().generatedToast('v1', sourceShortLabel(v1)));
+    } else if (p.type === 'iter') {
+      var vi = appendActiveVersion('iter', p.text, { note: cloneText(p.note) });
+      if (!vi) { toast(T().capToast); return; }
+      state.diffOpen = false;
+      setView('workbench-result');
+      toast(T().generatedToast('v' + vi.n, sourceShortLabel(vi)));
+    } else if (p.type === 'resume') {
+      var vr = activeVersion(p.n);
+      if (!vr) return;
+      delete vr.interrupted;
+      vr.time = nextDemoTime();
+      syncChainToHistory();
+      state.currentVersion = 'v' + vr.n; state.diffOpen = false;
+      setView('workbench-result');
+      toast(T().generatedToast('v' + vr.n, sourceShortLabel(vr)));
+    }
+  }
+  function stopRun() {
+    if (!state.pendingRun) { selectScene('workbench-interrupted'); return; }
+    var p = state.pendingRun;
+    state.pendingRun = null;
+    clearRunTimer();
+    if (!state.chain) return;
+    if (p.type === 'initial') {
+      if (!state.chain.versions.length) appendActiveVersion('model', { zh: DEMO.zh.v1, en: DEMO.en.v1 }, { interrupted: true });
+    } else if (p.type === 'iter') {
+      if (!chainAtCap()) appendActiveVersion('iter', p.text, { note: cloneText(p.note), interrupted: true });
+    }
+    state.diffOpen = false;
+    setView('workbench-interrupted');
+  }
+  function startResume() {
+    if (!state.chain) return;
+    var n = parseInt(state.currentVersion.slice(1), 10);
+    var vr = activeVersion(n);
+    if (!vr || !vr.interrupted) return;
+    state.pendingRun = { type: 'resume', n: n };
+    state.diffOpen = false;
+    setView('workbench-running');
+    scheduleRun();
+  }
+  function startIterRun(note) {
+    if (!state.chain || chainAtCap()) { toast(T().capToast); return; }
+    var targetN = state.chain.versions.length + 1;
+    var cv = activeVersion(parseInt(state.currentVersion.slice(1), 10));
+    var rawNote = (note || '').trim();
+    var noteObj = rawNote ? { zh: rawNote, en: rawNote } : null;
+    var text;
+    if (!cv) {
+      text = {
+        zh: iterationOutput(state.chain.original.zh, 'zh', rawNote, targetN),
+        en: iterationOutput(state.chain.original.en, 'en', rawNote, targetN)
+      };
+    } else if (typeof cv.text === 'object' && !cv.interrupted && !(cv.n === 1 && (state.editedV1 !== null || state.microEdited))) {
+      text = deriveTextFromRaw(cv.text, 'iter', noteObj, targetN);
+    } else {
+      text = iterationOutput(versionDisplayText(cv, lang), lang, rawNote, targetN);
+    }
+    state.pendingRun = { type: 'iter', n: targetN, text: text, note: noteObj };
+    state.iterationNote = '';
+    state.diffOpen = false;
+    setView('workbench-running');
+    scheduleRun();
+  }
+  function buildPatchText(ids, targetN) {
+    var cv = activeVersion(parseInt(state.currentVersion.slice(1), 10));
+    if (cv && typeof cv.text === 'object' && !cv.interrupted && !(cv.n === 1 && (state.editedV1 !== null || state.microEdited))) {
+      return { zh: patchOutput(cv.text.zh, 'zh', ids, targetN), en: patchOutput(cv.text.en, 'en', ids, targetN) };
+    }
+    return patchOutput(getCurrentText(), lang, ids, targetN);
+  }
+  function buildRewriteText(targetN) {
+    if (state.currentVersion === 'original') {
+      return {
+        zh: rewriteOutput(state.chain.original.zh, 'zh', targetN),
+        en: rewriteOutput(state.chain.original.en, 'en', targetN)
+      };
+    }
+    var cv = activeVersion(parseInt(state.currentVersion.slice(1), 10));
+    if (!cv) cv = state.chain.versions[state.chain.versions.length - 1];
+    return deriveActiveText(cv, 'rewrite', null, targetN);
+  }
+  function copyVersionToNewChain(n, recId) {
+    var ver = null, original = null, templateId = 'general', promptType = 'user';
+    var picked = recId ? histById(recId) : null;
+    if (picked || state.historyLoad) {
+      var rec = picked || state.historyLoad.record;
+      ver = histVersion(rec, n);
+      original = cloneText(rec.original);
+      templateId = rec.templateId || 'general';
+      promptType = rec.promptType || 'user';
+    } else if (state.chain) {
+      ver = activeVersion(n);
+      original = cloneText(state.chain.original);
+      templateId = state.chain.templateId || 'general';
+      promptType = state.chain.promptType || state.promptMode;
+    }
+    if (!ver || !original) return;
+    clearRunTimer();
+    state.pendingRun = null;
+    var v1 = { n: 1, kind: 'copy', copyFrom: n, time: nextDemoTime(), text: cloneText(ver.text) };
+    if (ver.interrupted) v1.interrupted = true;
+    var chain = { id: nextChainId(), original: original, versions: [v1], templateId: templateId, promptType: promptType, copiedFrom: n, created: v1.time };
+    state.chain = chain;
+    state.historyLoad = null; state.historyInputLinked = false;
+    state.currentVersion = 'v1'; state.editedV1 = null; state.microEdited = false;
+    state.diffOpen = false; state.originalOverride = null; state.patchPreviewOpen = false;
+    state.inputValue = original[lang]; state.inputBuiltin = false;
+    state.iterationNote = '';
+    state.promptMode = promptType;
+    if (findTemplate(templateId) && (promptType === 'user' || promptType === 'system')) state.optTemplate[promptType] = templateId;
+    syncChainToHistory();
+    state.lastWorkbench = 'workbench-result';
+    setView('workbench-result');
+    toast(T().copyToast(n));
+  }
+
   function resetScene(name) {
+    clearRunTimer();
+    state.pendingRun = null;
     state.level = (name === 'evaluate-partial' || name === 'compare' || name === 'compare-override') ? 'strict' : 'standard';
     state.selectedPatches = name === 'patch-preview' ? { acceptance: true, edges: false } : { acceptance: true, edges: true };
     state.patchPreviewOpen = name === 'patch-preview';
@@ -2350,6 +2742,8 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
     state.promptMode = 'user';
     state.optTemplate = { user: 'general', system: 'sys-role' };
     state.iterTemplate = { user: 'iter-targeted', system: 'iter-regression' };
+    state.chain = makeSceneChain(name);
+    if (name === 'workbench-limit') state.currentVersion = 'v' + state.chain.versions[state.chain.versions.length - 1].n;
     state.templateFilter = { promptType: 'all', purpose: 'all' };
     state.templateQuery = '';
     state.pageReturn = null;
@@ -2380,6 +2774,7 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
   function setView(name) {
     if (!VIEWS[name]) name = 'workbench-empty';
     closeTemplateDropdown();
+    if (state.pendingRun && name !== 'workbench-running') { clearRunTimer(); state.pendingRun = null; }
     state.view = name;
     var v = VIEWS[name];
     if (v.screen === 'workbench' && name.indexOf('confirm-') !== 0) state.lastWorkbench = name;
@@ -2429,10 +2824,25 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
   function startRun() {
     var ta = $('#promptInput'); if (!ta) return;
     if (ta.value.length > 20000) { updateCount(); return; }
+    clearRunTimer();
+    state.pendingRun = null;
     state.historyLoad = null; state.historyInputLinked = false;
     syncInputFromDom();
+    var custom = state.originalOverride;
+    state.chain = {
+      id: nextChainId(),
+      original: custom ? { zh: custom, en: custom } : { zh: DEMO.zh.original, en: DEMO.en.original },
+      versions: [],
+      templateId: state.optTemplate[state.promptMode] || 'general',
+      promptType: state.promptMode,
+      copiedFrom: null,
+      created: null
+    };
     state.currentVersion = 'v1'; state.editedV1 = null; state.microEdited = false; state.diffOpen = false;
+    state.patchPreviewOpen = false; state.iterationNote = '';
+    state.pendingRun = { type: 'initial' };
     setView('workbench-running');
+    scheduleRun();
   }
   function startEvalOnly() {
     var ta = $('#promptInput'); if (!ta) return;
@@ -2468,23 +2878,41 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
       case 'eval-only': startEvalOnly(); break;
       case 'toggle-diff': state.diffOpen = !state.diffOpen; renderRight(); break;
       case 'copy-result': copyText(getCurrentText()); rawToast('已复制优化结果'); break;
+      case 'copy-chain': {
+        var cn = Number(el.dataset.copyVersion) || parseInt(state.currentVersion.slice(1), 10);
+        copyVersionToNewChain(cn);
+        break;
+      }
+      case 'stop-run': stopRun(); break;
+      case 'resume-run': startResume(); break;
       case 'reset-v1': resetV1(); break;
       case 'iterate': {
         var it = $('#iterInput'); if (it) state.iterationNote = it.value;
-        state.historyLoad = null; state.historyInputLinked = false;
-        state.currentVersion = 'v1'; state.diffOpen = false; setView('workbench-running'); break;
+        startIterRun(state.iterationNote);
+        break;
       }
       case 're-evaluate': setView('evaluate'); break;
       case 'toggle-preview': state.patchPreviewOpen = !state.patchPreviewOpen; renderRight(); break;
       case 'apply-patches': {
         var ids = ['acceptance', 'edges'].filter(function (id) { return state.selectedPatches[id]; });
-        if (!ids.length) break;
-        state.v2Selected = ids; state.v2Source = 'patch'; state.currentVersion = 'v2'; state.microEdited = false; state.editedV1 = null; state.diffOpen = false; state.patchPreviewOpen = false;
-        setView('workbench-result'); break;
+        if (!ids.length || chainAtCap()) break;
+        var patchTarget = state.chain.versions.length + 1;
+        var patchVer = appendActiveVersion('patch', buildPatchText(ids, patchTarget), { patchIds: ids });
+        if (!patchVer) { toast(t.capToast); break; }
+        state.v2Selected = ids; state.v2Source = 'patch'; state.diffOpen = false; state.patchPreviewOpen = false;
+        setView('workbench-result');
+        toast(t.generatedToast('v' + patchVer.n, sourceShortLabel(patchVer)));
+        break;
       }
       case 'rewrite': {
-        state.v2Selected = ['acceptance', 'edges']; state.v2Source = 'rewrite'; state.currentVersion = 'v2'; state.microEdited = false; state.editedV1 = null; state.diffOpen = false;
-        setView('workbench-result'); break;
+        if (chainAtCap()) { toast(t.capToast); break; }
+        var rwTarget = state.chain.versions.length + 1;
+        var rwVer = appendActiveVersion('rewrite', buildRewriteText(rwTarget));
+        if (!rwVer) { toast(t.capToast); break; }
+        state.v2Selected = ['acceptance', 'edges']; state.v2Source = 'rewrite'; state.diffOpen = false;
+        setView('workbench-result');
+        toast(t.generatedToast('v' + rwVer.n, sourceShortLabel(rwVer)));
+        break;
       }
       case 'retry-partial': state.level = 'strict'; setView('evaluate'); rawToast('已重试失败项，评估完整'); break;
       case 'run-compare': {
@@ -2493,16 +2921,20 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
       }
       case 'send-compare': rawToast('已进入对比评估'); break;
       case 'bring-defect': {
+        if (chainAtCap()) { toast(t.capToast); break; }
         var idx = Number(el.dataset.index) || 0;
         state.iterationNote = d.defects[idx] || d.defects[0];
-        state.currentVersion = 'v1'; state.microEdited = false; state.editedV1 = null; state.diffOpen = false;
+        if (!activeVersion(parseInt(state.currentVersion.slice(1), 10))) state.currentVersion = 'v' + state.chain.versions[state.chain.versions.length - 1].n;
+        state.diffOpen = false;
         setView('workbench-result');
         var inp = $('#iterInput'); if (inp) inp.focus();
         break;
       }
       case 'bring-all': {
+        if (chainAtCap()) { toast(t.capToast); break; }
         state.iterationNote = d.defects.join(lang === 'en' ? '; ' : '；');
-        state.currentVersion = 'v1'; state.microEdited = false; state.editedV1 = null; state.diffOpen = false;
+        if (!activeVersion(parseInt(state.currentVersion.slice(1), 10))) state.currentVersion = 'v' + state.chain.versions[state.chain.versions.length - 1].n;
+        state.diffOpen = false;
         setView('workbench-result');
         var inp2 = $('#iterInput'); if (inp2) inp2.focus();
         break;
@@ -2573,6 +3005,8 @@ details.think .thinkbody { color: var(--dsw-alias-label-secondary); font-size: v
     if (hClose) { e.preventDefault(); closeHistoryDetail(); return; }
     var hDelete = target.closest('[data-history-delete]');
     if (hDelete) { e.preventDefault(); deleteHistory(hDelete.dataset.historyDelete); return; }
+    var hCopy = target.closest('[data-history-copy]');
+    if (hCopy) { e.preventDefault(); copyVersionToNewChain(Number(hCopy.dataset.copyVersion), hCopy.dataset.historyCopy); return; }
     var hUse = target.closest('[data-history-use]');
     if (hUse) { e.preventDefault(); useHistoryVersion(hUse.dataset.historyUse, Number(hUse.dataset.useVersion)); return; }
     var hClear = target.closest('[data-history-clear]');
