@@ -1,14 +1,16 @@
 #!/usr/bin/env node
-// 从已安装的 DSH 主题包导出原型所需的令牌，幂等重写 docs/dev/prototype-15/index.html 的 tokens 区。
+// 从已安装的 DSH 主题包导出原型所需的令牌，幂等重写 docs/dev/prototype-15/src/styles.css 的 tokens 区。
+// 之后运行 tools/build.mjs 把 src/ 生成单文件 index.html。
 // 不读写 DESIGN.md 与 docs/evidence/host-tokens.json。
 import { readFile, writeFile } from 'node:fs/promises'
+import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const prototypeDir = path.resolve(here, '..')
-const indexPath = path.join(prototypeDir, 'index.html')
+const stylesPath = path.join(prototypeDir, 'src', 'styles.css')
 const args = process.argv.slice(2)
 const checkOnly = args.includes('--check')
 const argValue = (name) => {
@@ -107,19 +109,21 @@ const stylesDir = await resolveStylesDir()
 const designCss = await readFile(path.join(stylesDir, 'design-platform.css'), 'utf8')
 const baseCss = await readFile(path.join(stylesDir, 'base.css'), 'utf8')
 const { text, counts } = buildTokens(designCss, baseCss)
-const html = await readFile(indexPath, 'utf8')
+const css = await readFile(stylesPath, 'utf8')
 const region = /\/\* tokens:start\b[\s\S]*?\/\* tokens:end \*\//
-if (!region.test(html)) throw new Error('index.html 缺少 /* tokens:start */ … /* tokens:end */ 标记')
-const next = html.replace(region, () => text)
-const upToDate = next === html
+if (!region.test(css)) throw new Error('src/styles.css 缺少 /* tokens:start */ … /* tokens:end */ 标记')
+const next = css.replace(region, () => text)
+const upToDate = next === css
 if (checkOnly) {
   if (!upToDate) {
-    console.error('tokens 区与宿主不一致：请运行 node docs/dev/prototype-15/tools/export-tokens.mjs 重新导出')
+    console.error('src/styles.css 的 tokens 区与宿主不一致：请运行 node docs/dev/prototype-15/tools/export-tokens.mjs 重新导出')
     process.exitCode = 1
   } else {
     console.log(`tokens 区已与宿主一致：static ${counts.statics} / light alias ${counts.lightAlias} / dark alias ${counts.darkAlias} / radius ${counts.radii}`)
   }
 } else {
-  if (!upToDate) await writeFile(indexPath, next, 'utf8')
-  console.log(`${upToDate ? '无需改动' : '已重写'} tokens 区：static ${counts.statics} / light alias ${counts.lightAlias} / dark alias ${counts.darkAlias} / radius ${counts.radii}`)
+  if (!upToDate) await writeFile(stylesPath, next, 'utf8')
+  console.log(`${upToDate ? '无需改动' : '已重写'} src/styles.css tokens 区：static ${counts.statics} / light alias ${counts.lightAlias} / dark alias ${counts.darkAlias} / radius ${counts.radii}`)
+  const built = spawnSync(process.execPath, [path.join(here, 'build.mjs')], { stdio: 'inherit' })
+  if (built.status !== 0) process.exitCode = built.status || 1
 }

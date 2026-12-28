@@ -1,0 +1,306 @@
+<body data-view="workbench-empty">
+
+<header class="proto-bar" aria-label="原型控制条">
+  <div class="proto-brand">
+    <span class="proto-kicker">#15</span>
+    <span class="proto-title">Prompt Studio · 工作台高保真交互原型</span>
+    <span class="proto-note">单文件 · 无外部请求 · 可丢弃</span>
+  </div>
+  <div class="proto-controls">
+    <label class="proto-control"><span>场景</span>
+      <select id="viewSelect" aria-label="选择场景">
+        <option value="workbench-empty">01 · 空态 / 工作台</option>
+        <option value="workbench-result">02 · 优化结果 / Tab 1</option>
+        <option value="workbench-running">03 · 流式运行态</option>
+        <option value="workbench-interrupted">04 · 中断态</option>
+        <option value="workbench-micro">05 · 手工微调态</option>
+        <option value="evaluate">06 · 评估报告 / Tab 2</option>
+        <option value="evaluate-stale">07 · 评估过期提示</option>
+        <option value="evaluate-partial">08 · partial 降级态</option>
+        <option value="compare">09 · 对比实测 / Tab 3</option>
+        <option value="history">10 · 历史记录</option>
+        <option value="templates">11 · 模板库</option>
+        <option value="confirm-overwrite">12 · 快入口防覆盖确认</option>
+        <option value="confirm-refill">13 · 回填冲突二次确认</option>
+        <option value="diff">14 · Diff 视图 / Tab 1</option>
+        <option value="shortcuts">15 · 快捷键与焦点态</option>
+        <option value="boundary">16 · 边界与异常态一览</option>
+        <option value="error">17 · 错误态</option>
+        <option value="patch-preview">18 · patchPlan Diff 预览</option>
+        <option value="compare-override">19 · 对比右列模型覆写</option>
+      </select>
+    </label>
+    <label class="proto-control"><span>视口</span>
+      <select id="viewportSelect" aria-label="选择视口">
+        <option value="desktop">桌面 1440</option>
+        <option value="narrow">窄屏 960</option>
+        <option value="phone">手机 390</option>
+      </select>
+    </label>
+    <div class="proto-seg" role="group" aria-label="切换主题">
+      <button type="button" data-theme-btn="light" class="is-on">亮</button>
+      <button type="button" data-theme-btn="dark">暗</button>
+    </div>
+    <div class="proto-seg" role="group" aria-label="切换语言">
+      <button type="button" data-lang-btn="zh" class="is-on">中</button>
+      <button type="button" data-lang-btn="en">EN</button>
+    </div>
+  </div>
+</header>
+
+<main class="stage" id="stage" data-vp="desktop">
+<div class="frame" id="frame">
+
+  <div class="safe-strip" aria-hidden="true"><span class="safe-line">窗口标题栏安全区 · --dsh-frame-top-clearance 48px · macOS --dsh-frame-leading-clearance 160px</span></div>
+
+  <header class="topbar">
+    <div class="tb-brand">
+      <span class="brandmark" aria-hidden="true">✦</span>
+      <span class="brandname">Prompt Studio</span>
+      <span class="brandsub">提示词工坊</span>
+    </div>
+    <nav class="topnav" aria-label="主导航">
+      <button type="button" class="navlink is-active" data-nav="workbench" data-go="workbench-empty" data-keep="1">工作台</button>
+      <button type="button" class="navlink" data-nav="history" data-go="history">历史</button>
+      <button type="button" class="navlink" data-nav="templates" data-go="templates">模板库</button>
+    </nav>
+    <div class="tb-right">
+      <button type="button" class="ghostsmall opt" data-go="shortcuts">快捷键 <kbd>?</kbd></button>
+      <button type="button" class="ghostsmall" id="langToggle" aria-label="切换语言">中文</button>
+      <button type="button" class="ghostsmall" id="themeToggle" aria-label="切换明暗">◐</button>
+    </div>
+  </header>
+
+  <!-- ============================ 工作台 ============================ -->
+  <section class="screen screen-workbench" data-screen="workbench">
+    <div class="wb-head">
+      <p class="eyebrow">Workspace · 工作台</p>
+    </div>
+    <div class="controlbar" id="controlbar">
+      <div class="seg" role="group" aria-label="提示词模式">
+        <button type="button" class="is-on" data-prompt-mode="user" aria-pressed="true">用户提示词</button>
+        <button type="button" data-prompt-mode="system" aria-pressed="false">系统提示词</button>
+      </div>
+      <button type="button" class="selectline" id="optTemplateBtn" data-tpl-drop="opt" aria-label="选择优化模板"><span id="optTemplateLabel">优化模板：默认通用</span> <span aria-hidden="true">▾</span></button>
+      <span class="spacer"></span>
+      <button type="button" class="selectline">主模型：跟随当前模型 <span aria-hidden="true">▾</span></button>
+    </div>
+    <div class="pageinner">
+      <div class="wb-grid">
+        <!-- ================= 左栏：输入区 ================= -->
+        <div class="wb-left">
+          <div class="panel panel-input">
+            <div class="panel-head">
+              <span class="stamp">01</span>
+              <h2 class="panel-title">原始提示词</h2>
+              <span class="panel-hint">来源 · 会话草稿（已冻结快照）</span>
+              <span class="pushright">
+                <button type="button" class="linkbtn" data-action="restore">恢复</button>
+              </span>
+            </div>
+
+            <div class="textarea-shell" id="textareaShell">
+              <textarea id="promptInput" aria-label="原始提示词" aria-describedby="overHint" placeholder="在这里贴入要优化的提示词…（最多 20,000 字）"></textarea>
+              <div class="field-foot">
+                <span id="charCount" class="counter">0 / 20,000 字</span>
+                <span id="overHint" class="overhint" hidden></span>
+                <span class="pushright">
+                  <button type="button" class="linkbtn" data-toast="已从剪贴板粘贴">粘贴</button>
+                  <button type="button" class="linkbtn" data-go="workbench-empty" data-clear="1">清空</button>
+                </span>
+              </div>
+            </div>
+
+            <div class="sample-row" id="sampleRow" data-show="empty"></div>
+
+            <details class="fold">
+              <summary><span>模板变量 <code>{{audience}}</code> <code>{{deadline}}</code></span><span class="fold-meta">2 个变量 · 已用默认值</span></summary>
+              <div class="fold-body">
+                <label class="mini-field">受众 <input class="mini-input" id="varAudience" value="团队负责人" data-en-value="Team lead"></label>
+                <label class="mini-field">截止时间 <input class="mini-input" id="varDeadline" value="下周一" data-en-value="Next Monday"></label>
+              </div>
+            </details>
+
+            <details class="fold">
+              <summary><span>聚焦说明 <span class="fold-meta">FocusBrief（可选）</span></span><span class="fold-meta">默认折叠</span></summary>
+              <div class="fold-body">
+                <textarea id="focusBrief" placeholder="这一轮最想改善什么？例如：保留原意，补上验收标准。"></textarea>
+              </div>
+            </details>
+
+            <div class="precheck">
+              <span class="precheck-cap">Layer 1 · 静态预检</span>
+              <span class="badge badge-ok">✓ 结构良好</span>
+              <span class="badge badge-info">2 个变量 · 已用默认值</span>
+            </div>
+
+            <div class="actionrow" id="actionIdle">
+              <button type="button" class="btn btn-primary btn-lg" id="runBtn">开始优化 <span class="kbd">Ctrl ↵</span></button>
+              <button type="button" class="btn btn-ghost" id="evalOnlyBtn">仅评估</button>
+              <span class="hint" id="runHint">默认最短主路径</span>
+            </div>
+            <div class="actionrow" id="actionRun" hidden>
+              <button type="button" class="btn btn-danger" data-go="workbench-interrupted">■ 停止</button>
+              <span class="hint">正在流式生成 · 可随时停止</span>
+            </div>
+
+            <div class="microline">
+              <span>上次 1.2s · 1,205 Tokens</span>
+              <span>本地演示数据</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================= 右栏：结果与评估工作区（由脚本按状态渲染） ================= -->
+        <div class="wb-right" id="rightPane"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ 快捷键与焦点态 ============================ -->
+  <section class="screen screen-shortcuts" data-screen="shortcuts">
+    <div class="page">
+      <p class="eyebrow">Keyboard · 键盘</p>
+      <h1 class="pagetitle">快捷键与焦点态</h1>
+      <p class="pagelead">所有交互可仅用键盘完成；焦点始终可见。</p>
+      <ul class="shortlist">
+        <li><kbd>Ctrl</kbd> <kbd>Enter</kbd> 开始优化</li>
+        <li><kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> 切换 优化与迭代 / 评估报告 / 对比实测</li>
+        <li><kbd>Esc</kbd> 关闭下拉选择、确认框与内联预览</li>
+        <li><kbd>Ctrl Z</kbd> 撤销手工微调</li>
+        <li><kbd>?</kbd> 打开本页</li>
+      </ul>
+      <p><button type="button" class="btn" data-go="workbench-result">返回工作台 <kbd>Esc</kbd></button></p>
+      <div class="focusdemo">
+        <h2>焦点态 · Focus visible</h2>
+        <button type="button" class="btn btn-primary forcefocus">开始优化</button>
+        <button type="button" class="btn">取消</button>
+        <button type="button" class="btn btn-ghost">查看详情</button>
+        <p class="setnote">焦点环使用 --dsw-alias-border-selected · 2px outline · 2px offset。不要用 box-shadow 伪造。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ 边界与异常态一览 ============================ -->
+  <section class="screen screen-boundary" data-screen="boundary">
+    <div class="page">
+      <p class="eyebrow">Edge cases · 边界与异常</p>
+      <h1 class="pagetitle">边界与异常态一览</h1>
+      <p class="pagelead">每一态都能在「场景」下拉里单独打开；这里是版式速览。所有色彩用语义令牌，不写死。</p>
+      <div class="boundgrid">
+        <article class="boundcard">
+          <span class="btag">Limit · 字数超限</span>
+          <h3>20,012 / 20,000 字 · 超出 12 字</h3>
+          <div class="textarea-shell is-over"><div style="padding:10px 12px;font-size:12px;color:var(--dsw-alias-label-secondary)">……</div><div class="field-foot"><span class="counter over">20,012 / 20,000 字 · 超出 12 字</span></div></div>
+          <p>输入框边框转 --dsw-alias-state-error-primary，主按钮禁用。提示：请精简 12 字后再开始。</p>
+        </article>
+        <article class="boundcard">
+          <span class="btag">Loading · 加载骨架</span>
+          <div class="skel w80"></div><div class="skel w60"></div><div class="skel w80"></div>
+          <p>骨架块用 --dsw-alias-bg-skeleton；不要转圈遮住整页。</p>
+        </article>
+        <article class="boundcard">
+          <span class="btag">Partial · 局部降级</span>
+          <h3>status: partial · 1 / 3 子项失败</h3>
+          <div class="banner banner-warn">部分降级 · 已有 2 个维度可用 · ↻ 重试失败项</div>
+          <p>保留可用维度并标 <code>partial</code>，不出完整总分，绝不伪装成完整评估。</p>
+        </article>
+        <article class="boundcard">
+          <span class="btag">Interrupted · 中断</span>
+          <h3>已停止生成 · 已保留 62% 内容</h3>
+          <p>可以「继续生成」；已用 Token 不退回。用 --dsw-alias-state-warn-* 提示条。</p>
+        </article>
+        <article class="boundcard">
+          <span class="btag">Error · 报错</span>
+          <h3>优化失败：模型响应超时</h3>
+          <p>错误卡 + 重试 + 查看详情。错误码放等宽字体，不把堆栈塞进正文。</p>
+        </article>
+        <article class="boundcard">
+          <span class="btag">Empty · 空态</span>
+          <h3>0 条历史 / 空白结果</h3>
+          <p>空态 2–3 个零 Token 一键示例胶囊；不放无关插画。</p>
+        </article>
+      </div>
+      <p class="setnote">回退到工作台：<button type="button" class="linkbtn" data-go="workbench-empty">← 工作台空态</button></p>
+    </div>
+  </section>
+
+  <!-- ============================ 历史记录（主内容区页面） ============================ -->
+  <section class="screen screen-history" data-screen="history">
+    <div class="page">
+      <p class="eyebrow">Archive · 历史</p>
+      <h1 class="pagetitle">历史记录 <span class="countpill">12</span></h1>
+      <div class="histtools"><input type="search" placeholder="搜索历史…" aria-label="搜索历史"><select aria-label="时间范围"><option>全部时间</option></select></div>
+      <ul class="histlist">
+        <li class="histitem"><div class="histrow"><span>今天 14:32</span><span class="delta">+24</span></div><div class="histtitle">把产品需求整理成给研发的任务</div><div class="histmeta">v2 · 2 个版本 · 评估 71 · 来源 模型生成</div><span class="histacts"><button type="button" class="linkbtn" data-toast="已打开历史记录">打开</button><button type="button" class="linkbtn" data-toast="已删除历史记录">删除</button></span></li>
+        <li class="histitem"><div class="histrow"><span>今天 11:08</span><span class="delta">+18</span></div><div class="histtitle">给团队写一封季度报告催交通知</div><div class="histmeta">v1 · 2 个版本 · 未评估</div><span class="histacts"><button type="button" class="linkbtn" data-toast="已打开历史记录">打开</button><button type="button" class="linkbtn" data-toast="已删除历史记录">删除</button></span></li>
+        <li class="histitem"><div class="histrow"><span>昨天 20:15</span><span class="delta">+31</span></div><div class="histtitle">把会议记录压缩成 5 条待办</div><div class="histmeta">v1 · 1 个版本 · 评估 91</div><span class="histacts"><button type="button" class="linkbtn" data-toast="已打开历史记录">打开</button><button type="button" class="linkbtn" data-toast="已删除历史记录">删除</button></span></li>
+        <li class="histitem"><div class="histrow"><span>昨天 18:02</span><span class="delta">+12</span></div><div class="histtitle">让 AI 扮演面试官，逐题追问</div><div class="histmeta">v1 · 1 个版本 · 未评估</div><span class="histacts"><button type="button" class="linkbtn" data-toast="已打开历史记录">打开</button><button type="button" class="linkbtn" data-toast="已删除历史记录">删除</button></span></li>
+        <li class="histitem"><div class="histrow"><span>12 月 25 日</span><span class="delta">+20</span></div><div class="histtitle">把一句模糊需求改清楚</div><div class="histmeta">v1 · 1 个版本 · 评估 78</div><span class="histacts"><button type="button" class="linkbtn" data-toast="已打开历史记录">打开</button><button type="button" class="linkbtn" data-toast="已删除历史记录">删除</button></span></li>
+      </ul>
+      <p class="histfoot"><span>共 12 条 · 上限 100 条 · 隐私模式下不落盘</span><button type="button" class="linkbtn" data-toast="已清空历史记录">清空历史</button></p>
+    </div>
+  </section>
+
+  <!-- ============================ 模板库（主内容区页面） ============================ -->
+  <section class="screen screen-templates" data-screen="templates">
+    <div class="page">
+      <p class="eyebrow">Library · 模板</p>
+      <h1 class="pagetitle">模板库</h1>
+      <div class="modaltoolbar">
+        <input type="search" id="templateSearch" placeholder="搜索模板…" aria-label="搜索模板">
+        <span style="flex:1"></span>
+        <button type="button" class="btn btn-xs" data-toast="已打开新建模板">新建模板</button>
+      </div>
+      <div id="templateFilters"></div>
+      <div class="tmgrid" id="templateGrid"></div>
+      <div class="modalfoot"><span>自定义模板会做安全校验，不执行模板里的代码</span></div>
+    </div>
+  </section>
+
+  <!-- 模板下拉选择器：两个选择器共用；带搜索，只列当前提示词模式下的对应用途模板 -->
+  <div class="tpldrop" id="tplDropdown" hidden>
+    <div class="tpldropsearch"><input type="search" id="tplDropSearch" placeholder="搜索模板…" aria-label="搜索模板"></div>
+    <div class="tpldroplist" id="tplDropList" role="listbox" aria-label="可选模板"></div>
+  </div>
+
+  <!-- ============================ 快入口防覆盖确认 ============================ -->
+  <div class="overlay overlay-center" data-show="confirmoverwrite">
+    <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="coTitle">
+      <p class="eyebrow">快入口 · 防覆盖确认</p>
+      <h2 id="coTitle">把这份提示词带到工作台？</h2>
+      <p>工作台当前有一份 128 字未提交的草稿。带入这份快捷提示词会替换它，并把带入内容冻结为新的快照，之后可随时恢复。</p>
+      <div class="cmpx">
+        <div><b>当前草稿 · 将被替换</b>帮我写一封给团队…（128 字）</div>
+        <div class="new"><b>从快捷入口带入 · 将冻结为新快照</b>你是一名资深产品经理。请把…（64 字）</div>
+      </div>
+      <div class="dialoga"><button type="button" class="btn btn-ghost" data-go="workbench-result">取消</button><button type="button" class="btn btn-primary" data-go="workbench-result">替换并冻结新快照</button></div>
+    </div>
+  </div>
+
+  <!-- ============================ 回填冲突二次确认 ============================ -->
+  <div class="overlay overlay-center" data-show="confirmrefill">
+    <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="crTitle">
+      <p class="eyebrow">回填冲突 · 二次确认</p>
+      <h2 id="crTitle">原草稿已经变了</h2>
+      <p>开始优化时的草稿快照是 v1；现在输入框已经有新的内容（多了 24 字）。把优化结果回填到原会话会覆盖它，且不可撤销，并会清空现有引用 chip（标签）。请确认。</p>
+      <div class="refwarn"><span class="badge badge-warn">将覆盖当前输入</span><span class="badge badge-err">不可撤销</span><span class="badge badge-warn">并清空引用 chip（标签）</span><span class="badge badge-ghost">引用：v1 草稿快照</span></div>
+      <div class="cmpx">
+        <div><b>当时快照 · v1</b>帮我写一封给团队…</div>
+        <div class="new"><b>当前输入框 · 已修改</b>帮我写一封给全体团队…</div>
+      </div>
+      <div class="dialoga"><button type="button" class="btn btn-ghost" data-go="workbench-result">取消</button><button type="button" class="btn btn-ghost" data-action="copy-only">仅复制文本</button><button type="button" class="btn btn-primary" data-action="fill-back">仍然回填（覆盖）</button></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- 手机底部导航 -->
+  <nav class="bottomnav" aria-label="底部导航">
+    <button type="button" data-nav="workbench" data-go="workbench-empty" data-keep="1" class="is-active"><b>✦</b>工作台</button>
+    <button type="button" data-nav="history" data-go="history"><b>◷</b>历史</button>
+    <button type="button" data-nav="templates" data-go="templates"><b>▤</b>模板库</button>
+  </nav>
+</div>
+</main>
+
