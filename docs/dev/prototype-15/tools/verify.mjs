@@ -771,6 +771,36 @@ const overflow = page => page.evaluate(() => ({ doc: document.documentElement.sc
   eq(await page.locator('.screen-history .histitem').count(), 6, '刷新后历史恢复初始 6 条');
   await page.close();
 
+  // ============ 11. 窄屏控制条：切换提示词类型时模型选择器不漂移 ============
+  const optMinW = { zh: 165, en: 269 };
+  const sysOptLabel = { zh: '优化模板：系统角色设定', en: 'Optimization template: System role setup' };
+  const controlGeom = p => p.evaluate(() => {
+    const cb = document.querySelector('#controlbar').getBoundingClientRect();
+    const m = document.querySelector('#controlbar .selectline:last-child').getBoundingClientRect();
+    const o = document.querySelector('#optTemplateBtn').getBoundingClientRect();
+    return { cbH: Math.round(cb.height), modelX: Math.round(m.x), modelY: Math.round(m.y - cb.top), modelW: Math.round(m.width), modelH: Math.round(m.height), optW: Math.round(o.width) };
+  });
+  for (const lang of LANGS) {
+    for (let w = 300; w <= 960; w += 10) {
+      const p = await boot(browser, 'workbench-empty', { lang, viewport: { width: w, height: 900 } });
+      const before = await controlGeom(p);
+      await click(p, '[data-prompt-mode="system"]');
+      const after = await controlGeom(p);
+      eq(await text(p, '#optTemplateLabel'), sysOptLabel[lang], lang + '/' + w + 'px 切到系统提示词后优化模板文案更新');
+      await click(p, '[data-prompt-mode="user"]');
+      const back = await controlGeom(p);
+      eq(JSON.stringify([after, back]), JSON.stringify([before, before]), lang + '/' + w + 'px 切换提示词类型时模型选择器与控制条几何保持固定');
+      eq(before.optW, optMinW[lang], lang + '/' + w + 'px 优化模板按钮预留本语言最宽文案宽度');
+      await p.close();
+    }
+    const phone = await boot(browser, 'workbench-empty', { lang, vp: 'phone', viewport: { width: 390, height: 844 } });
+    const before = await controlGeom(phone);
+    await click(phone, '[data-prompt-mode="system"]');
+    const after = await controlGeom(phone);
+    eq(JSON.stringify(after), JSON.stringify(before), lang + '/phone 390px 切换提示词类型时模型选择器保持固定');
+    await phone.close();
+  }
+
   await browser.close();
   console.log('checks=' + checks + ' failures=' + failures.length + ' errors=' + errors.length + ' external=' + external.length);
   if (failures.length) { console.log('--- FAILURES ---'); failures.forEach(f => console.log('FAIL ' + f)); }
