@@ -24,3 +24,123 @@ export type PluginConfig = {
   maxInputChars: number
   persistHistory: boolean
 }
+
+/** 提示词类型：用户提示词或系统提示词。 */
+export const PROMPT_MODES = ['user', 'system'] as const
+export type PromptMode = (typeof PROMPT_MODES)[number]
+
+/** 四条内置原创双语模板的稳定 ID；两种语言共用同一 ID。 */
+export const TEMPLATE_IDS = [
+  'builtin-optimize-user',
+  'builtin-optimize-user-structured',
+  'builtin-optimize-system',
+  'builtin-optimize-system-agent',
+] as const
+export type TemplateId = (typeof TEMPLATE_IDS)[number]
+
+export const DEFAULT_TEMPLATE_BY_MODE: Readonly<Record<PromptMode, TemplateId>> = {
+  user: 'builtin-optimize-user',
+  system: 'builtin-optimize-system',
+}
+
+/** 流式路由：宿主侧注册绝对路径，浏览器侧用同源相对路径。 */
+export const STREAM_ROUTE_PATH = '/api/prompt-studio/stream'
+export const STREAM_CLIENT_URL = '/api/prompt-studio/stream'
+export const RPC_CHANNEL = '/prompt-studio'
+export const RPC_ENDPOINT_CATALOG = 'catalog'
+
+/** 输入与模板变量的硬限制；默认输入上限仍由配置项 maxInputChars 提供。 */
+export const INPUT_LIMITS = {
+  maxFocusBriefChars: 4000,
+  maxVariableChars: 500,
+  maxRequestBodyBytes: 512 * 1024,
+} as const
+
+/** 模板变量名白名单模式；system/role/evidence/think/input 为保留名，禁止用作变量。 */
+export const VARIABLE_NAME_PATTERN = /^[a-z][a-z0-9_]{0,31}$/
+export const RESERVED_VARIABLE_NAMES = ['system', 'role', 'evidence', 'think', 'input'] as const
+
+/** 网关超时：首 token、相邻分片空闲、整次调用硬上限（毫秒）。 */
+export const STREAM_TIMEOUTS = {
+  firstTokenMs: 15_000,
+  idleMs: 15_000,
+  totalMs: 120_000,
+} as const
+
+/** 去敏错误码：服务端只返回这些稳定码，不携带供应商原始错误文本。 */
+export const ERROR_CODES = {
+  invalidRequest: 'INVALID_REQUEST',
+  emptyInput: 'INPUT_EMPTY',
+  inputTooLong: 'INPUT_TOO_LONG',
+  templateNotFound: 'TEMPLATE_NOT_FOUND',
+  variableInvalid: 'VARIABLE_INVALID',
+  modelUnavailable: 'MODEL_UNAVAILABLE',
+  providerTimeout: 'PROVIDER_TIMEOUT',
+  providerAborted: 'PROVIDER_ABORTED',
+  providerError: 'PROVIDER_ERROR',
+  internalError: 'INTERNAL_ERROR',
+} as const
+export type PromptErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES]
+
+export const STREAM_EVENT_NAMES = ['meta', 'reasoning', 'delta', 'usage', 'done', 'error'] as const
+export type StreamEventName = (typeof STREAM_EVENT_NAMES)[number]
+
+/** 归一化后的用量摘要；totalTokens 始终存在，便于界面直接展示。 */
+export type UsageSummary = {
+  inputTokens: number
+  outputTokens: number
+  totalTokens: number
+  reasoningTokens?: number
+}
+
+export type PromptStreamRequest = {
+  language?: 'zh' | 'en'
+  mode?: PromptMode
+  templateId?: string
+  input?: string
+  variables?: Record<string, string>
+  focusBrief?: string
+  provider?: string
+  model?: string
+  reasoningEffort?: string
+}
+
+export type ModelSelection = {
+  provider: string
+  model: string
+  reasoningEffort?: string
+}
+
+export type CatalogModel = {
+  provider: string
+  providerName: string
+  model: string
+  name: string
+  description?: string
+}
+
+export type CatalogResponse = {
+  defaultSelection: ModelSelection | null
+  models: CatalogModel[]
+  maxInputChars: number
+  defaultMode: PromptMode
+  defaultTemplateId: TemplateId
+}
+
+export type StreamEvent =
+  | { type: 'meta'; requestId: string; mode: PromptMode; templateId: string; provider: string; model: string }
+  | { type: 'reasoning'; text: string }
+  | { type: 'delta'; text: string }
+  | { type: 'usage'; usage: UsageSummary }
+  | {
+      type: 'done'
+      finishReason: string
+      stopped: boolean
+      usage: UsageSummary | null
+      durationMs: number
+      ttftMs: number | null
+    }
+  | { type: 'error'; code: PromptErrorCode }
+
+/** 浏览器端错误响应体（非 SSE 阶段的校验失败）。 */
+export type ErrorResponse = { error: { code: PromptErrorCode } }

@@ -1,0 +1,385 @@
+import {
+  CONFIG_DEFAULTS,
+  DEFAULT_TEMPLATE_BY_MODE,
+  ERROR_CODES,
+  STREAM_TIMEOUTS,
+  TEMPLATE_IDS,
+  type CatalogModel,
+  type CatalogResponse,
+  type ModelSelection,
+  type PromptMode,
+  type StreamEvent,
+  type TemplateId,
+  type UsageSummary,
+} from '../shared/contract.ts'
+import { PromptError } from '../core/errors.ts'
+import { ThinkStripper } from '../core/stream/think-stripper.ts'
+import type { PromptMessage } from '../core/template/render.ts'
+
+export type HostTokenUsage = {
+  inputTokens?: number
+  outputTokens?: number
+  totalTokens?: number
+  cacheReadTokens?: number
+  cacheWriteTokens?: number
+  reasoningTokens?: number
+}
+
+export type HostFinishReason = { kind: string }
+
+export type HostStreamChunk =
+  | { type: 'text-delta'; text?: string }
+  | { type: 'reasoning-delta'; text?: string }
+  | { type: 'usage'; usage?: HostTokenUsage }
+  | { type: 'finish'; reason?: HostFinishReason }
+  | { type: string; [key: string]: unknown }
+
+export type HostLlmModel = { provider?: string; id: string; name?: string; description?: string }
+export type HostLlmProvider = { id: string; name?: string }
+
+export type HostLlmService = {
+  listProviders?(): readonly HostLlmProvider[] | Promise<readonly HostLlmProvider[]>
+  listModels(provider: string): Promise<readonly HostLlmModel[]> | readonly HostLlmModel[]
+  stream(options: Record<string, unknown>): AsyncIterable<HostStreamChunk>
+}
+
+export type HostDefaultModelService = {
+  currentSelection?(): ModelSelection | null | undefined
+}
+
+export type GatewayLogger = {
+  warn?(...args: unknown[]): void
+  info?(...args: unknown[]): void
+}
+
+export type GatewayDeps = {
+  llm?: HostLlmService
+  defaultModel?: HostDefaultModelService
+  logger?: GatewayLogger
+  timeouts?: { firstTokenMs: number; idleMs: number; totalMs: number }
+}
+
+export type GatewaySelection = ModelSelection & { reasoningEffort?: string }
+
+const EFFORT_PATTERN = /^[A-Za-z0-9._:-]{1,64}$/
+
+function cleanText(value: unknown, maxLength: number): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim()
+  if (!trimmed || trimmed.length > maxLength) return undefined
+  return trimmed
+}
+
+function sanitizeSelection(raw: unknown): ModelSelection | null {
+  if (!raw || typeof raw !== 'object') return null
+  const record = raw as Record<string, unknown>
+  const provider = cleanText(record.provider, 128)
+  const model = cleanText(record.model, 256)
+  if (!provider || !model) return null
+  const selection: ModelSelection = { provider, model }
+  const effort = cleanText(record.reasoningEffort, 64)
+  if (effort && EFFORT_PATTERN.test(effort)) selection.reasoningEffort = effort
+  return selection
+}
+
+export type CatalogConfig = {
+  defaultMode?: PromptMode
+  defaultTemplateId?: string
+  maxInputChars?: number
+}
+
+function resolveDefaultTemplateId(mode: PromptMode, configured: string | undefined): TemplateId {
+  if (configured && (TEMPLATE_IDS as readonly string[]).includes(configured)) return configured as TemplateId
+  return DEFAULT_TEMPLATE_BY_MODE[mode]
+}
+
+/** 从宿主服务读取默认模型与全部提供方/模型；任何发现失败都收敛为可展示的目录。 */
+export async function buildCatalog(deps: GatewayDeps, config: CatalogConfig = {}): Promise<CatalogResponse> {
+  const defaultSelection = sanitizeSelection(deps.defaultModel?.currentSelection?.())
+  const models: CatalogModel[] = []
+  if (deps.llm) {
+    let providers: readonly HostLlmProvider[] = []
+    try {
+      providers = (await deps.llm.listProviders?.()) ?? []
+    } catch (error) {
+      deps.logger?.warn?.('prompt-studio: listProviders failed', error)
+      providers = []
+    }
+    for (const provider of providers) {
+      if (!provider || typeof provider.id !== 'string' || !provider.id) continue
+      let entries: readonly HostLlmModel[] = []
+      try {
+        entries = (await deps.llm.listModels(provider.id)) ?? []
+      } catch (error) {
+        deps.logger?.warn?.('prompt-studio: listModels failed', provider.id, error)
+        entries = []
+      }
+      for (const entry of entries) {
+        if (!entry || typeof entry.id !== 'string' || !entry.id) continue
+        const item: CatalogModel = {
+          provider: provider.id,
+          providerName: typeof provider.name === 'string' && provider.name ? provider.name : provider.id,
+          model: entry.id,
+          name: typeof entry.name === 'string' && entry.name ? entry.name : entry.id,
+        }
+        if (typeof entry.description === 'string' && entry.description) item.description = entry.description
+        models.push(item)
+      }
+    }
+  }
+  if (
+    defaultSelection &&
+    !models.some((item) => item.provider === defaultSelection.provider && item.model === defaultSelection.model)
+  ) {
+    models.unshift({
+      provider: defaultSelection.provider,
+      providerName: defaultSelection.provider,
+      model: defaultSelection.model,
+      name: defaultSelection.model,
+    })
+  }
+  const defaultMode = config.defaultMode ?? CONFIG_DEFAULTS.defaultMode
+  return {
+    defaultSelection,
+    models,
+    maxInputChars:
+      typeof config.maxInputChars === 'number' && Number.isFinite(config.maxInputChars) && config.maxInputChars > 0
+        ? Math.floor(config.maxInputChars)
+        : CONFIG_DEFAULTS.maxInputChars,
+    defaultMode,
+    defaultTemplateId: resolveDefaultTemplateId(defaultMode, config.defaultTemplateId),
+  }
+}
+
+/** 解析并校验一次请求使用的模型：只能从宿主目录里选择，缺省跟随默认模型。 */
+export async function resolveSelection(
+  deps: GatewayDeps,
+  requested: { provider?: unknown; model?: unknown; reasoningEffort?: unknown } | undefined,
+): Promise<GatewaySelection> {
+  const catalog = await buildCatalog(deps)
+  const requestedProvider = cleanText(requested?.provider, 128)
+  const requestedModel = cleanText(requested?.model, 256)
+  let selection: ModelSelection | null = null
+  if (requestedProvider || requestedModel) {
+    if (!requestedProvider || !requestedModel) throw new PromptError(ERROR_CODES.modelUnavailable, 503)
+    if (!catalog.models.some((item) => item.provider === requestedProvider && item.model === requestedModel)) {
+      throw new PromptError(ERROR_CODES.modelUnavailable, 503)
+    }
+    selection = { provider: requestedProvider, model: requestedModel }
+  } else {
+    selection = catalog.defaultSelection
+  }
+  if (!selection) throw new PromptError(ERROR_CODES.modelUnavailable, 503)
+  const result: GatewaySelection = { provider: selection.provider, model: selection.model }
+  const requestedEffort = cleanText(requested?.reasoningEffort, 64)
+  if (requestedEffort && EFFORT_PATTERN.test(requestedEffort)) result.reasoningEffort = requestedEffort
+  else if (
+    catalog.defaultSelection &&
+    catalog.defaultSelection.provider === selection.provider &&
+    catalog.defaultSelection.model === selection.model &&
+    catalog.defaultSelection.reasoningEffort
+  ) {
+    result.reasoningEffort = catalog.defaultSelection.reasoningEffort
+  }
+  return result
+}
+
+function tokenCount(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0
+}
+
+export function normalizeUsage(raw: HostTokenUsage | undefined): UsageSummary | null {
+  if (!raw || typeof raw !== 'object') return null
+  const number = tokenCount
+  const inputTokens = number(raw.inputTokens)
+  const outputTokens = number(raw.outputTokens)
+  const cacheReadTokens = number(raw.cacheReadTokens)
+  const cacheWriteTokens = number(raw.cacheWriteTokens)
+  const totalTokens =
+    typeof raw.totalTokens === 'number' && Number.isFinite(raw.totalTokens) && raw.totalTokens >= 0
+      ? Math.floor(raw.totalTokens)
+      : inputTokens + outputTokens + cacheReadTokens + cacheWriteTokens
+  const usage: UsageSummary = { inputTokens, outputTokens, totalTokens }
+  if (typeof raw.reasoningTokens === 'number' && Number.isFinite(raw.reasoningTokens) && raw.reasoningTokens >= 0) {
+    usage.reasoningTokens = Math.floor(raw.reasoningTokens)
+  }
+  return usage
+}
+
+const ABORT_SENTINEL = Symbol('prompt-studio-abort')
+
+export type StreamOptimizationParams = {
+  requestId: string
+  mode: PromptMode
+  templateId: string
+  renderedTemplate: string
+  evidence: string
+  selection: GatewaySelection
+  signal?: AbortSignal
+}
+
+/**
+ * 调用宿主 LLM 流式生成，并产出归一化的流事件。
+ * 外部取消 → 停止并给出 done(stopped)；超时 → error(PROVIDER_TIMEOUT)；供应商错误 → error(PROVIDER_ERROR)。
+ */
+export async function* streamOptimization(
+  deps: GatewayDeps,
+  params: StreamOptimizationParams,
+): AsyncGenerator<StreamEvent, void, void> {
+  const timeouts = deps.timeouts ?? STREAM_TIMEOUTS
+  const startedAt = Date.now()
+  const { selection } = params
+  yield {
+    type: 'meta',
+    requestId: params.requestId,
+    mode: params.mode,
+    templateId: params.templateId,
+    provider: selection.provider,
+    model: selection.model,
+  }
+  const controller = new AbortController()
+  let abortCause: 'client' | 'timeout' | null = null
+  let abortListener: (() => void) | undefined
+  let deadlineTimer: ReturnType<typeof setTimeout> | undefined
+  let idleTimer: ReturnType<typeof setTimeout> | undefined
+  let resolveAborted: ((value: typeof ABORT_SENTINEL) => void) | undefined
+  const abortedPromise = new Promise<typeof ABORT_SENTINEL>((resolve) => {
+    resolveAborted = resolve
+  })
+  const trigger = (cause: 'client' | 'timeout'): void => {
+    if (abortCause !== null) return
+    abortCause = cause
+    controller.abort()
+    resolveAborted?.(ABORT_SENTINEL)
+  }
+  const armIdle = (ms: number): void => {
+    if (idleTimer !== undefined) clearTimeout(idleTimer)
+    idleTimer = setTimeout(() => trigger('timeout'), ms)
+  }
+  deadlineTimer = setTimeout(() => trigger('timeout'), timeouts.totalMs)
+  if (params.signal) {
+    if (params.signal.aborted) trigger('client')
+    else {
+      abortListener = () => trigger('client')
+      params.signal.addEventListener('abort', abortListener, { once: true })
+    }
+  }
+
+  const stripper = new ThinkStripper()
+  let usage: UsageSummary | null = null
+  let finishKind = 'stop'
+  let ttftMs: number | null = null
+  let iterator: AsyncIterator<HostStreamChunk> | undefined
+  let firstChunk = true
+
+  try {
+    if (!deps.llm) throw new PromptError(ERROR_CODES.modelUnavailable, 503)
+    if (abortCause === null) {
+      armIdle(timeouts.firstTokenMs)
+      const messages: Array<{ role: 'user'; content: PromptMessage['content'] }> = [
+        { role: 'user', content: [{ type: 'text', text: params.evidence }] },
+      ]
+      const options: Record<string, unknown> = {
+        provider: selection.provider,
+        model: selection.model,
+        system: params.renderedTemplate,
+        messages,
+        signal: controller.signal,
+      }
+      if (selection.reasoningEffort) options.reasoningEffort = selection.reasoningEffort
+      iterator = deps.llm.stream(options)[Symbol.asyncIterator]()
+      for (;;) {
+        const next = await Promise.race([iterator.next(), abortedPromise])
+        if (next === ABORT_SENTINEL) break
+        if (next.done) break
+        const chunk = next.value
+        if (!chunk || typeof chunk !== 'object') continue
+        if (chunk.type === 'text-delta') {
+          const text = typeof chunk.text === 'string' ? chunk.text : ''
+          if (!text) continue
+          if (firstChunk) {
+            firstChunk = false
+            ttftMs = Date.now() - startedAt
+          }
+          const separated = stripper.feed(text)
+          if (separated.reasoning) yield { type: 'reasoning', text: separated.reasoning }
+          if (separated.content) yield { type: 'delta', text: separated.content }
+        } else if (chunk.type === 'reasoning-delta') {
+          const text = typeof chunk.text === 'string' ? chunk.text : ''
+          if (!text) continue
+          if (firstChunk) {
+            firstChunk = false
+            ttftMs = Date.now() - startedAt
+          }
+          yield { type: 'reasoning', text }
+        } else if (chunk.type === 'usage') {
+          const normalized = normalizeUsage(chunk.usage as HostTokenUsage | undefined)
+          if (normalized) {
+            usage = normalized
+            yield { type: 'usage', usage: normalized }
+          }
+        } else if (chunk.type === 'finish') {
+          const reason = chunk.reason as { kind?: unknown } | undefined
+          const kind = reason && typeof reason.kind === 'string' ? reason.kind : ''
+          if (kind) finishKind = kind
+        }
+        armIdle(timeouts.idleMs)
+      }
+      if (abortCause === null) {
+        try {
+          await iterator.return?.(undefined)
+        } catch {
+          // 迭代器收尾失败不影响已产出的结果。
+        }
+      } else {
+        // 超时或取消时上游可能仍卡在未决的 next()；不等待它的收尾，避免错误事件被拖住。
+        void Promise.resolve(iterator.return?.(undefined)).catch(() => undefined)
+      }
+    }
+    const tail = stripper.flush()
+    if (tail.reasoning) yield { type: 'reasoning', text: tail.reasoning }
+    if (tail.content) yield { type: 'delta', text: tail.content }
+    const durationMs = Date.now() - startedAt
+    if (abortCause === 'timeout') {
+      yield { type: 'error', code: ERROR_CODES.providerTimeout }
+      return
+    }
+    if (abortCause === 'client') {
+      yield { type: 'done', finishReason: 'aborted', stopped: true, usage, durationMs, ttftMs }
+      return
+    }
+    if (finishKind === 'error') {
+      yield { type: 'error', code: ERROR_CODES.providerError }
+      return
+    }
+    if (finishKind === 'aborted') {
+      yield { type: 'done', finishReason: 'aborted', stopped: true, usage, durationMs, ttftMs }
+      return
+    }
+    yield { type: 'done', finishReason: finishKind, stopped: false, usage, durationMs, ttftMs }
+  } catch (error) {
+    const durationMs = Date.now() - startedAt
+    if (abortCause === 'timeout') {
+      yield { type: 'error', code: ERROR_CODES.providerTimeout }
+      return
+    }
+    if (abortCause === 'client') {
+      yield { type: 'done', finishReason: 'aborted', stopped: true, usage, durationMs, ttftMs }
+      return
+    }
+    if (error instanceof PromptError) {
+      yield { type: 'error', code: error.code }
+      return
+    }
+    deps.logger?.warn?.('prompt-studio: provider stream failed', error)
+    yield { type: 'error', code: ERROR_CODES.providerError }
+  } finally {
+    if (deadlineTimer !== undefined) clearTimeout(deadlineTimer)
+    if (idleTimer !== undefined) clearTimeout(idleTimer)
+    if (abortListener && params.signal) params.signal.removeEventListener('abort', abortListener)
+    if (!controller.signal.aborted) controller.abort()
+    if (iterator) {
+      void Promise.resolve(iterator.return?.(undefined)).catch(() => undefined)
+    }
+  }
+}
