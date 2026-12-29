@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-29T12:39:37.236Z",
+  "generatedAt": "2026-12-29T13:32:58.661Z",
   "hostVersion": "0.3.0-rc.5",
   "nodeVersion": "v24.22.3",
-  "commit": "9cd3917282c44938b86ce52d78f38182a9b7e2ae3f1123b2597a5b3488ac4dc6",
+  "commit": "8fb8e452a2664a6e8e1c9b7d8290b4fbb3d9c87ce432964b89af83eda4cec59b",
   "worktreeDirty": true,
   "runtime": "Web（独立临时 DSH_HOME + 打包产物）",
   "testedDesktop": false,
@@ -18,12 +18,12 @@
   "artifact": {
     "bytes": {
       "server": 61852,
-      "client": 65571
+      "client": 65715
     },
-    "totalBytes": 127423,
+    "totalBytes": 127567,
     "sha256": {
       "server": "c67a638986983952dd981edc96c6088552f66e65b5e3e04d3783530c9ba80dec",
-      "client": "fa2f4f9b6b7291123a8e13aba6965428b6ca2b23eeeead160fb5696832eb52f2"
+      "client": "7da1384a3e46033915afe3e18cd83ea1232f22100a1fb1f0753df96128076259"
     },
     "clientExternalImports": ["react"],
     "clientInject": [
@@ -56,7 +56,7 @@
     ]
   },
   "server": {
-    "origin": "http://127.0.0.1:33257",
+    "origin": "http://127.0.0.1:43887",
     "slotEntryCrashed": 0,
     "incompatibleVersion": 0,
     "stderrLines": 13
