@@ -1,8 +1,8 @@
 {
-  "commit": "667af9cbea8e075b7378b1701b70b48cb8ef7f6668ae6f379efd58b67be01af4",
-  "worktreeDirty": false,
+  "commit": "9cd3917282c44938b86ce52d78f38182a9b7e2ae3f1123b2597a5b3488ac4dc6",
+  "worktreeDirty": true,
   "hostVersion": "0.3.0-rc.5",
-  "nodeVersion": "v26.15.1",
+  "nodeVersion": "v24.22.3",
   "runtime": "Node.js 进程内 fetch 直连真实 DSH WebServer/Connection 服务（非浏览器页面载体）",
   "testedDesktop": false,
   "desktopReason": "未安装 DSH Desktop，未启动 shell 持有的 Desktop 载体；此处只记录 Web 实测。",

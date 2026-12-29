@@ -75,12 +75,12 @@ async function checkDocsSync(repository: string): Promise<string[]> {
     if (!same(code(defaultsPart), Object.values(CONFIG_DEFAULTS).map(String)))
       errors.push('README.md: 配置默认值与导出常量不一致')
   }
-  const toolLine = lineWith(readme, '预留 Agent 工具：')
-  const skillLine = lineWith(readme, '预留 Skill：')
+  const toolLine = lineWith(readme, 'Agent 工具：')
+  const skillLine = lineWith(readme, 'Skill：')
   if (!toolLine || !same(code(toolLine), AGENT_TOOL_NAMES)) errors.push('README.md: Agent 工具名与导出常量不一致')
   if (!skillLine || !same(code(skillLine), SKILL_NAMES)) errors.push('README.md: Skill 名与导出常量不一致')
-  const glossaryLine = lineWith(glossary, '规划中的 Agent 工具名')
-  if (!glossaryLine) errors.push('GLOSSARY.md: 缺少预留能力声明')
+  const glossaryLine = lineWith(glossary, 'Agent 工具名')
+  if (!glossaryLine) errors.push('GLOSSARY.md: 缺少能力名称声明')
   else {
     const [toolsPart = '', skillsPart = ''] = glossaryLine.split('；Skill 名')
     if (!same(code(toolsPart), AGENT_TOOL_NAMES)) errors.push('GLOSSARY.md: Agent 工具名与导出常量不一致')

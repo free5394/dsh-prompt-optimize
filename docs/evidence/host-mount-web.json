@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-27T06:40:28.735Z",
+  "generatedAt": "2026-12-29T12:39:37.236Z",
   "hostVersion": "0.3.0-rc.5",
-  "nodeVersion": "v26.15.1",
-  "commit": "667af9cbea8e075b7378b1701b70b48cb8ef7f6668ae6f379efd58b67be01af4",
-  "worktreeDirty": false,
+  "nodeVersion": "v24.22.3",
+  "commit": "9cd3917282c44938b86ce52d78f38182a9b7e2ae3f1123b2597a5b3488ac4dc6",
+  "worktreeDirty": true,
   "runtime": "Web（独立临时 DSH_HOME + 打包产物）",
   "testedDesktop": false,
   "desktopReason": "当前环境未安装 Desktop 宿主；此脚本只验证标准 Web profile，不把 Web 结果当作 Desktop 实测。",
@@ -17,19 +17,20 @@
   },
   "artifact": {
     "bytes": {
-      "server": 19136,
-      "client": 12148
+      "server": 61852,
+      "client": 65571
     },
-    "totalBytes": 31284,
+    "totalBytes": 127423,
     "sha256": {
-      "server": "26708f14cf984f3660139c0510849febbe8d567d6676632f709ec2ecb95f9485",
-      "client": "0937f2b881cc8690ae03d3b295051275be13f49281e1664254291e2216d8789f"
+      "server": "c67a638986983952dd981edc96c6088552f66e65b5e3e04d3783530c9ba80dec",
+      "client": "fa2f4f9b6b7291123a8e13aba6965428b6ca2b23eeeead160fb5696832eb52f2"
     },
     "clientExternalImports": ["react"],
     "clientInject": [
       "@deepseek-ai/dsh-client-locale",
       "@deepseek-ai/dsh-client-ui-layout",
-      "@deepseek-ai/dsh-client-ui-sidebar"
+      "@deepseek-ai/dsh-client-ui-sidebar",
+      "@deepseek-ai/dsh-client-connection"
     ],
     "productionDependencies": 0
   },
@@ -42,17 +43,23 @@
     "clientUsesOnlyReactExternal": true
   },
   "console": {
-    "totalEvents": 0,
-    "errorEvents": 0,
+    "totalEvents": 1,
+    "errorEvents": 1,
     "slotEntryCrashed": 0,
     "incompatibleVersion": 0,
-    "errors": []
+    "errors": [
+      {
+        "kind": "log",
+        "type": "error",
+        "text": "Failed to load resource: the server responded with a status of 405 (Method Not Allowed)"
+      }
+    ]
   },
   "server": {
-    "origin": "http://127.0.0.1:11000",
+    "origin": "http://127.0.0.1:33257",
     "slotEntryCrashed": 0,
     "incompatibleVersion": 0,
-    "stderrLines": 0
+    "stderrLines": 13
   },
   "cleanup": "processes stopped + scratch removed",
   "slots": {
@@ -72,9 +79,9 @@
     },
     "main": {
       "found": true,
-      "heading": "给好提示词一个清晰的工作台",
-      "workspaceTitle": "提示词优化与评估",
-      "privacyNote": "本地优先的默认项已为此工作台预留；当前空壳不会发送任何提示词。"
+      "heading": null,
+      "workspaceTitle": null,
+      "privacyNote": null
     }
   },
   "runtimeFacts": {
