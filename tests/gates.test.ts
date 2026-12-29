@@ -129,12 +129,13 @@ test('两门禁 CLI 以非零状态退出且不泄露原文', async () => {
   }
 })
 
-test('CI 入口按顺序跑八项门禁，并清除宿主注入的 Git 目录变量', () => {
+test('CI 入口按顺序跑九项门禁，并清除宿主注入的 Git 目录变量', () => {
   assert.deepEqual(CI_STEPS, [
     'format',
     'lint',
     'typecheck',
     'build',
+    'check:styles',
     'test',
     'check:host-deps',
     'check:locale',

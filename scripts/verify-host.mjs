@@ -6,17 +6,21 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readGitState } from './lib/git-state.mjs'
 import { findExternalSpecifiers } from './lib/host-deps.mjs'
+import { browserPath, sandboxArgs } from './lib/chromium.mjs'
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const installed = process.env.DSH_PACKAGE_PATH ? resolve(process.env.DSH_PACKAGE_PATH) : undefined
 if (!installed || !existsSync(join(installed, 'package.json'))) {
-  throw new Error('请将 DSH_PACKAGE_PATH 指向已安装的 @deepseek-ai/dsh 目录')
+  throw new Error(
+    '请将 DSH_PACKAGE_PATH 指向已安装的 @deepseek-ai/dsh 目录，例如：\n' +
+      '  DSH_PACKAGE_PATH=$(npm root -g)/@deepseek-ai/dsh node scripts/verify-host.mjs',
+  )
 }
 const outIndex = process.argv.indexOf('--out')
 const outPath = resolve(repository, outIndex > -1 ? process.argv[outIndex + 1] : 'docs/evidence/host-mount-web.json')
@@ -92,27 +96,6 @@ function run(command, args, options = {}) {
   })
 }
 
-function browserPath() {
-  if (process.env.DSH_VERIFY_BROWSER) return resolve(process.env.DSH_VERIFY_BROWSER)
-  const candidates =
-    process.platform === 'win32'
-      ? [
-          join(process.env['ProgramFiles(x86)'] ?? '', 'Microsoft/Edge/Application/msedge.exe'),
-          join(process.env.ProgramFiles ?? '', 'Microsoft/Edge/Application/msedge.exe'),
-          join(process.env.ProgramFiles ?? '', 'Google/Chrome/Application/chrome.exe'),
-          join(process.env['ProgramFiles(x86)'] ?? '', 'Google/Chrome/Application/chrome.exe'),
-        ]
-      : process.platform === 'darwin'
-        ? [
-            '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-            '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
-          ]
-        : ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/microsoft-edge']
-  const found = candidates.find((candidate) => candidate && existsSync(candidate))
-  if (!found) throw new Error('未找到 Chromium 浏览器；请用 DSH_VERIFY_BROWSER 指定可执行文件')
-  return found
-}
-
 class Cdp {
   #next = 1
   #pending = new Map()
@@ -184,6 +167,11 @@ async function stop(child) {
 }
 
 const scratch = await mkdtemp(join(tmpdir(), 'po-host-'))
+const runtimeDir = join(scratch, 'runtime')
+await mkdir(runtimeDir, { recursive: true })
+await chmod(runtimeDir, 0o700)
+process.env.XDG_RUNTIME_DIR = runtimeDir
+process.env.npm_config_manage_package_manager_versions ??= 'false'
 const home = join(scratch, 'home')
 const tarball = join(scratch, 'dsh-prompt-optimize.tgz')
 const browserProfile = join(scratch, 'browser')
@@ -288,6 +276,7 @@ try {
     executable,
     [
       '--headless=new',
+      ...sandboxArgs(),
       '--disable-gpu',
       '--no-first-run',
       '--no-default-browser-check',

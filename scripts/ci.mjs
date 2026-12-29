@@ -10,6 +10,7 @@ export const CI_STEPS = [
   'lint',
   'typecheck',
   'build',
+  'check:styles',
   'test',
   'check:host-deps',
   'check:locale',

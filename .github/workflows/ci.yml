@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   quality-gates:
-    name: 八项质量门禁
+    name: 九项质量门禁
     runs-on: ubuntu-latest
     steps:
       - name: 检出代码
@@ -26,5 +26,5 @@ jobs:
           cache: pnpm
       - name: 安装锁定依赖
         run: pnpm install --frozen-lockfile
-      - name: 运行八项质量门禁
+      - name: 运行九项质量门禁
         run: pnpm run ci
