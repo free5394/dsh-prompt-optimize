@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -47,16 +48,15 @@ test('文案和主题色调由宿主决定，不写死颜色', () => {
   const html = renderToStaticMarkup(React.createElement(PromptStudioPage, { t: translateZh }))
   assert.ok(!/#[0-9a-f]{3,8}\b|\brgba?\(/i.test(html))
   const css = shellStyles()
-  for (const token of [
-    'bg-layer-1',
-    'bg-layer-2',
-    'label-primary',
-    'border-l2',
-    'border-selected',
-    'button-primary-fill',
-  ]) {
-    assert.ok(css.includes(`var(--dsw-alias-${token})`))
-  }
+  const { tokens } = JSON.parse(
+    readFileSync(new URL('../docs/evidence/host-tokens.json', import.meta.url), 'utf8'),
+  ) as { tokens: { name: string }[] }
+  const exported = new Set(tokens.map((token) => token.name))
+  const referenced = new Set(
+    [...css.matchAll(/var\((--dsw-alias-[\w-]+)\)/g)].flatMap((match) => (match[1] ? [match[1]] : [])),
+  )
+  assert.ok(referenced.size > 0)
+  for (const token of referenced) assert.ok(exported.has(token), `styles.ts 引用了宿主未导出令牌 ${token}`)
   const brandmark = css.match(/\.po-brandmark\s*\{[^}]*\}/)?.[0] ?? ''
   assert.ok(brandmark.includes('var(--dsw-alias-label-on-color)'))
   assert.ok(brandmark.includes('linear-gradient(135deg, var(--dsw-alias-state-business-primary)'))
