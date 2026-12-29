@@ -1,4 +1,4 @@
-import { access, readFile } from 'node:fs/promises'
+import { access, readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -77,9 +77,14 @@ export async function checkLocaleKeys(packageRoot = root) {
     }
   }
 
-  const clientSource = await readFile(path.join(packageRoot, 'src/client/index.ts'), 'utf8')
-  for (const match of clientSource.matchAll(/\bt\(\s*['"]([^'"]+)['"]\s*\)/g)) {
-    if (!runtimeLanguages.en?.has(match[1])) errors.push(`runtime: 客户端使用了未声明的翻译键 ${match[1]}`)
+  const clientDir = path.join(packageRoot, 'src/client')
+  const clientFiles = await readdir(clientDir, { recursive: true }).catch(() => [])
+  for (const file of clientFiles) {
+    if (!file.endsWith('.ts') || file.endsWith('.d.ts')) continue
+    const clientSource = await readFile(path.join(clientDir, file), 'utf8')
+    for (const match of clientSource.matchAll(/\bt\(\s*['"]([^'"]+)['"]\s*\)/g)) {
+      if (!runtimeLanguages.en?.has(match[1])) errors.push(`runtime: 客户端使用了未声明的翻译键 ${match[1]}`)
+    }
   }
   await access(path.join(packageRoot, 'icon.svg')).catch(() => errors.push('display: icon.svg 缺失'))
   return { errors, runtimeKeys: [...(runtimeLanguages.en?.keys() ?? [])].toSorted() }
