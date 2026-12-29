@@ -140,7 +140,10 @@ async function checkDocsSync(repository: string): Promise<string[]> {
   }
 
   for (const file of await markdownFiles(repository)) {
-    if (!allowedDocs.has(file) && !file.startsWith('docs/dev/')) errors.push(`发现白名单外野生说明文档：${file}`)
+    if (!allowedDocs.has(file) && !file.startsWith('docs/dev/'))
+      errors.push(
+        `发现白名单外野生说明文档：${file}（允许：${[...allowedDocs].join('、')}、docs/dev/**；临时稿放 .tmp/，见 AGENTS.md 文档同更与快照纪律）`,
+      )
   }
   return errors
 }
