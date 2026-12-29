@@ -1,6 +1,49 @@
-import { Component, createElement as h, type ComponentType, type ErrorInfo, type ReactNode } from 'react'
-import { PANEL_ID } from '../shared/contract.ts'
-import { en, NS, zh, type MessageKey, type Translate } from './locales.ts'
+import {
+  Component,
+  createElement as h,
+  useCallback,
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ChangeEvent,
+  type ComponentType,
+  type ErrorInfo,
+  type FunctionComponent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react'
+import {
+  CONFIG_DEFAULTS,
+  DEFAULT_TEMPLATE_BY_MODE,
+  ERROR_CODES,
+  INPUT_LIMITS,
+  PANEL_ID,
+  type CatalogResponse,
+  type PromptErrorCode,
+  type PromptMode,
+} from '../shared/contract.ts'
+import { TEMPLATE_META, findTemplateMeta, localize, templatesForMode } from '../shared/template-meta.ts'
+import {
+  canStart,
+  createWorkbenchState,
+  isOverLimit,
+  isRunning,
+  reduceWorkbench,
+  type WorkbenchState,
+} from '../core/state/workbench.ts'
+import {
+  buildStreamRequest,
+  copyText,
+  loadCatalog,
+  runPromptStream,
+  type LocaleSnapshotLike,
+  type LocaleSource,
+  type RpcConnection,
+} from './api.ts'
+import { en, interpolate, NS, zh, type MessageKey, type MessageParams, type Translate } from './locales.ts'
+import { styles } from './styles.ts'
 
 type Disposer = () => void
 
@@ -9,7 +52,11 @@ export type ClientContext = {
   locale: {
     register(namespace: string, dictionaries: { en: typeof en; zh: typeof zh }): Disposer
     bind(namespace: string): Translate
+    getLocale?(): LocaleSnapshotLike | undefined
+    getSnapshot?(): LocaleSnapshotLike | undefined
+    subscribe?(listener: () => void): Disposer
   }
+  connection?: RpcConnection
   slots: {
     inject(name: string, factory: () => Disposer): Disposer
     register<P>(options: Record<string, unknown>, component: ComponentType<P>): Disposer
@@ -19,84 +66,9 @@ export type ClientContext = {
 type SlotProps = { t?: Translate }
 type IconProps = { size?: number; active?: boolean }
 
-export const inject = ['slots', 'locale']
+export const inject = ['slots', 'locale', 'connection']
 
 const STYLE_ID = 'prompt-studio-shell-style'
-
-const styles = `
-.po-root {
-  box-sizing: border-box;
-  height: 100%;
-  min-height: 0;
-  overflow: auto;
-  padding: 32px clamp(20px, 5vw, 56px) 48px;
-  color: var(--dsw-alias-label-primary);
-  background:
-    radial-gradient(ellipse 46% 42% at 14% 4%, color-mix(in srgb, var(--dsw-alias-brand-primary) 16%, transparent), transparent 72%),
-    linear-gradient(180deg, var(--dsw-alias-bg-base) 0%, var(--dsw-alias-bg-layer-1) 100%);
-  font-family: inherit;
-}
-.po-root *, .po-root *::before, .po-root *::after { box-sizing: border-box; }
-.po-shell { width: min(100%, 1040px); margin: 0 auto; }
-.po-masthead { display: flex; align-items: center; gap: 12px; margin-bottom: clamp(28px, 6vh, 64px); }
-.po-brandmark {
-  display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px;
-  color: var(--dsw-alias-label-primary-inverted); background: var(--dsw-alias-button-contrast-fill);
-}
-.po-masthead-copy { display: flex; flex-direction: column; gap: 2px; }
-.po-eyebrow { margin: 0; color: var(--dsw-alias-label-tertiary); font-size: 11px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; }
-.po-wordmark { margin: 0; font-size: 14px; font-weight: 650; letter-spacing: .01em; }
-.po-hero { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(240px, .85fr); align-items: center; gap: clamp(24px, 5vw, 64px); }
-.po-hero h1 { margin: 0 0 18px; max-width: 15ch; font-size: clamp(30px, 4.2vw, 48px); line-height: 1.12; font-weight: 680; letter-spacing: -.035em; text-wrap: balance; }
-.po-lede { margin: 0; max-width: 48ch; color: var(--dsw-alias-label-secondary); font-size: 15px; line-height: 1.75; }
-.po-stage {
-  position: relative; overflow: hidden; min-height: 232px; padding: 24px; border-radius: 24px;
-  border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-card-fill);
-  box-shadow: 0 24px 64px -40px var(--dsw-alias-border-l3);
-}
-.po-stage::after {
-  content: ''; position: absolute; inset: auto -18% -44% auto; width: 220px; height: 220px; border-radius: 50%;
-  background: var(--dsw-alias-brand-primary); opacity: .09; pointer-events: none;
-}
-.po-stage-top { display: flex; align-items: center; gap: 6px; margin-bottom: 22px; }
-.po-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--dsw-alias-border-l3); }
-.po-dot:first-child { background: var(--dsw-alias-brand-primary); }
-.po-sheet { position: relative; display: grid; gap: 10px; padding: 18px; border-radius: 16px; border: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-1); }
-.po-line { height: 7px; border-radius: 99px; background: var(--dsw-alias-border-l1); }
-.po-line.is-strong { width: 44%; background: var(--dsw-alias-label-tertiary); opacity: .6; }
-.po-line.is-mid { width: 82%; }
-.po-line.is-short { width: 58%; }
-.po-spark-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 8px; }
-.po-spark-chip { display: inline-flex; align-items: center; gap: 7px; padding: 7px 11px; border-radius: 99px; color: var(--dsw-alias-brand-text); background: var(--dsw-alias-bg-layer-2); font-size: 11px; font-weight: 650; }
-.po-cursor { width: 2px; height: 15px; background: var(--dsw-alias-brand-primary); border-radius: 2px; animation: po-blink 1.8s ease-in-out infinite; }
-.po-illustration { width: 132px; height: 92px; flex: none; }
-.po-illustration .po-stroke { fill: none; stroke: var(--dsw-alias-brand-primary); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-.po-illustration .po-wash { fill: var(--dsw-alias-brand-primary); opacity: .1; }
-.po-illustration .po-glint { fill: var(--dsw-alias-brand-primary); }
-.po-illustration .po-soft { fill: var(--dsw-alias-bg-layer-2); stroke: var(--dsw-alias-border-l2); stroke-width: 1.5; }
-.po-note {
-  display: flex; align-items: flex-start; gap: 10px; margin-top: clamp(28px, 5vh, 48px); padding-top: 20px;
-  border-top: 1px solid var(--dsw-alias-border-l1); color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 1.6;
-}
-.po-note-dot { flex: none; width: 7px; height: 7px; margin-top: 5px; border-radius: 50%; background: var(--dsw-alias-state-success-primary); box-shadow: 0 0 0 4px var(--dsw-alias-state-success-tertiary); }
-.po-error { display: grid; place-items: center; min-height: 100%; padding: 32px; text-align: center; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base); }
-.po-error-card { max-width: 420px; padding: 28px; border-radius: 20px; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-card-fill); }
-.po-error h2 { margin: 0 0 18px; font-size: 18px; line-height: 1.45; }
-.po-error button { padding: 9px 16px; border: 0; border-radius: 10px; color: var(--dsw-alias-label-primary-inverted); background: var(--dsw-alias-button-contrast-fill); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
-.po-error button:hover { background: var(--dsw-alias-button-primary-hover); }
-.po-error button:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 3px; }
-@keyframes po-blink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
-@media (max-width: 680px) {
-  .po-root { padding-top: 24px; }
-  .po-masthead { margin-bottom: 32px; }
-  .po-hero { grid-template-columns: 1fr; }
-  .po-hero h1 { max-width: 12ch; }
-  .po-stage { min-height: 200px; padding: 18px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .po-cursor { animation: none; }
-}
-`
 
 function injectStyles(): Disposer {
   if (typeof document === 'undefined') return () => {}
@@ -114,11 +86,30 @@ function injectStyles(): Disposer {
   }
 }
 
-function fallbackTranslate(key: MessageKey): string {
-  return en[key]
+function fallbackTranslate(key: MessageKey, params?: MessageParams): string {
+  return interpolate(en[key] ?? key, params)
 }
 
-function Mark({ size = 21 }: { size?: number }): ReactNode {
+function readLanguage(source: LocaleSource | undefined, fallback: 'zh' | 'en' = 'zh'): 'zh' | 'en' {
+  const snapshot = source?.getSnapshot?.() ?? source?.getLocale?.()
+  const active = snapshot?.active
+  if (typeof active !== 'string') return fallback
+  if (active.startsWith('en')) return 'en'
+  if (active.startsWith('zh')) return 'zh'
+  return fallback
+}
+
+function useLanguage(source: LocaleSource | undefined, fallback: 'zh' | 'en'): 'zh' | 'en' {
+  const subscribe = useCallback(
+    (listener: () => void): (() => void) => source?.subscribe?.(listener) ?? (() => {}),
+    [source],
+  )
+  const getSnapshot = useCallback((): 'zh' | 'en' => readLanguage(source, fallback), [source, fallback])
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+}
+
+/** 品牌标记：星芒落在实心方块里，颜色全部交给宿主别名令牌。 */
+function Mark({ size = 14 }: { size?: number }): ReactNode {
   return h(
     'svg',
     { width: size, height: size, viewBox: '0 0 36 36', fill: 'none', 'aria-hidden': true },
@@ -136,22 +127,32 @@ function Mark({ size = 21 }: { size?: number }): ReactNode {
   )
 }
 
-/** 装饰性提示词纸面：所有颜色都通过宿主别名令牌解析。 */
-function PromptSketch(): ReactNode {
+/** 空态纸面 + 星芒插画；与原型一致，不使用额外装饰。 */
+function EmptyArt({ label }: { label: string }): ReactNode {
   return h(
     'svg',
-    { className: 'po-illustration', viewBox: '0 0 132 92', fill: 'none', 'aria-hidden': true },
-    h('rect', { className: 'po-soft', x: 8, y: 12, width: 108, height: 68, rx: 14 }),
-    h('rect', { className: 'po-wash', x: 19, y: 24, width: 38, height: 7, rx: 3.5 }),
-    h('rect', { className: 'po-wash', x: 19, y: 38, width: 68, height: 5, rx: 2.5 }),
-    h('rect', { className: 'po-wash', x: 19, y: 49, width: 52, height: 5, rx: 2.5 }),
-    h('rect', { className: 'po-wash', x: 19, y: 60, width: 61, height: 5, rx: 2.5 }),
-    h('path', {
-      className: 'po-stroke',
-      d: 'M99 17c.9 5.2 3.1 7.4 8.3 8.3-5.2.9-7.4 3.1-8.3 8.3-.9-5.2-3.1-7.4-8.3-8.3 5.2-.9 7.4-3.1 8.3-8.3Z',
+    { className: 'po-emptyart', viewBox: '0 0 112 112', role: 'img', 'aria-label': label },
+    h('rect', {
+      x: 27,
+      y: 17,
+      width: 58,
+      height: 76,
+      rx: 10,
+      fill: 'none',
+      stroke: 'currentColor',
+      strokeWidth: 2,
     }),
-    h('circle', { className: 'po-glint', cx: 107, cy: 66, r: 3 }),
-    h('circle', { className: 'po-glint', cx: 115, cy: 55, r: 1.6, opacity: 0.55 }),
+    h('path', {
+      d: 'M41 39h30M41 50h30M41 61h18',
+      stroke: 'currentColor',
+      strokeWidth: 2,
+      strokeLinecap: 'round',
+    }),
+    h('path', {
+      d: 'M85 22l3.2 8.6L97 34l-8.8 3.4L85 46l-3.2-8.6L73 34l8.8-3.4z',
+      fill: 'currentColor',
+      opacity: 0.7,
+    }),
   )
 }
 
@@ -173,77 +174,805 @@ export class StudioErrorBoundary extends Component<BoundaryProps, BoundaryState>
   render(): ReactNode {
     if (!this.state.failed) return this.props.children
     return h(
-      'section',
-      { className: 'po-error', role: 'alert' },
+      'main',
+      { className: 'po-root' },
       h(
         'div',
-        { className: 'po-error-card' },
-        h('h2', null, this.props.t('errorTitle')),
-        h('button', { type: 'button', onClick: () => window.location.reload() }, this.props.t('retry')),
+        { className: 'po-pageinner' },
+        h(
+          'div',
+          { className: 'po-errcard', role: 'alert' },
+          h('h2', null, this.props.t('errorTitle')),
+          h(
+            'button',
+            { type: 'button', className: 'po-btn po-btn-primary', onClick: () => window.location.reload() },
+            this.props.t('retry'),
+          ),
+        ),
       ),
     )
   }
 }
 
-function Workspace({ t }: { t: Translate }): ReactNode {
-  return h(
-    'main',
-    { className: 'po-root' },
+const ERROR_MESSAGE_KEYS: Record<PromptErrorCode, MessageKey> = {
+  INVALID_REQUEST: 'errorInternal',
+  INPUT_EMPTY: 'errorEmpty',
+  INPUT_TOO_LONG: 'errorTooLong',
+  TEMPLATE_NOT_FOUND: 'errorTemplate',
+  VARIABLE_INVALID: 'errorVariable',
+  MODEL_UNAVAILABLE: 'errorModel',
+  PROVIDER_TIMEOUT: 'errorTimeout',
+  PROVIDER_ABORTED: 'errorAborted',
+  PROVIDER_ERROR: 'errorProvider',
+  INTERNAL_ERROR: 'errorInternal',
+}
+
+const SAMPLES: readonly { label: MessageKey; text: MessageKey }[] = [
+  { label: 'sampleLabel1', text: 'sampleText1' },
+  { label: 'sampleLabel2', text: 'sampleText2' },
+  { label: 'sampleLabel3', text: 'sampleText3' },
+]
+
+function modelOptionLabel(providerName: string, name: string): string {
+  return `${providerName} · ${name}`
+}
+
+type WorkbenchProps = { t: Translate; language: 'zh' | 'en'; connection?: RpcConnection }
+
+function Workbench({ t, language, connection }: WorkbenchProps): ReactNode {
+  const [state, dispatch] = useReducer(reduceWorkbench, undefined, () => createWorkbenchState())
+  const [catalog, setCatalog] = useState<CatalogResponse | null>(null)
+  const [catalogFailed, setCatalogFailed] = useState(false)
+  const [templateOpen, setTemplateOpen] = useState(false)
+  const [templateQuery, setTemplateQuery] = useState('')
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const abortRef = useRef<AbortController | null>(null)
+  const startedAtRef = useRef(0)
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const templateAnchorRef = useRef<HTMLDivElement | null>(null)
+  const templateButtonRef = useRef<HTMLButtonElement | null>(null)
+
+  useEffect(() => {
+    if (!connection?.rpc?.call) return
+    const controller = new AbortController()
+    let alive = true
+    loadCatalog(connection, controller.signal)
+      .then((loaded) => {
+        if (!alive) return
+        setCatalog(loaded)
+        setCatalogFailed(false)
+        const defaultTemplateId =
+          findTemplateMeta(loaded.defaultTemplateId)?.mode === loaded.defaultMode
+            ? loaded.defaultTemplateId
+            : DEFAULT_TEMPLATE_BY_MODE[loaded.defaultMode]
+        dispatch({ type: 'setMode', mode: loaded.defaultMode, templateId: defaultTemplateId, variables: {} })
+      })
+      .catch(() => {
+        if (alive) setCatalogFailed(true)
+      })
+    return () => {
+      alive = false
+      controller.abort()
+    }
+  }, [connection])
+
+  useEffect(
+    () => () => {
+      const controller = abortRef.current
+      abortRef.current = null
+      controller?.abort()
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+    },
+    [],
+  )
+
+  useEffect(() => {
+    if (!templateOpen) return
+    const onPointerDown = (event: MouseEvent): void => {
+      const anchor = templateAnchorRef.current
+      if (anchor && event.target instanceof Node && !anchor.contains(event.target)) setTemplateOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    return () => document.removeEventListener('mousedown', onPointerDown)
+  }, [templateOpen])
+
+  const maxInputChars = catalog?.maxInputChars ?? CONFIG_DEFAULTS.maxInputChars
+  const templates = templatesForMode(state.mode)
+  const meta = findTemplateMeta(state.templateId) ?? templates[0] ?? TEMPLATE_META[0]
+  const variables = meta?.variables ?? []
+  const models = catalog?.models ?? []
+  const modelIndex =
+    state.provider.length > 0 && state.model.length > 0
+      ? models.findIndex((item) => item.provider === state.provider && item.model === state.model)
+      : -1
+  const modelValue = modelIndex >= 0 ? String(modelIndex) : ''
+  const defaultModel = catalog?.defaultSelection ?? null
+  const defaultModelEntry = defaultModel
+    ? models.find((item) => item.provider === defaultModel.provider && item.model === defaultModel.model)
+    : undefined
+  const defaultModelLabel = defaultModel
+    ? `${t('modelDefault')} · ${defaultModelEntry ? defaultModelEntry.name : defaultModel.model}`
+    : t('modelDefault')
+  const running = isRunning(state)
+  const overLimit = isOverLimit(state, maxInputChars)
+  const focusTooLong = state.focusBrief.length > INPUT_LIMITS.maxFocusBriefChars
+  const startable = canStart(state, maxInputChars)
+  const effectiveState: WorkbenchState =
+    modelIndex >= 0 ? state : { ...state, provider: '', model: '', reasoningEffort: null }
+  const errorCode = state.errorCode
+  const errorMessage = errorCode
+    ? t(ERROR_MESSAGE_KEYS[errorCode], errorCode === ERROR_CODES.inputTooLong ? { max: maxInputChars } : undefined)
+    : t('errorInternal')
+
+  const normalizedQuery = templateQuery.trim().toLowerCase()
+  const visibleTemplates = normalizedQuery
+    ? templates.filter((item) =>
+        `${localize(item.name, language)} ${localize(item.description, language)}`
+          .toLowerCase()
+          .includes(normalizedQuery),
+      )
+    : templates
+
+  const stopOptimization = (): void => {
+    abortRef.current?.abort()
+  }
+
+  const startOptimization = (): void => {
+    if (isRunning(state)) return
+    if (isOverLimit(state, maxInputChars)) {
+      dispatch({ type: 'error', code: ERROR_CODES.inputTooLong })
+      return
+    }
+    if (!canStart(state, maxInputChars)) {
+      dispatch({
+        type: 'error',
+        code: state.input.trim().length === 0 ? ERROR_CODES.emptyInput : ERROR_CODES.variableInvalid,
+      })
+      return
+    }
+    const controller = new AbortController()
+    abortRef.current = controller
+    startedAtRef.current = Date.now()
+    setCopyState('idle')
+    const request = buildStreamRequest(effectiveState, language)
+    dispatch({ type: 'start' })
+    void runPromptStream(request, {
+      signal: controller.signal,
+      onEvent: (event) => dispatch({ type: 'stream', event }),
+    }).then((outcome) => {
+      const active = abortRef.current === controller
+      if (active) abortRef.current = null
+      if (!active) return
+      if (outcome.status === 'stopped') {
+        dispatch({
+          type: 'stream',
+          event: {
+            type: 'done',
+            finishReason: 'aborted',
+            stopped: true,
+            usage: null,
+            durationMs: Date.now() - startedAtRef.current,
+            ttftMs: null,
+          },
+        })
+      } else if (outcome.status === 'error') {
+        dispatch({ type: 'error', code: outcome.code })
+      }
+    })
+  }
+
+  const clearAll = (): void => {
+    const controller = abortRef.current
+    abortRef.current = null
+    controller?.abort()
+    setCopyState('idle')
+    dispatch({ type: 'reset' })
+    dispatch({ type: 'setInput', input: '' })
+    dispatch({ type: 'setFocusBrief', focusBrief: '' })
+    dispatch({ type: 'setTemplate', templateId: state.templateId, variables: {} })
+  }
+
+  const pasteFromClipboard = (): void => {
+    const clipboard = typeof navigator === 'undefined' ? undefined : navigator.clipboard
+    if (!clipboard?.readText) return
+    void clipboard.readText().then(
+      (text) => {
+        if (text) dispatch({ type: 'setInput', input: text })
+      },
+      () => undefined,
+    )
+  }
+
+  const handleCopy = (): void => {
+    if (state.output.length === 0) return
+    void copyText(state.output).then((ok) => {
+      setCopyState(ok ? 'copied' : 'failed')
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+      if (ok) copyTimerRef.current = setTimeout(() => setCopyState('idle'), 2000)
+    })
+  }
+
+  const handleInputKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>): void => {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault()
+      startOptimization()
+    }
+  }
+
+  const handleRootKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
+    if (event.key !== 'Escape' || !templateOpen) return
+    setTemplateOpen(false)
+    templateButtonRef.current?.focus()
+  }
+
+  const selectMode = (mode: PromptMode): void => {
+    if (state.mode === mode) return
+    dispatch({ type: 'setMode', mode })
+  }
+
+  const selectTemplate = (templateId: string): void => {
+    dispatch({ type: 'setTemplate', templateId, variables: {} })
+    setTemplateOpen(false)
+    setTemplateQuery('')
+  }
+
+  const handleModelChange = (event: ChangeEvent<HTMLSelectElement>): void => {
+    const value = event.currentTarget.value
+    if (value === '') {
+      dispatch({ type: 'setModel', provider: '', model: '', reasoningEffort: null })
+      return
+    }
+    const selected = models[Number(value)]
+    if (selected)
+      dispatch({ type: 'setModel', provider: selected.provider, model: selected.model, reasoningEffort: null })
+  }
+
+  const showEmpty =
+    state.phase === 'idle' && state.output.length === 0 && state.reasoning.length === 0 && state.errorCode === null
+
+  const renderSamplePills = (className: string, caption: string): ReactNode =>
     h(
       'div',
-      { className: 'po-shell' },
-      h(
-        'header',
-        { className: 'po-masthead' },
-        h('span', { className: 'po-brandmark' }, h(Mark)),
+      { className },
+      h('p', { className: 'po-sample-cap' }, caption),
+      SAMPLES.map((sample) =>
         h(
-          'div',
-          { className: 'po-masthead-copy' },
-          h('p', { className: 'po-eyebrow' }, t('eyebrow')),
-          h('p', { className: 'po-wordmark' }, t('workspaceTitle')),
+          'button',
+          {
+            key: sample.label,
+            type: 'button',
+            className: 'po-pill',
+            onClick: () => dispatch({ type: 'setInput', input: t(sample.text) }),
+          },
+          t(sample.label),
         ),
       ),
-      h(
-        'section',
-        { className: 'po-hero', 'aria-labelledby': 'po-title' },
-        h('div', null, h('h1', { id: 'po-title' }, t('emptyTitle')), h('p', { className: 'po-lede' }, t('emptyBody'))),
+    )
+
+  let pane: ReactNode
+  if (showEmpty) {
+    pane = h(
+      'div',
+      { className: 'po-pane po-pane-empty' },
+      h(EmptyArt, { label: t('emptyArtAria') }),
+      h('h2', { className: 'po-empty-title' }, t('emptyTitle')),
+      h('p', { className: 'po-empty-sub' }, t('emptySub')),
+      renderSamplePills('po-empty-pills', t('sampleCapRight')),
+      h('div', { className: 'po-emptyfoot' }, t('emptyFoot')),
+    )
+  } else {
+    const children: ReactNode[] = []
+    if (state.phase === 'error' && errorCode) {
+      children.push(
         h(
           'div',
-          { className: 'po-stage', 'aria-hidden': true },
+          { key: 'error', className: 'po-errcard', role: 'alert' },
+          h('h2', null, t('errorTitle')),
+          h('p', null, errorMessage),
           h(
-            'div',
-            { className: 'po-stage-top' },
-            h('span', { className: 'po-dot' }),
-            h('span', { className: 'po-dot' }),
-            h('span', { className: 'po-dot' }),
+            'p',
+            { className: 'po-ernote' },
+            t('errorCodeLabel', { code: errorCode }),
+            state.requestId ? ` · ${t('errorRequestId', { id: state.requestId })}` : '',
           ),
           h(
             'div',
-            { className: 'po-sheet' },
-            h('div', { className: 'po-line is-strong' }),
-            h('div', { className: 'po-line is-mid' }),
-            h('div', { className: 'po-line is-short' }),
+            { className: 'po-actionrow' },
+            h('button', { type: 'button', className: 'po-btn po-btn-primary', onClick: startOptimization }, t('retry')),
+          ),
+        ),
+      )
+    }
+    if (state.phase === 'stopped') {
+      children.push(
+        h('div', { key: 'stopped', className: 'po-banner po-banner-warn', role: 'status' }, t('stoppedBanner')),
+      )
+    }
+    if (running && state.output.length === 0) {
+      children.push(
+        h(
+          'div',
+          { key: 'running', className: 'po-runhead' },
+          h('span', { className: 'po-spinner', 'aria-hidden': true }),
+          h('strong', null, t('runningTitle')),
+          h('span', { className: 'po-grow' }),
+        ),
+        h(
+          'div',
+          {
+            key: 'progress',
+            className: 'po-progressbar',
+            role: 'progressbar',
+            'aria-valuenow': 48,
+            'aria-valuemin': 0,
+            'aria-valuemax': 100,
+          },
+          h('i'),
+        ),
+      )
+    }
+    if (state.reasoning.length > 0) {
+      children.push(
+        h(
+          'details',
+          { key: 'reasoning', className: 'po-think', open: running },
+          h('summary', null, `${t('reasoningTitle')} · ${t('reasoningChars', { count: state.reasoning.length })}`),
+          h('div', { className: 'po-thinkbody' }, state.reasoning),
+        ),
+      )
+    }
+    if (state.output.length > 0 || running) {
+      children.push(
+        h(
+          'div',
+          {
+            key: 'output',
+            className: 'po-resulttext',
+            role: 'region',
+            'aria-label': t('resultAria'),
+            'aria-busy': running ? true : undefined,
+            tabIndex: 0,
+          },
+          state.output,
+          running ? h('span', { className: 'po-caret', 'aria-hidden': true }) : null,
+        ),
+      )
+    }
+    if (state.output.length > 0) {
+      children.push(
+        h(
+          'div',
+          { key: 'actions', className: 'po-result-actions' },
+          h(
+            'button',
+            { type: 'button', className: 'po-btn po-btn-primary', onClick: handleCopy },
+            copyState === 'copied' ? t('copied') : t('copy'),
+          ),
+          h('span', { className: 'po-sp' }),
+          copyState === 'failed' ? h('span', { className: 'po-overhint', role: 'status' }, t('copyFailed')) : null,
+        ),
+      )
+    }
+    const foot: string[] = []
+    if (state.durationMs !== null) foot.push(t('durationValue', { seconds: (state.durationMs / 1000).toFixed(2) }))
+    if (state.usage) foot.push(t('tokensValue', { count: state.usage.totalTokens }))
+    if (state.ttftMs !== null) foot.push(t('ttftValue', { seconds: (state.ttftMs / 1000).toFixed(2) }))
+    if (state.usage?.reasoningTokens) foot.push(`${t('usageReasoning')} ${state.usage.reasoningTokens}`)
+    if (foot.length > 0) {
+      children.push(
+        h(
+          'div',
+          {
+            key: 'foot',
+            className: 'po-panefoot',
+            title: state.usage
+              ? t('usageBreakdown', { input: state.usage.inputTokens, output: state.usage.outputTokens })
+              : undefined,
+          },
+          h('span', null, foot.join(' · ')),
+        ),
+      )
+    }
+    pane = h('div', { className: 'po-pane' }, children)
+  }
+
+  const primaryClassName = running ? 'po-btn po-btn-lg po-btn-danger' : 'po-btn po-btn-lg po-btn-primary'
+
+  const statusText = running ? t('runningTitle') : ''
+
+  return h(
+    'main',
+    { className: 'po-root', lang: language === 'en' ? 'en-US' : 'zh-CN', onKeyDown: handleRootKeyDown },
+    h(
+      'header',
+      { className: 'po-topbar' },
+      h(
+        'div',
+        { className: 'po-tb-brand' },
+        h('span', { className: 'po-brandmark' }, h(Mark)),
+        h('span', { className: 'po-brandname' }, 'Prompt Studio'),
+        h('span', { className: 'po-brandsub' }, t('brandSub')),
+      ),
+      h(
+        'nav',
+        { className: 'po-topnav', 'aria-label': t('mainNavAria') },
+        h(
+          'button',
+          { type: 'button', className: 'po-navlink po-is-active', 'aria-current': 'page' },
+          t('navWorkspace'),
+        ),
+        h(
+          'button',
+          { type: 'button', className: 'po-navlink po-planned', disabled: true, title: t('plannedHint') },
+          t('navHistory'),
+        ),
+        h(
+          'button',
+          { type: 'button', className: 'po-navlink po-planned', disabled: true, title: t('plannedHint') },
+          t('navTemplates'),
+        ),
+      ),
+      h(
+        'div',
+        { className: 'po-tb-right' },
+        h(
+          'button',
+          { type: 'button', className: 'po-ghostsmall po-planned', disabled: true, title: t('plannedHint') },
+          t('shortcuts'),
+          ' ',
+          h('kbd', null, '?'),
+        ),
+      ),
+    ),
+    h(
+      'div',
+      { className: 'po-scroll' },
+      h(
+        'div',
+        { className: 'po-scroll-body' },
+        h('div', { className: 'po-wb-head' }, h('p', { className: 'po-eyebrow' }, t('eyebrow'))),
+        h(
+          'div',
+          { className: 'po-controlbar' },
+          h(
+            'div',
+            { className: 'po-seg', role: 'group', 'aria-label': t('modeLabel') },
             h(
-              'div',
-              { className: 'po-spark-row' },
-              h('span', { className: 'po-spark-chip' }, h(Mark, { size: 13 }), h('span', { className: 'po-cursor' })),
-              h(PromptSketch),
+              'button',
+              {
+                type: 'button',
+                className: state.mode === 'user' ? 'po-is-on' : undefined,
+                'aria-pressed': state.mode === 'user',
+                onClick: () => selectMode('user'),
+              },
+              t('modeUser'),
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: state.mode === 'system' ? 'po-is-on' : undefined,
+                'aria-pressed': state.mode === 'system',
+                onClick: () => selectMode('system'),
+              },
+              t('modeSystem'),
+            ),
+          ),
+          h(
+            'div',
+            { className: 'po-template-anchor', ref: templateAnchorRef },
+            h(
+              'button',
+              {
+                type: 'button',
+                ref: templateButtonRef,
+                className: 'po-selectline po-opt-template-btn',
+                'aria-haspopup': 'listbox',
+                'aria-expanded': templateOpen,
+                title: meta ? localize(meta.description, language) : undefined,
+                onClick: () => setTemplateOpen((open) => !open),
+              },
+              h(
+                'span',
+                { className: 'po-opt-template-text' },
+                t('templateSelected', {
+                  label: t('templateLabel'),
+                  name: meta ? localize(meta.name, language) : state.templateId,
+                }),
+              ),
+              h('span', { 'aria-hidden': true }, '▾'),
+            ),
+            templateOpen
+              ? h(
+                  'div',
+                  { className: 'po-tpldrop' },
+                  h(
+                    'div',
+                    { className: 'po-tpldropsearch' },
+                    h('input', {
+                      type: 'search',
+                      value: templateQuery,
+                      placeholder: t('templateSearch'),
+                      'aria-label': t('templateSearch'),
+                      onChange: (event: ChangeEvent<HTMLInputElement>) => setTemplateQuery(event.currentTarget.value),
+                    }),
+                  ),
+                  h(
+                    'div',
+                    { className: 'po-tpldroplist', role: 'listbox', 'aria-label': t('templateListAria') },
+                    visibleTemplates.map((item) =>
+                      h(
+                        'button',
+                        {
+                          key: item.id,
+                          type: 'button',
+                          role: 'option',
+                          'aria-selected': item.id === state.templateId,
+                          className: item.id === state.templateId ? 'po-tpldropitem po-is-on' : 'po-tpldropitem',
+                          onClick: () => selectTemplate(item.id),
+                        },
+                        h('span', { className: 'po-tpldropname' }, localize(item.name, language)),
+                      ),
+                    ),
+                  ),
+                )
+              : null,
+          ),
+          h('span', { className: 'po-spacer' }),
+          h(
+            'label',
+            { className: 'po-selectline' },
+            h('span', null, t('modelLabel')),
+            h(
+              'select',
+              { className: 'po-modelselect', value: modelValue, onChange: handleModelChange },
+              h('option', { value: '' }, defaultModelLabel),
+              models.map((item, index) =>
+                h(
+                  'option',
+                  { key: `${item.provider}:${item.model}`, value: String(index) },
+                  modelOptionLabel(item.providerName, item.name),
+                ),
+              ),
             ),
           ),
         ),
+        catalogFailed ? h('div', { className: 'po-banner po-banner-warn', role: 'status' }, t('catalogError')) : null,
+        h(
+          'div',
+          { className: 'po-pageinner' },
+          h(
+            'div',
+            { className: 'po-wb-grid' },
+            h(
+              'div',
+              { className: 'po-wb-left' },
+              h(
+                'section',
+                { className: 'po-panel po-panel-input', 'aria-labelledby': 'po-input-label' },
+                h(
+                  'div',
+                  { className: 'po-panel-head' },
+                  h('span', { className: 'po-stamp', 'aria-hidden': true }, '01'),
+                  h('h2', { id: 'po-input-label', className: 'po-panel-title' }, t('inputLabel')),
+                  h('span', { className: 'po-panel-hint' }, t('panelsource')),
+                  h(
+                    'span',
+                    { className: 'po-pushright' },
+                    h(
+                      'button',
+                      { type: 'button', className: 'po-linkbtn po-planned', disabled: true, title: t('plannedHint') },
+                      t('restore'),
+                    ),
+                  ),
+                ),
+                h(
+                  'div',
+                  { className: overLimit ? 'po-textarea-shell po-is-over' : 'po-textarea-shell' },
+                  h('textarea', {
+                    id: 'po-input',
+                    value: state.input,
+                    rows: 8,
+                    spellCheck: false,
+                    placeholder: t('inputPlaceholder'),
+                    'aria-invalid': overLimit ? true : undefined,
+                    'aria-describedby': 'po-input-hint',
+                    onChange: (event: ChangeEvent<HTMLTextAreaElement>) =>
+                      dispatch({ type: 'setInput', input: event.currentTarget.value }),
+                    onKeyDown: handleInputKeyDown,
+                  }),
+                  h(
+                    'div',
+                    { className: 'po-field-foot' },
+                    h(
+                      'span',
+                      { id: 'po-input-hint', className: overLimit ? 'po-counter po-over' : 'po-counter' },
+                      t('inputHint', {
+                        count: state.input.length.toLocaleString('en-US'),
+                        max: maxInputChars.toLocaleString('en-US'),
+                      }),
+                    ),
+                    overLimit
+                      ? h(
+                          'span',
+                          { className: 'po-overhint', role: 'alert' },
+                          t('inputOverHint', { over: (state.input.length - maxInputChars).toLocaleString('en-US') }),
+                        )
+                      : null,
+                    h(
+                      'span',
+                      { className: 'po-pushright' },
+                      h('button', { type: 'button', className: 'po-linkbtn', onClick: pasteFromClipboard }, t('paste')),
+                      h(
+                        'button',
+                        { type: 'button', className: 'po-linkbtn', onClick: clearAll, disabled: running },
+                        t('clear'),
+                      ),
+                    ),
+                  ),
+                ),
+                state.input.length === 0 ? renderSamplePills('po-sample-row', t('sampleCapLeft')) : null,
+                h(
+                  'details',
+                  { className: 'po-fold' },
+                  h(
+                    'summary',
+                    null,
+                    t('variablesTitle'),
+                    ' ',
+                    variables.map((variable) => h('code', { key: variable.name }, `{{${variable.name}}}`)),
+                    h('span', { className: 'po-fold-meta' }, t('variablesSummary', { count: variables.length })),
+                  ),
+                  h(
+                    'div',
+                    { className: 'po-fold-body' },
+                    variables.map((variable) =>
+                      h(
+                        'label',
+                        { key: variable.name, className: 'po-mini-field' },
+                        h('span', null, localize(variable.label, language)),
+                        h('input', {
+                          type: 'text',
+                          className: 'po-mini-input',
+                          value: state.variables[variable.name] ?? '',
+                          placeholder: t('variablePlaceholder', { value: localize(variable.defaultValue, language) }),
+                          onChange: (event: ChangeEvent<HTMLInputElement>) =>
+                            dispatch({ type: 'setVariable', name: variable.name, value: event.currentTarget.value }),
+                        }),
+                      ),
+                    ),
+                  ),
+                ),
+                h(
+                  'details',
+                  { className: 'po-fold' },
+                  h('summary', null, t('focusLabel'), h('span', { className: 'po-fold-meta' }, t('focusMeta'))),
+                  h(
+                    'div',
+                    { className: 'po-fold-body' },
+                    h('textarea', {
+                      value: state.focusBrief,
+                      placeholder: t('focusPlaceholder'),
+                      'aria-label': t('focusLabel'),
+                      'aria-invalid': focusTooLong ? true : undefined,
+                      onChange: (event: ChangeEvent<HTMLTextAreaElement>) =>
+                        dispatch({ type: 'setFocusBrief', focusBrief: event.currentTarget.value }),
+                    }),
+                    focusTooLong
+                      ? h(
+                          'span',
+                          { className: 'po-overhint', role: 'alert' },
+                          t('focusTooLong', { max: INPUT_LIMITS.maxFocusBriefChars }),
+                        )
+                      : null,
+                  ),
+                ),
+                h(
+                  'div',
+                  { className: 'po-precheck' },
+                  h('span', { className: 'po-precheck-cap' }, t('precheckCap')),
+                  h('span', { className: 'po-badge po-badge-ok' }, t('precheckOk')),
+                  h('span', { className: 'po-badge po-badge-info' }, t('precheckVars', { count: variables.length })),
+                ),
+                h(
+                  'div',
+                  { className: 'po-actionrow' },
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: primaryClassName,
+                      onClick: running ? stopOptimization : startOptimization,
+                      disabled: !running && !startable,
+                    },
+                    running ? t('stop') : t('submit'),
+                    running ? null : h('span', { className: 'po-kbd' }, 'Ctrl ↵'),
+                  ),
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'po-btn po-btn-ghost po-planned',
+                      disabled: true,
+                      title: t('plannedHint'),
+                    },
+                    t('evaluateOnly'),
+                  ),
+                  h('span', { className: 'po-hint' }, statusText || t('defaultPathHint')),
+                ),
+              ),
+            ),
+            h(
+              'div',
+              { className: 'po-wb-right' },
+              h(
+                'div',
+                { className: 'po-tabs', role: 'tablist', 'aria-label': t('tabsAria') },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    role: 'tab',
+                    'aria-selected': true,
+                    'aria-controls': 'po-result-panel',
+                    className: 'po-tab po-is-active',
+                  },
+                  h('span', { className: 'po-tabnum' }, '1'),
+                  t('tabOptimize'),
+                ),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    role: 'tab',
+                    'aria-selected': false,
+                    disabled: true,
+                    title: t('plannedHint'),
+                    className: 'po-tab po-planned',
+                  },
+                  h('span', { className: 'po-tabnum' }, '2'),
+                  t('tabEvaluate'),
+                ),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    role: 'tab',
+                    'aria-selected': false,
+                    disabled: true,
+                    title: t('plannedHint'),
+                    className: 'po-tab po-planned',
+                  },
+                  h('span', { className: 'po-tabnum' }, '3'),
+                  t('tabCompare'),
+                ),
+              ),
+              h('div', { id: 'po-result-panel', role: 'tabpanel', className: 'po-tabpanel' }, pane),
+            ),
+          ),
+          h('p', { className: 'po-emptyfoot' }, t('privacyNote')),
+        ),
       ),
-      h(
-        'footer',
-        { className: 'po-note' },
-        h('span', { className: 'po-note-dot', 'aria-hidden': true }),
-        h('span', null, t('privacyNote')),
-      ),
+    ),
+    h(
+      'div',
+      { className: copyState === 'copied' ? 'po-toast po-show' : 'po-toast', role: 'status', 'aria-live': 'polite' },
+      t('copied'),
     ),
   )
 }
 
-export function PromptStudioPage({ t = fallbackTranslate }: SlotProps): ReactNode {
-  return h(StudioErrorBoundary, { t }, h(Workspace, { t }))
+export type PromptStudioPageProps = {
+  t?: Translate
+  localeSource?: LocaleSource
+  connection?: RpcConnection
+  initialLanguage?: 'zh' | 'en'
+}
+
+export const PromptStudioPage: FunctionComponent<PromptStudioPageProps> = (props) => {
+  const t = props.t ?? fallbackTranslate
+  const language = useLanguage(props.localeSource, props.initialLanguage ?? 'zh')
+  return h(StudioErrorBoundary, { t }, h(Workbench, { t, language, connection: props.connection }))
 }
 
 export function PromptStudioIcon({ size = 20 }: IconProps): ReactNode {
@@ -279,14 +1008,31 @@ export function shellStyles(): string {
   return styles
 }
 
+function createStudioPage(bindings: {
+  localeSource?: LocaleSource
+  connection?: RpcConnection
+  initialLanguage?: 'zh' | 'en'
+}): ComponentType<SlotProps> {
+  return function BoundPromptStudioPage(props: SlotProps): ReactNode {
+    return h(PromptStudioPage, { ...props, ...bindings })
+  }
+}
+
 /** 浏览器入口：注册实时双语字典、按 key 绑定的主视图及其侧栏入口。 */
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => injectStyles(), 'prompt-studio: styles')
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'prompt-studio: dictionaries')
   const t = ctx.locale.bind(NS)
+  const bindings = {
+    localeSource: ctx.locale,
+    connection: ctx.connection,
+    initialLanguage: readLanguage(ctx.locale),
+  }
   ctx.effect(
     () =>
-      ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS }, PromptStudioPage)),
+      ctx.slots.inject('main', () =>
+        ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS }, createStudioPage(bindings)),
+      ),
     'prompt-studio: main view',
   )
   ctx.effect(

@@ -1,0 +1,334 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { buildStreamRequest, copyText, loadCatalog, parseCatalog, runPromptStream } from '../src/client/api.ts'
+import { createSseParser, parseStreamEvent, readSseStream } from '../src/client/sse.ts'
+import { createWorkbenchState } from '../src/core/state/workbench.ts'
+import {
+  CONFIG_DEFAULTS,
+  DEFAULT_TEMPLATE_BY_MODE,
+  ERROR_CODES,
+  RPC_CHANNEL,
+  RPC_ENDPOINT_CATALOG,
+  STREAM_CLIENT_URL,
+  type StreamEvent,
+} from '../src/shared/contract.ts'
+
+const encoder = new TextEncoder()
+const ignoreEvent = () => {}
+const abortingFetch: typeof fetch = (_input, init) =>
+  new Promise<Response>((_resolve, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+  })
+
+function frame(event: string, payload: unknown): string {
+  return `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`
+}
+
+function sseBody(chunks: string[]): ReadableStream<Uint8Array> {
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(encoder.encode(chunk))
+      controller.close()
+    },
+  })
+}
+
+test('SSE 解析器跨分片缓冲，支持 CRLF、注释与多行 data', () => {
+  const frames: Array<{ event: string; data: string }> = []
+  const parser = createSseParser((item) => frames.push(item))
+  parser.push(': keep-alive\n\nevent: delta\r\ndata: {"type":"delta",')
+  parser.push('"text":"你好"}\r\n\r\n')
+  parser.push('event: note\ndata: 第一行\ndata: 第二行\n\n')
+  parser.push('data: 结尾无空行')
+  parser.flush()
+  assert.deepEqual(frames, [
+    { event: 'delta', data: '{"type":"delta","text":"你好"}' },
+    { event: 'note', data: '第一行\n第二行' },
+    { event: 'message', data: '结尾无空行' },
+  ])
+})
+
+test('流事件解码校验字段，畸形帧与未知错误码一律丢弃', () => {
+  const valid: StreamEvent[] = [
+    { type: 'meta', requestId: 'r', mode: 'system', templateId: 't', provider: 'p', model: 'm' },
+    { type: 'reasoning', text: '想' },
+    { type: 'delta', text: '正文' },
+    { type: 'usage', usage: { inputTokens: 1, outputTokens: 2, totalTokens: 3 } },
+    { type: 'done', finishReason: 'stop', stopped: true, usage: null, durationMs: 5, ttftMs: null },
+    { type: 'error', code: 'PROVIDER_TIMEOUT' },
+  ]
+  for (const event of valid) {
+    assert.deepEqual(parseStreamEvent({ event: event.type, data: JSON.stringify(event) }), event)
+  }
+  assert.equal(parseStreamEvent({ event: 'done', data: '[DONE]' }), null)
+  assert.equal(parseStreamEvent({ event: 'delta', data: 'not-json' }), null)
+  assert.equal(parseStreamEvent({ event: 'delta', data: '[]' }), null)
+  assert.equal(parseStreamEvent({ event: 'delta', data: JSON.stringify({ type: 'delta', text: 1 }) }), null)
+  assert.equal(parseStreamEvent({ event: 'delta', data: JSON.stringify({ type: 'unknown' }) }), null)
+  assert.equal(
+    parseStreamEvent({ event: 'error', data: JSON.stringify({ type: 'error', code: 'RAW_PROVIDER_TEXT' }) }),
+    null,
+  )
+  assert.deepEqual(parseStreamEvent({ event: 'meta', data: JSON.stringify({ type: 'meta' }) }), {
+    type: 'meta',
+    requestId: '',
+    mode: 'user',
+    templateId: '',
+    provider: '',
+    model: '',
+  })
+  assert.deepEqual(parseStreamEvent({ event: 'done', data: JSON.stringify({ type: 'done' }) }), {
+    type: 'done',
+    finishReason: '',
+    stopped: false,
+    usage: null,
+    durationMs: 0,
+    ttftMs: null,
+  })
+})
+
+test('readSseStream 从分块响应体按顺序产出事件并忽略无效帧', async () => {
+  const body = sseBody([
+    frame('meta', { type: 'meta', requestId: 'r', mode: 'user', templateId: 't', provider: 'p', model: 'm' }),
+    'event: delta\ndata: 坏数据\n\n',
+    frame('delta', { type: 'delta', text: '前半' }),
+    frame('delta', { type: 'delta', text: '后半' }),
+    frame('done', { type: 'done', finishReason: 'stop', stopped: false, usage: null, durationMs: 1, ttftMs: 1 }),
+  ])
+  const events: StreamEvent[] = []
+  await readSseStream(body, (event) => events.push(event))
+  assert.deepEqual(
+    events.map((event) => event.type),
+    ['meta', 'delta', 'delta', 'done'],
+  )
+  assert.equal(events[1]?.type === 'delta' ? events[1].text : '', '前半')
+  assert.equal(events[2]?.type === 'delta' ? events[2].text : '', '后半')
+})
+
+test('parseCatalog 收敛不可信目录，非法字段回退安全默认', () => {
+  assert.equal(parseCatalog(null), null)
+  assert.equal(parseCatalog('text'), null)
+  const catalog = parseCatalog({
+    defaultSelection: { provider: 'p', model: 'm', reasoningEffort: 'high' },
+    models: [
+      { provider: 'p', model: 'm', name: 'Model', providerName: 'Provider', description: '说明' },
+      { provider: 'p', model: 'm2', name: 'Model2' },
+      { provider: '', model: 'bad', name: 'Bad' },
+      { provider: 'p', model: 'bad-name', name: '' },
+      null,
+      'oops',
+    ],
+    maxInputChars: 1234,
+    defaultMode: 'system',
+    defaultTemplateId: 'builtin-optimize-system',
+  })
+  assert.deepEqual(catalog, {
+    defaultSelection: { provider: 'p', model: 'm', reasoningEffort: 'high' },
+    models: [
+      { provider: 'p', providerName: 'Provider', model: 'm', name: 'Model', description: '说明' },
+      { provider: 'p', providerName: 'p', model: 'm2', name: 'Model2' },
+    ],
+    maxInputChars: 1234,
+    defaultMode: 'system',
+    defaultTemplateId: 'builtin-optimize-system',
+  })
+  const fallback = parseCatalog({
+    defaultSelection: { provider: 'p' },
+    models: 'not-array',
+    maxInputChars: -5,
+    defaultMode: 'weird',
+    defaultTemplateId: 'nope',
+  })
+  assert.deepEqual(fallback, {
+    defaultSelection: null,
+    models: [],
+    maxInputChars: CONFIG_DEFAULTS.maxInputChars,
+    defaultMode: CONFIG_DEFAULTS.defaultMode,
+    defaultTemplateId: DEFAULT_TEMPLATE_BY_MODE[CONFIG_DEFAULTS.defaultMode],
+  })
+})
+
+test('loadCatalog 走宿主 RPC 并区分不可用、拒绝与畸形响应', async () => {
+  await assert.rejects(() => loadCatalog(undefined), /catalog unavailable/)
+  const calls: unknown[][] = []
+  const connection = {
+    rpc: {
+      async call(channel: string, endpoint: string, payload?: unknown, signal?: AbortSignal) {
+        calls.push([channel, endpoint, payload, signal])
+        return {
+          ok: true as const,
+          value: {
+            models: [],
+            maxInputChars: 10,
+            defaultMode: 'user',
+            defaultTemplateId: 'builtin-optimize-user',
+            defaultSelection: null,
+          },
+        }
+      },
+    },
+  }
+  const signal = new AbortController().signal
+  const catalog = await loadCatalog(connection, signal)
+  assert.equal(catalog.maxInputChars, 10)
+  assert.deepEqual(calls[0], [RPC_CHANNEL, RPC_ENDPOINT_CATALOG, null, signal])
+
+  await assert.rejects(
+    () => loadCatalog({ rpc: { call: async () => ({ ok: false, error: { code: 'prompt-studio/forbidden' } }) } }),
+    /prompt-studio\/forbidden/,
+  )
+  await assert.rejects(() => loadCatalog({ rpc: { call: async () => ({ ok: false }) } }), /catalog-failed/)
+  await assert.rejects(() => loadCatalog({ rpc: { call: async () => ({ ok: true, value: null }) } }), /catalog invalid/)
+})
+
+test('buildStreamRequest 只发送有效变量、聚焦说明与成对模型选择', () => {
+  let state = createWorkbenchState()
+  state = {
+    ...state,
+    input: '原稿',
+    variables: { audience: '  研发  ', deadline: '   ', format: '' },
+    focusBrief: '  更简洁  ',
+    provider: 'deepseek',
+    model: 'chat',
+    reasoningEffort: 'high',
+  }
+  assert.deepEqual(buildStreamRequest(state, 'zh'), {
+    language: 'zh',
+    mode: 'user',
+    templateId: 'builtin-optimize-user',
+    input: '原稿',
+    variables: { audience: '研发' },
+    focusBrief: '  更简洁  ',
+    provider: 'deepseek',
+    model: 'chat',
+    reasoningEffort: 'high',
+  })
+  const defaults = buildStreamRequest(
+    { ...state, focusBrief: '   ', provider: 'deepseek', model: '', reasoningEffort: 'high' },
+    'en',
+  )
+  assert.equal('focusBrief' in defaults, false)
+  assert.equal('provider' in defaults, false)
+  assert.equal('model' in defaults, false)
+  assert.equal('reasoningEffort' in defaults, false)
+  assert.deepEqual(defaults.variables, { audience: '研发' })
+})
+
+test('runPromptStream 解析 SSE 并回传事件，成功结束返回 done', async () => {
+  const events: StreamEvent[] = []
+  const requests: Array<{ url: string; init: RequestInit }> = []
+  const fetchImpl: typeof fetch = async (input, init) => {
+    requests.push({ url: String(input), init: init ?? {} })
+    return new Response(
+      sseBody([
+        frame('meta', { type: 'meta', requestId: 'r1', mode: 'user', templateId: 't', provider: 'p', model: 'm' }),
+        frame('reasoning', { type: 'reasoning', text: '想' }),
+        frame('delta', { type: 'delta', text: '正文' }),
+        frame('usage', { type: 'usage', usage: { inputTokens: 1, outputTokens: 2, totalTokens: 3 } }),
+        frame('done', { type: 'done', finishReason: 'stop', stopped: false, usage: null, durationMs: 9, ttftMs: 2 }),
+      ]),
+      { status: 200, headers: { 'content-type': 'text/event-stream' } },
+    )
+  }
+  const signal = new AbortController().signal
+  const outcome = await runPromptStream(
+    { input: '优化', language: 'zh' },
+    { signal, onEvent: (event) => events.push(event), fetchImpl },
+  )
+  assert.deepEqual(outcome, { status: 'done' })
+  assert.deepEqual(
+    events.map((event) => event.type),
+    ['meta', 'reasoning', 'delta', 'usage', 'done'],
+  )
+  assert.equal(requests[0]?.url, STREAM_CLIENT_URL)
+  assert.equal(requests[0]?.init.method, 'POST')
+  assert.equal((requests[0]?.init.headers as Record<string, string> | undefined)?.accept, 'text/event-stream')
+  assert.equal(requests[0]?.init.body, JSON.stringify({ input: '优化', language: 'zh' }))
+  assert.equal(requests[0]?.init.signal, signal)
+})
+
+test('runPromptStream 将 stopped、错误码、非 JSON 错误体与断网收敛为结果状态', async () => {
+  const signal = new AbortController().signal
+  const run = (fetchImpl: typeof fetch, runSignal = signal) =>
+    runPromptStream({ input: 'x' }, { signal: runSignal, onEvent: ignoreEvent, fetchImpl })
+
+  const stopped = await run(
+    async () =>
+      new Response(
+        sseBody([
+          frame('delta', { type: 'delta', text: '部分' }),
+          frame('done', {
+            type: 'done',
+            finishReason: 'aborted',
+            stopped: true,
+            usage: null,
+            durationMs: 1,
+            ttftMs: 1,
+          }),
+        ]),
+        { status: 200 },
+      ),
+  )
+  assert.deepEqual(stopped, { status: 'stopped' })
+
+  const streamError = await run(
+    async () => new Response(sseBody([frame('error', { type: 'error', code: 'PROVIDER_TIMEOUT' })]), { status: 200 }),
+  )
+  assert.deepEqual(streamError, { status: 'error', code: 'PROVIDER_TIMEOUT' })
+
+  const badRequest = await run(
+    async () => new Response(JSON.stringify({ error: { code: 'INPUT_TOO_LONG' } }), { status: 400 }),
+  )
+  assert.deepEqual(badRequest, { status: 'error', code: 'INPUT_TOO_LONG' })
+
+  const rawError = await run(async () => new Response('upstream secret', { status: 500 }))
+  assert.deepEqual(rawError, { status: 'error', code: 'INTERNAL_ERROR' })
+
+  const unknownCode = await run(
+    async () => new Response(JSON.stringify({ error: { code: 'SECRET_PROVIDER_ERROR' } }), { status: 500 }),
+  )
+  assert.deepEqual(unknownCode, { status: 'error', code: 'INTERNAL_ERROR' })
+
+  const network = await run(async () => {
+    throw new Error('offline')
+  })
+  assert.deepEqual(network, { status: 'error', code: 'INTERNAL_ERROR' })
+
+  const abortedController = new AbortController()
+  const pending = run(abortingFetch, abortedController.signal)
+  abortedController.abort()
+  assert.deepEqual(await pending, { status: 'stopped' })
+
+  const noBody = await run(async () => new Response(null, { status: 200 }))
+  assert.deepEqual(noBody, { status: 'error', code: 'INTERNAL_ERROR' })
+})
+
+test('runPromptStream 读取响应体中断且信号已中止时返回 stopped', async () => {
+  const controller = new AbortController()
+  const fetchImpl: typeof fetch = async () =>
+    new Response(
+      new ReadableStream<Uint8Array>({
+        start(streamController) {
+          controller.signal.addEventListener('abort', () => streamController.error(new Error('aborted')))
+        },
+      }),
+      { status: 200 },
+    )
+  const pending = runPromptStream({ input: 'x' }, { signal: controller.signal, onEvent: () => {}, fetchImpl })
+  setTimeout(() => controller.abort(), 5)
+  assert.deepEqual(await pending, { status: 'stopped' })
+  assert.equal(ERROR_CODES.internalError, 'INTERNAL_ERROR')
+})
+
+test('copyText 处理成功、无剪贴板与写入失败', async () => {
+  assert.equal(await copyText('正文', { writeText: async () => {} }), true)
+  assert.equal(
+    await copyText('正文', {
+      writeText: async () => {
+        throw new Error('denied')
+      },
+    }),
+    false,
+  )
+  assert.equal(await copyText('正文', undefined), false)
+})
