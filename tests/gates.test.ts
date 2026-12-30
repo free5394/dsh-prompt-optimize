@@ -7,6 +7,8 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { checkHostDeps } from '../scripts/lib/host-deps.mjs'
 import { checkLocaleKeys } from '../scripts/check-locale-keys.mjs'
+import { browserPath } from '../scripts/lib/chromium.mjs'
+import { redact, requireDshPackagePath } from '../scripts/lib/host-session.mjs'
 import { CI_STEPS, ciEnvironment } from '../scripts/ci.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -88,14 +90,45 @@ test('locale 门禁在缺键、失效详情路径时失败，删除真实键后�
     Reflect.deleteProperty(runtime.zh, 'used')
     await stage()
     assert.ok((await checkLocaleKeys(fixture)).errors.some((error: string) => error.includes('未声明的翻译键 used')))
+    // 带插值参数的 t('key', params) 调用也必须被检测出来
+    await writeFile(path.join(fixture, 'src/client/index.ts'), 't("used"); t("missingWithParam", { count: 1 })')
     runtime.en.used = 'Used'
     runtime.zh.used = '已用'
     await stage()
+    assert.ok(
+      (await checkLocaleKeys(fixture)).errors.some((error: string) =>
+        error.includes('未声明的翻译键 missingWithParam'),
+      ),
+    )
+    await writeFile(path.join(fixture, 'src/client/index.ts'), 't("used")')
     await rm(path.join(fixture, 'docs/zh.md'))
     assert.ok((await checkLocaleKeys(fixture)).errors.some((error: string) => error.includes('docs/zh.md')))
   } finally {
     await rm(fixture, { recursive: true, force: true })
   }
+})
+
+test('browserPath 找不到浏览器时列出实际探测过的路径列表', () => {
+  assert.throws(
+    () =>
+      browserPath({
+        platform: 'win32',
+        env: {
+          ProgramFiles: 'Z:\\NoSuchProgramFiles',
+          'ProgramFiles(x86)': 'Z:\\NoSuchProgramFilesX86',
+          LOCALAPPDATA: 'Z:\\NoSuchLocalAppData',
+        },
+      }),
+    (error: unknown) => {
+      if (!(error instanceof Error)) return false
+      return (
+        error.message.includes('已探测路径') &&
+        error.message.includes('Z:\\NoSuchProgramFiles') &&
+        error.message.includes('Z:\\NoSuchLocalAppData') &&
+        !error.message.includes('~/.cache/ms-playwright')
+      )
+    },
+  )
 })
 
 test('两门禁 CLI 以非零状态退出且不泄露原文', async () => {
@@ -127,6 +160,16 @@ test('两门禁 CLI 以非零状态退出且不泄露原文', async () => {
     await rm(dependencyFixture, { recursive: true, force: true })
     await rm(localeFixture, { recursive: true, force: true })
   }
+})
+
+test('requireDshPackagePath 拒绝空或无效路径，redact 脱敏 token 与 Bearer', () => {
+  assert.throws(() => requireDshPackagePath({}), /缺少 DSH_PACKAGE_PATH/)
+  assert.throws(() => requireDshPackagePath({ DSH_PACKAGE_PATH: '   ' }), /缺少 DSH_PACKAGE_PATH/)
+  assert.throws(() => requireDshPackagePath({ DSH_PACKAGE_PATH: 'Z:\\NoSuchDsh' }), /DSH_PACKAGE_PATH 无效/)
+  assert.equal(
+    redact('http://127.0.0.1:1234/?token=secret123&foo=bar Bearer tok_abc'),
+    'http://127.0.0.1:1234/?token=[redacted]&foo=bar Bearer [redacted]',
+  )
 })
 
 test('CI 入口按顺序跑九项门禁，并清除宿主注入的 Git 目录变量', () => {

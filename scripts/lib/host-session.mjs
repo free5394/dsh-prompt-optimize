@@ -1,0 +1,370 @@
+/**
+ * 隔离真实 DSH Web 宿主与无头 Chromium 的共享会话工具。
+ * 供 verify-host.mjs 与 capture-host.mjs 复用，统一凭据脱敏、跨平台 pnpm 与进程树清理。
+ */
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { chmod, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { delimiter, join, resolve } from 'node:path'
+import { browserPath, sandboxArgs } from './chromium.mjs'
+
+export const redact = (value) =>
+  String(value)
+    .replace(/([?&]token=)[^\s&]+/g, '$1[redacted]')
+    .replace(/Bearer\s+\S+/g, 'Bearer [redacted]')
+
+export const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
+
+/** 先判空再校验 package.json 与 lib/bin.js 均存在，避免空环境变量解析到当前目录。 */
+export function requireDshPackagePath(env = process.env) {
+  const raw = env.DSH_PACKAGE_PATH?.trim()
+  if (!raw) {
+    throw new Error(
+      '缺少 DSH_PACKAGE_PATH；请将其指向已安装的 @deepseek-ai/dsh 目录，例如：\n' +
+        '  DSH_PACKAGE_PATH=$(npm root -g)/@deepseek-ai/dsh pnpm verify:host',
+    )
+  }
+  const installed = resolve(raw)
+  const pkgPath = join(installed, 'package.json')
+  const binPath = join(installed, 'lib', 'bin.js')
+  if (!existsSync(pkgPath) || !existsSync(binPath)) {
+    throw new Error(
+      `DSH_PACKAGE_PATH 无效（缺少 package.json 或 lib/bin.js）：${installed}\n` +
+        '  请确认指向 @deepseek-ai/dsh 安装根目录。',
+    )
+  }
+  return { installed, binPath, pkgPath }
+}
+
+/** 跨平台解析 pnpm：优先复用 npm_execpath，其次搜索 PATH（兼容 Windows pnpm.cmd/exe）。 */
+export function resolvePnpm(env = process.env) {
+  const script = env.npm_execpath
+  if (script && existsSync(script)) {
+    return /\.[cm]?js$/i.test(script)
+      ? { command: process.execPath, prefix: [script], shell: false }
+      : { command: script, prefix: [], shell: false }
+  }
+  const names = process.platform === 'win32' ? ['pnpm.exe', 'pnpm.cmd'] : ['pnpm']
+  for (const directory of (env.PATH ?? '').split(delimiter)) {
+    if (!directory) continue
+    const bundled = join(directory, 'node_modules', 'pnpm')
+    if (process.platform === 'win32' && existsSync(join(bundled, 'pnpm.exe'))) {
+      return { command: join(bundled, 'pnpm.exe'), prefix: [], shell: false }
+    }
+    if (existsSync(join(bundled, 'bin', 'pnpm.mjs'))) {
+      return { command: process.execPath, prefix: [join(bundled, 'bin', 'pnpm.mjs')], shell: false }
+    }
+    for (const name of names) {
+      const candidate = join(directory, name)
+      if (existsSync(candidate)) {
+        return { command: candidate, prefix: [], shell: candidate.toLowerCase().endsWith('.cmd') }
+      }
+    }
+  }
+  if (process.platform === 'win32') return { command: 'pnpm.cmd', prefix: [], shell: true }
+  throw new Error('未找到 pnpm 可执行文件；请先安装 packageManager 指定的 pnpm')
+}
+
+export function run(command, args, options = {}) {
+  return new Promise((resolveRun) => {
+    const child = spawn(command, args, {
+      cwd: options.cwd,
+      env: options.env ?? process.env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+      shell: options.shell ?? false,
+    })
+    let stdout = ''
+    let stderr = ''
+    child.stdout.on('data', (chunk) => (stdout = (stdout + chunk).slice(-20000)))
+    child.stderr.on('data', (chunk) => (stderr = (stderr + chunk).slice(-20000)))
+    child.on('error', (error) => resolveRun({ status: -1, stdout, stderr: error.message }))
+    child.on('close', (status) => resolveRun({ status: status ?? -1, stdout, stderr }))
+  })
+}
+
+export async function stop(child) {
+  if (!child || child.exitCode !== null) return
+  if (process.platform === 'win32') {
+    spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+  } else {
+    child.kill('SIGTERM')
+  }
+  await Promise.race([new Promise((resolveExit) => child.once('exit', resolveExit)), sleep(3000)])
+}
+
+export async function waitForValue(read, accept, label, timeout = 30000) {
+  const deadline = Date.now() + timeout
+  let value
+  while (Date.now() < deadline) {
+    value = await read()
+    if (accept(value)) return value
+    await sleep(200)
+  }
+  throw new Error(`等待超时：${label}；最后状态 ${redact(JSON.stringify(value)).slice(0, 500)}`)
+}
+
+export class Cdp {
+  #next = 1
+  #pending = new Map()
+  #listeners = new Map()
+  #socket
+
+  async connect(url) {
+    this.#socket = new WebSocket(url)
+    await new Promise((resolveOpen, rejectOpen) => {
+      this.#socket.addEventListener('open', resolveOpen, { once: true })
+      this.#socket.addEventListener('error', () => rejectOpen(new Error('CDP WebSocket 连接失败')), { once: true })
+    })
+    this.#socket.addEventListener('message', (event) => {
+      const message = JSON.parse(String(event.data))
+      if (message.id) {
+        const pending = this.#pending.get(message.id)
+        this.#pending.delete(message.id)
+        if (message.error) pending?.reject(new Error(`CDP ${pending.method}: ${message.error.message}`))
+        else pending?.resolve(message.result)
+        return
+      }
+      for (const listener of this.#listeners.get(message.method) ?? []) listener(message.params)
+    })
+    this.#socket.addEventListener('close', () => {
+      for (const pending of this.#pending.values()) pending.reject(new Error('CDP 连接已关闭'))
+      this.#pending.clear()
+    })
+  }
+
+  on(method, listener) {
+    this.#listeners.set(method, [...(this.#listeners.get(method) ?? []), listener])
+  }
+
+  send(method, params = {}) {
+    const id = this.#next++
+    if (!this.#socket || this.#socket.readyState !== WebSocket.OPEN) {
+      return Promise.reject(new Error(`CDP ${method}: 连接未就绪`))
+    }
+    return new Promise((resolveSend, rejectSend) => {
+      this.#pending.set(id, { resolve: resolveSend, reject: rejectSend, method })
+      this.#socket.send(JSON.stringify({ id, method, params }))
+    })
+  }
+
+  close() {
+    this.#socket?.close()
+  }
+}
+
+/** 生成侧栏入口定位表达式；click 为 true 时点击入口。 */
+export const sidebarEntryExpression = ({ click = false } = {}) => `(() => {
+  const wanted = '提示词工坊'
+  const norm = (value) => (value ?? '').replace(/\\s+/g, ' ').trim()
+  const matches = [...document.querySelectorAll('button, a, [role="button"], [role="tab"]')].filter((element) =>
+    [norm(element.textContent), norm(element.getAttribute('aria-label')), norm(element.getAttribute('title'))].some((text) => text.includes(wanted)))
+  const hit = matches[0]
+  if (${click}) {
+    if (!hit) throw new Error('侧栏入口未找到')
+    hit.click()
+    return null
+  }
+  return {
+    found: Boolean(hit),
+    text: hit ? norm(hit.textContent) : null,
+    tag: hit?.tagName ?? null,
+    ariaCurrent: hit?.getAttribute('aria-current') ?? null,
+    matches: matches.length,
+  }
+})()`
+
+/** 启动隔离临时 DSH Web 宿主与无头 Chromium；退出时务必调用 session.close()。 */
+export async function startIsolatedHost({
+  repository,
+  prefix = 'po-host-',
+  buildFirst = false,
+  captureConsole = false,
+}) {
+  const { binPath, pkgPath } = requireDshPackagePath()
+  const dshPackage = JSON.parse(await readFile(pkgPath, 'utf8'))
+  const pnpm = resolvePnpm()
+  const scratch = await mkdtemp(join(tmpdir(), prefix))
+  const runtimeDir = join(scratch, 'runtime')
+  await mkdir(runtimeDir, { recursive: true })
+  await chmod(runtimeDir, 0o700)
+  const home = join(scratch, 'home')
+  const tarball = join(scratch, 'dsh-prompt-optimize.tgz')
+  const browserProfile = join(scratch, 'browser')
+  const env = { ...process.env, DSH_HOME: home, XDG_RUNTIME_DIR: runtimeDir }
+  env.pnpm_config_pm_on_fail ??= 'ignore'
+  for (const name of ['GIT_DIR', 'GIT_WORK_TREE']) delete env[name]
+  const runPnpm = (args) => run(pnpm.command, [...pnpm.prefix, ...args], { cwd: repository, env, shell: pnpm.shell })
+
+  let server
+  let browser
+  let cdp
+  let serverStdout = ''
+  let serverStderr = ''
+  const consoleEvents = []
+
+  const close = async () => {
+    try {
+      await cdp?.send('Browser.close')
+    } catch {
+      // 浏览器可能已退出。
+    }
+    cdp?.close()
+    await stop(browser)
+    await stop(server)
+    await rm(scratch, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 })
+    return existsSync(scratch) ? 'failed: scratch remains' : 'processes stopped + scratch removed'
+  }
+
+  try {
+    if (buildFirst) {
+      const built = await runPnpm(['build'])
+      if (built.status !== 0) throw new Error(`构建失败：${redact(built.stderr || built.stdout).slice(-500)}`)
+    }
+    const packed = await runPnpm(['pack', '--out', tarball])
+    if (packed.status !== 0 || !existsSync(tarball)) {
+      throw new Error(`打包失败：${redact(packed.stderr || packed.stdout).slice(-500)}`)
+    }
+    const profile = `${prefix.replace(/[^a-z0-9-]/gi, '')}${Date.now().toString(36)}`
+    const init = await run(
+      process.execPath,
+      [binPath, '--profile', profile, '--from-default-profile', 'web', '--dump-config'],
+      { cwd: repository, env },
+    )
+    if (init.status !== 0) throw new Error(`创建临时 profile 失败：${redact(init.stderr).slice(-500)}`)
+    const add = await run(process.execPath, [binPath, 'plugin', '--profile', profile, 'add', tarball, '--offline'], {
+      cwd: repository,
+      env,
+    })
+    if (add.status !== 0) throw new Error(`安装临时插件失败：${redact(add.stderr).slice(-500)}`)
+    const profilePackage = JSON.parse(await readFile(join(home, 'profiles', profile, 'package.json'), 'utf8'))
+
+    server = spawn(process.execPath, [binPath, '--profile', profile, '--port', '0', '--no-open'], {
+      cwd: repository,
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    })
+    server.stdout.on('data', (chunk) => (serverStdout = (serverStdout + chunk).slice(-30000)))
+    server.stderr.on('data', (chunk) => (serverStderr = (serverStderr + chunk).slice(-30000)))
+    let entry
+    const deadline = Date.now() + 45000
+    while (!entry && Date.now() < deadline) {
+      if (server.exitCode !== null) {
+        throw new Error(`临时宿主提前退出：${redact(serverStderr || serverStdout).slice(-500)}`)
+      }
+      entry = serverStdout.match(/dsh web: (http:\/\/127\.0\.0\.1:\d+\/\?token=\S+)/)?.[1]
+      if (!entry) await sleep(150)
+    }
+    if (!entry) throw new Error('等待临时宿主入口 URL 超时')
+    const origin = new URL(entry).origin
+
+    const executable = browserPath()
+    browser = spawn(
+      executable,
+      [
+        '--headless=new',
+        ...sandboxArgs(),
+        '--disable-gpu',
+        '--no-first-run',
+        '--no-default-browser-check',
+        '--disable-background-networking',
+        '--disable-component-update',
+        '--disable-extensions',
+        '--disable-sync',
+        '--metrics-recording-only',
+        '--mute-audio',
+        '--lang=zh-CN',
+        '--window-size=1280,900',
+        `--user-data-dir=${browserProfile}`,
+        '--remote-debugging-port=0',
+        'about:blank',
+      ],
+      { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true },
+    )
+    let browserStderr = ''
+    const browserSocket = await new Promise((resolveSocket, rejectSocket) => {
+      const timer = setTimeout(() => rejectSocket(new Error('等待浏览器调试端口超时')), 20000)
+      browser.stderr.on('data', (chunk) => {
+        browserStderr = (browserStderr + chunk).slice(-20000)
+        const match = browserStderr.match(/DevTools listening on (ws:\/\/[^\s]+)/)
+        if (match) {
+          clearTimeout(timer)
+          resolveSocket(match[1])
+        }
+      })
+      browser.once('exit', () => {
+        clearTimeout(timer)
+        rejectSocket(new Error('浏览器提前退出'))
+      })
+    })
+    const debugPort = new URL(browserSocket).port
+    const target = await waitForValue(
+      async () => {
+        try {
+          const targets = await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json()
+          return targets.find((item) => item.type === 'page' && item.webSocketDebuggerUrl)
+        } catch {
+          return undefined
+        }
+      },
+      Boolean,
+      '浏览器页面 target',
+    )
+    cdp = new Cdp()
+    await cdp.connect(target.webSocketDebuggerUrl)
+    if (captureConsole) {
+      cdp.on('Runtime.consoleAPICalled', (params) => {
+        consoleEvents.push({
+          kind: 'console',
+          type: params.type,
+          text: redact(params.args.map((arg) => arg.value ?? arg.description ?? arg.type ?? '').join(' ')),
+        })
+      })
+      cdp.on('Runtime.exceptionThrown', (params) => {
+        const details = params.exceptionDetails
+        consoleEvents.push({
+          kind: 'exception',
+          type: 'error',
+          text: redact(details.exception?.description ?? details.text),
+        })
+      })
+      cdp.on('Log.entryAdded', (params) => {
+        consoleEvents.push({ kind: 'log', type: params.entry.level, text: redact(params.entry.text) })
+      })
+      await Promise.all([cdp.send('Page.enable'), cdp.send('Runtime.enable'), cdp.send('Log.enable')])
+    } else {
+      await Promise.all([cdp.send('Page.enable'), cdp.send('Runtime.enable')])
+    }
+
+    const evaluate = async (expression) => {
+      const response = await cdp.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
+      if (response.exceptionDetails) {
+        throw new Error(
+          redact(`页面求值失败：${response.exceptionDetails.exception?.description ?? response.exceptionDetails.text}`),
+        )
+      }
+      return response.result.value
+    }
+
+    return {
+      dshVersion: dshPackage.version,
+      profilePackage,
+      origin,
+      entry,
+      cdp,
+      evaluate,
+      consoleEvents,
+      getServerLogs: () => ({ stdout: serverStdout, stderr: serverStderr }),
+      close,
+    }
+  } catch (error) {
+    await close().catch(() => undefined)
+    if (error instanceof Error) {
+      error.message = redact(error.message)
+      throw error
+    }
+    throw new Error(redact(String(error)), { cause: error })
+  }
+}

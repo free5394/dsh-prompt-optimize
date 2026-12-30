@@ -532,7 +532,10 @@ test('E2E: 完整流式闭环（思考折叠不被复制强行合上）、超限
     await page.goto(`${origin}/?scenario=slow-catalog`)
     await page.getByRole('button', { name: '系统提示词', exact: true }).click()
     await page.waitForTimeout(350)
-    assert.equal(await page.getByRole('button', { name: '系统提示词', exact: true }).getAttribute('aria-pressed'), 'true')
+    assert.equal(
+      await page.getByRole('button', { name: '系统提示词', exact: true }).getAttribute('aria-pressed'),
+      'true',
+    )
 
     // 7. 390px 窄屏底部导航可见且零横向溢出
     await page.setViewportSize({ width: 390, height: 844 })

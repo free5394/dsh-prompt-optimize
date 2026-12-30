@@ -82,7 +82,7 @@ export async function checkLocaleKeys(packageRoot = root) {
   for (const file of clientFiles) {
     if (!file.endsWith('.ts') || file.endsWith('.d.ts')) continue
     const clientSource = await readFile(path.join(clientDir, file), 'utf8')
-    for (const match of clientSource.matchAll(/\bt\(\s*['"]([^'"]+)['"]\s*\)/g)) {
+    for (const match of clientSource.matchAll(/\bt\(\s*['"]([^'"]+)['"]\s*[,)]/g)) {
       if (!runtimeLanguages.en?.has(match[1])) errors.push(`runtime: 客户端使用了未声明的翻译键 ${match[1]}`)
     }
   }
