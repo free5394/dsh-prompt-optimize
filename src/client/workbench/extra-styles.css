@@ -1,161 +1,133 @@
-/* 工作台扩展样式：原型 15 冻结源之后的已交付能力（版本链、手工微调、定向迭代、词/字级 Diff）。
-   由 scripts/build-styles.mjs 追加到 src/client/styles.ts；仅使用宿主语义令牌与本地刻度，类名以 po- 前缀隔离。 */
-.po-verbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin: 0 0 8px;
-}
-.po-verline {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-.po-vnode {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 99px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-2);
-  color: var(--dsw-alias-label-secondary);
-  font-size: var(--ps-text-sm);
-  white-space: nowrap;
-}
-.po-vnode:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
-}
-.po-vnode.po-is-on {
-  border-color: var(--dsw-alias-border-selected);
-  background: var(--dsw-alias-state-business-tertiary);
-  color: var(--dsw-alias-state-business-primary);
-  font-weight: 600;
-}
+/* 工作台扩展样式：原型 15 冻结样式表切片（顶栏 … 评估报告之前）已覆盖版本链、思考折叠、
+   正文、微调横幅、迭代输入框与操作行；这里只补切片之外、已交付能力真正需要的规则。
+   所有类名以 po- 前缀隔离，颜色 / 圆角只引用宿主导出令牌与本地刻度。 */
+
+/* ---------- 版本链：按钮禁用态与已中断徽标 ---------- */
 .po-vnode:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
-.po-varrow {
-  color: var(--dsw-alias-label-caption);
-  font-size: var(--ps-text-xs);
-}
-.po-vorigin {
-  color: var(--dsw-alias-label-tertiary);
-  font-size: var(--ps-text-xs);
-  white-space: nowrap;
-  margin-right: 2px;
-}
-.po-vdot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  display: inline-block;
-}
-.po-vdot-edit {
-  background: var(--dsw-alias-state-business-primary);
-}
-.po-vdot-abort {
-  background: var(--dsw-alias-state-warn-label);
-}
-.po-vchainstate {
-  flex: none;
-  font-size: var(--ps-text-xs);
-  color: var(--dsw-alias-label-tertiary);
-}
-.po-vchainstate.po-is-cap {
-  color: var(--dsw-alias-state-warn-label);
+.po-histaborted {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.45;
   font-weight: 600;
+  white-space: nowrap;
+  background: var(--dsw-alias-state-warn-tertiary);
+  color: var(--dsw-alias-state-warn-label);
 }
-.po-originline {
+
+/* ---------- 动态版本链提示与复制新链按钮（原型「动态版本链提示」区块位于切片之外） ---------- */
+.po-chainlimit {
   display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 8px 12px;
   flex-wrap: wrap;
-  margin: 0 0 8px;
-  font-size: var(--ps-text-xs);
-  color: var(--dsw-alias-label-tertiary);
 }
-.po-originmeta {
-  color: var(--dsw-alias-label-tertiary);
-  font-size: var(--ps-text-xs);
-}
-.po-editbanner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 8px;
-  padding: 6px 10px;
-  border-radius: var(--dsw-radius-sm);
-  background: var(--dsw-alias-state-business-tertiary);
-  color: var(--dsw-alias-state-business-primary);
-  font-size: var(--ps-text-sm);
-}
-.po-editbannertxt {
-  flex: 1;
+.po-chainlimit-text {
   min-width: 0;
+  flex: 1 1 200px;
 }
-.po-editshell {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.po-chaincopy {
+  margin: 0;
 }
-.po-edittext {
-  width: 100%;
-  min-height: 240px;
-  resize: vertical;
-  border: 1px solid var(--dsw-alias-border-selected);
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-layer-1);
-  padding: 14px 16px;
-  font-size: var(--ps-text-base);
-  line-height: 1.75;
-  font-family: inherit;
+.po-btn-copy-chain {
+  white-space: nowrap;
 }
-.po-edittext[aria-invalid='true'] {
-  border-color: var(--dsw-alias-state-error-primary);
+
+/* ---------- 内联微调正文：可编辑态的焦点与输入法友好样式 ---------- */
+.po-resulttext[contenteditable='true'] {
+  cursor: text;
+  outline: none;
 }
-.po-editbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+.po-resulttext[contenteditable='true']:focus-visible {
+  border-color: var(--dsw-alias-border-selected);
 }
-.po-editbar .po-sp {
-  flex: 1;
-}
-.po-hint {
-  font-size: var(--ps-text-xs);
-  color: var(--dsw-alias-label-tertiary);
-}
-.po-iterwrap {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: 10px;
-}
-.po-iterline {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.po-iterinput {
-  flex: 1 1 180px;
-  min-width: 0;
-  height: var(--ps-control-h);
+
+/* ---------- 文本 Diff 面板（原型「评估报告」之后的规则，按 po- 前缀落位） ---------- */
+.po-diffpanel {
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-bg-layer-1);
-  padding: 0 10px;
-  font-size: var(--ps-text-sm);
+  margin: 0 0 8px;
+  overflow: hidden;
 }
+.po-diffpanel .po-diffhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+  padding: 5px 10px;
+  font-size: var(--ps-text-xs);
+  color: var(--dsw-alias-label-tertiary);
+  background: var(--dsw-alias-bg-layer-3);
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+}
+.po-diffhead .po-difftitle {
+  font-weight: 600;
+  color: var(--dsw-alias-label-secondary);
+}
+.po-difflines {
+  margin: 0;
+  padding: 6px 0;
+  max-height: 280px;
+  overflow: auto;
+  font-family: var(--ps-mono);
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.po-diffline {
+  display: block;
+  padding: 0 10px;
+}
+.po-diffline.po-diff-add {
+  background: var(--dsw-alias-code-diff-added);
+}
+.po-diffline.po-diff-del {
+  background: var(--dsw-alias-code-diff-deleted);
+  text-decoration: line-through;
+}
+.po-diffline.po-diff-same {
+  color: var(--dsw-alias-label-secondary);
+}
+.po-diffsign {
+  display: inline-block;
+  width: 0.9em;
+  text-align: center;
+  font-weight: 600;
+  user-select: none;
+}
+.po-difftext {
+  display: inline;
+}
+.po-diffempty {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: var(--ps-text-xs);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* 仅屏幕阅读器可读：为纯符号的增删行提供文字说明。 */
+.po-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- 定向迭代输入框的状态（基础外观由切片 .po-iterline input 提供） ---------- */
 .po-iterinput:focus {
   border-color: var(--dsw-alias-border-selected);
   outline: none;
@@ -168,109 +140,16 @@
   color: var(--dsw-alias-label-tertiary);
   cursor: not-allowed;
 }
-.po-iterinput::placeholder,
-.po-edittext::placeholder {
+.po-iterinput::placeholder {
   color: var(--dsw-alias-label-tertiary);
 }
-.po-capnote {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-top: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--dsw-alias-state-warn-tertiary);
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-state-warn-tertiary);
-}
-.po-capbody {
-  flex: 1;
-  min-width: 180px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: var(--ps-text-xs);
-  color: var(--dsw-alias-label-secondary);
-}
-.po-capbody strong {
-  font-size: var(--ps-text-sm);
-  color: var(--dsw-alias-state-warn-label);
-}
-.po-diffpanel {
-  margin-top: 10px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-layer-2);
-  overflow: hidden;
-}
-.po-diffhead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--dsw-alias-border-l1);
-}
-.po-difftitle {
-  font-size: var(--ps-text-sm);
-  font-weight: 600;
-}
-.po-difflines {
-  max-height: 280px;
-  overflow: auto;
-  padding: 10px 12px;
-  font-family: var(--ps-mono);
-  font-size: var(--ps-text-sm);
-  line-height: 1.9;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-.po-diffline {
-  display: inline;
-  padding: 1px 0;
-  border-radius: 3px;
-}
-.po-diffsign {
-  display: inline-block;
-  width: 0.9em;
-  text-align: center;
-  font-weight: 600;
-  user-select: none;
-}
-.po-difftext {
-  display: inline;
-}
-.po-diff-same .po-diffsign {
-  display: none;
-}
-.po-diff-add {
-  background: var(--dsw-alias-code-diff-added);
-  color: var(--dsw-alias-label-primary);
-}
-.po-diff-del {
-  background: var(--dsw-alias-code-diff-deleted);
-  color: var(--dsw-alias-label-primary);
-  text-decoration: line-through;
-}
-.po-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-.po-diff-same {
-  color: var(--dsw-alias-label-secondary);
-}
-.po-diffempty {
-  margin: 0;
-  padding: 12px;
-  font-size: var(--ps-text-sm);
-  color: var(--dsw-alias-label-tertiary);
-  text-align: center;
+
+/* ---------- 窄屏（容器 ≤760px）：与原型一致，版本链换行后右侧操作不再顶到最右 ---------- */
+@container po-appframe (max-width: 760px) {
+  .po-verline {
+    gap: 4px;
+  }
+  .po-verline .po-push {
+    margin-left: 0;
+  }
 }

@@ -15,8 +15,8 @@ if (startIdx === -1 || endIdx === -1 || startIdx >= endIdx) {
 const rawWorkbench = src.slice(startIdx, endIdx)
 
 // 裁剪当前未交付功能的死 CSS 规则，保持样式表紧凑。
-const deadSelectorPattern =
-  /\.(?:verline|verchain|vnode|varrow|varstate|origin|editbanner|rtedit|iter-tplrow|iterline|streamtext|fieldrow|fieldlabel|fieldhint|countpill|textbtn|microline|precheck)\b/
+// 版本链、来源徽标、内联微调与迭代区已按冻结原型对齐，对应规则不再裁剪。
+const deadSelectorPattern = /\.(?:streamtext|fieldrow|fieldlabel|fieldhint|countpill|textbtn|microline|precheck)\b/
 const workbench = rawWorkbench.filter((line) => {
   const idx = line.indexOf('{')
   if (idx === -1) return true
