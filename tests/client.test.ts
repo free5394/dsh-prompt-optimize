@@ -533,15 +533,22 @@ test('E2E: 完整流式闭环（思考折叠不被复制强行合上）、超限
     await page.goto(`${origin}/?scenario=normal`)
     await page.locator('#po-input').fill('长流测试')
     await page.getByRole('button', { name: /开始优化/ }).click()
-    await page.waitForSelector('.po-resulttext')
+    await page.waitForSelector('.po-streamtext')
     await page.waitForFunction(() =>
-      (document.querySelector('.po-resulttext')?.textContent ?? '').includes('部分已生成正文'),
+      (document.querySelector('.po-streamtext')?.textContent ?? '').includes('部分已生成正文'),
     )
+    // 运行中只展示运行头（含目标版本号）、进度条、思考折叠与流式正文；旧版本链与迭代区隐藏
+    assert.ok((await page.locator('.po-runhead').textContent())?.includes('正在生成 v1'))
+    assert.equal(await page.locator('.po-progressbar').count(), 1)
+    assert.equal(await page.locator('.po-verline').count(), 0)
+    assert.equal(await page.locator('.po-iterinput').count(), 0)
     await page.getByRole('button', { name: '停止' }).click()
     await page.waitForSelector('.po-banner-warn')
     await page.waitForFunction(() => (document.querySelector('.po-panefoot')?.textContent ?? '').includes('首字'))
     assert.equal(await waitUntil(() => lastUpstreamAborted), true, '停止后服务端应中止上游请求')
     assert.ok((await page.locator('.po-resulttext').textContent())?.includes('部分已生成正文'))
+    assert.ok((await page.locator('.po-banner-warn').textContent())?.includes('该版本已保留'))
+    assert.equal(await page.locator('.po-verline').count(), 1)
 
     // 5. 目录失败展示脱敏原因横幅，但不阻断优化
     streamMode = 'normal'
@@ -662,10 +669,11 @@ test('E2E: 定向迭代生成 v2、版本回切、手工微调、Diff、v6 上�
     await page.getByRole('button', { name: 'Diff' }).click()
     assert.ok((await page.locator('.po-difftitle').textContent())?.includes('Diff · 生成原文 → v2 · 已微调'))
     const editAdd = (await page.locator('.po-diffline[data-diff="add"] .po-difftext').allTextContents()).join('')
-    const editSame = (await page.locator('.po-diffline[data-diff="same"] .po-difftext').allTextContents()).join('')
+    // 纯追加微调：不出现删行，未变正文与新增字合并在同一条增行内，只高亮变动的字。
     assert.equal(await page.locator('.po-diffline[data-diff="del"]').count(), 0)
-    assert.ok(editSame.includes('迭代后的第二版结果'))
+    assert.ok(editAdd.includes('迭代后的第二版结果'))
     assert.ok(editAdd.includes('手工微调'))
+    assert.equal(await page.locator('.po-diffline[data-diff="add"] .po-diffmark-add').textContent(), '（手工微调）')
     // 显式切到「原文」：用户选择的基准不被微调覆盖，对比原文与已微调文本
     await page.locator('.po-diffpanel').getByRole('button', { name: '原文', exact: true }).click()
     assert.ok((await page.locator('.po-difftitle').textContent())?.includes('Diff · 原文 → v2 · 已微调'))

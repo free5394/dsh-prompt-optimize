@@ -12,7 +12,6 @@ import { resolveDefaultTemplateId } from '../../shared/template-meta.ts'
 import {
   activeVersion,
   canStart,
-  canStartIteration,
   createWorkbenchState,
   currentEffectiveText,
   isChainAtCap,
@@ -163,7 +162,11 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
     }
     const chain = state.chain
     const base = activeVersion(state)
-    if (!chain || !base || !canStartIteration(state)) return
+    if (!chain || !base || isChainAtCap(state)) return
+    if (!isValidIterationFeedback(state.iterationFeedback)) {
+      dispatch({ type: 'error', code: ERROR_CODES.iterationFeedbackInvalid })
+      return
+    }
     const feedback = state.iterationFeedback.trim()
     const request = buildStreamRequest(effectiveState, language, {
       mode: chain.mode,
@@ -177,11 +180,6 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
   /** 错误卡片的重试：迭代失败只沿用当前版本与反馈重试，不回退为新建优化链；其余回到优化。 */
   const retryLastRun = (): void => {
     if (state.streamingKind === 'iterate') {
-      if (isRunning(state) || !activeVersion(state) || isChainAtCap(state)) return
-      if (!isValidIterationFeedback(state.iterationFeedback)) {
-        dispatch({ type: 'error', code: ERROR_CODES.iterationFeedbackInvalid })
-        return
-      }
       startIteration()
       return
     }
