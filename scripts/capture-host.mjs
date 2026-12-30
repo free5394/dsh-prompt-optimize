@@ -50,17 +50,59 @@ try {
       const close = dialogs.flatMap((dialog) => [...dialog.querySelectorAll('button')]).find((button) => {
         const label = button.getAttribute('aria-label') ?? ''
         const text = norm(button.textContent)
-        return label.includes('关闭') || label.toLowerCase().includes('close') || text === '×' || text === '✕' || text === 'Close'
+        return (
+          label.includes('关闭') ||
+          label.toLowerCase().includes('close') ||
+          text === '×' ||
+          text === '✕' ||
+          text === 'Close' ||
+          (!text && Boolean(button.querySelector('svg')))
+        )
       })
       if (close) { close.click(); clicked = true; continue }
       break
     }
+    // 兜底：若「开始使用」弹窗未使用 role="dialog"，按文案定位容器并点击纯图标关闭按钮。
+    if (!clicked && document.body.innerText.includes('添加 API Key')) {
+      const host = [...document.querySelectorAll('div, section')].find(
+        (el) => el.innerText?.includes('开始使用') && el.innerText?.includes('添加 API Key') && el.querySelectorAll('button').length >= 2,
+      )
+      const iconClose = host
+        ? [...host.querySelectorAll('button')].find((button) => !norm(button.textContent) && Boolean(button.querySelector('svg')))
+        : undefined
+      if (iconClose) {
+        iconClose.click()
+        clicked = true
+      }
+    }
     return clicked
   })()`
-  for (let round = 0; round < 4; round++) {
+  for (let round = 0; round < 8; round++) {
     await session.evaluate(dismissModals)
-    await sleep(700)
+    await session.cdp.send('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: 'Escape',
+      code: 'Escape',
+      windowsVirtualKeyCode: 27,
+      nativeVirtualKeyCode: 27,
+    })
+    await session.cdp.send('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key: 'Escape',
+      code: 'Escape',
+      windowsVirtualKeyCode: 27,
+      nativeVirtualKeyCode: 27,
+    })
+    await sleep(600)
+    const blocked = await session.evaluate(
+      `document.querySelectorAll('[role="dialog"], dialog').length > 0 || document.body.innerText.includes('添加 API Key')`,
+    )
+    if (!blocked && round >= 2) break
   }
+  const stillBlocked = await session.evaluate(
+    `document.querySelectorAll('[role="dialog"], dialog').length > 0 || document.body.innerText.includes('添加 API Key')`,
+  )
+  if (stillBlocked) throw new Error('宿主首启弹窗未能关闭，停止截图以免产出被遮挡的证据')
   const toastDeadline = Date.now() + 6000
   while (Date.now() < toastDeadline) {
     const toastVisible = await session.evaluate(`document.body.innerText.includes('无法创建默认工作区')`)
