@@ -162,10 +162,26 @@ test('两门禁 CLI 以非零状态退出且不泄露原文', async () => {
   }
 })
 
-test('requireDshPackagePath 拒绝空或无效路径，redact 脱敏 token 与 Bearer', () => {
-  assert.throws(() => requireDshPackagePath({}), /缺少 DSH_PACKAGE_PATH/)
-  assert.throws(() => requireDshPackagePath({ DSH_PACKAGE_PATH: '   ' }), /缺少 DSH_PACKAGE_PATH/)
+test('requireDshPackagePath 拒绝空或无效路径，可自动搜索全局根，redact 脱敏 token 与 Bearer', async () => {
+  assert.throws(() => requireDshPackagePath({}, { autoDetect: false }), /缺少 DSH_PACKAGE_PATH/)
+  assert.throws(
+    () => requireDshPackagePath({ DSH_PACKAGE_PATH: '   ' }, { autoDetect: false }),
+    /缺少 DSH_PACKAGE_PATH/,
+  )
   assert.throws(() => requireDshPackagePath({ DSH_PACKAGE_PATH: 'Z:\\NoSuchDsh' }), /DSH_PACKAGE_PATH 无效/)
+  const globalRoot = await mkdtemp(path.join(tmpdir(), 'po-dsh-root-'))
+  const packageDir = path.join(globalRoot, '@deepseek-ai', 'dsh')
+  await mkdir(path.join(packageDir, 'lib'), { recursive: true })
+  await writeFile(path.join(packageDir, 'package.json'), '{"name":"@deepseek-ai/dsh"}')
+  await writeFile(path.join(packageDir, 'lib', 'bin.js'), '')
+  try {
+    const found = requireDshPackagePath({}, { searchRoots: [globalRoot] })
+    assert.equal(found.installed, packageDir)
+    assert.equal(found.pkgPath, path.join(packageDir, 'package.json'))
+    assert.equal(found.binPath, path.join(packageDir, 'lib', 'bin.js'))
+  } finally {
+    await rm(globalRoot, { recursive: true, force: true })
+  }
   assert.equal(
     redact('http://127.0.0.1:1234/?token=secret123&foo=bar Bearer tok_abc'),
     'http://127.0.0.1:1234/?token=[redacted]&foo=bar Bearer [redacted]',

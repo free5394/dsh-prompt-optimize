@@ -179,7 +179,7 @@ css = css.replace(
 css = css.replace(/animation: spin 1s/g, 'animation: po-spin 1s').replace(/@keyframes spin/g, '@keyframes po-spin')
 css = css.replace(/animation: blink 1s/g, 'animation: po-blink 1s').replace(/@keyframes blink/g, '@keyframes po-blink')
 css = css.replace('  .po-opt-template-btn { min-width: 0; }', '  .po-controlbar .po-opt-template-btn { min-width: 0; }')
-const ts = `/** 工作台样式：仅使用宿主导出的 --dsw-alias-* 令牌与本地刻度；所有类名以 po- 前缀隔离。 */\nexport const styles = ${JSON.stringify(css)}\n`
+const ts = `/* GENERATED — 由 scripts/build-styles.mjs 从 docs/dev/prototype-15/src/styles.css 与 src/client/workbench/extra-styles.css 生成，请勿直接编辑。 */\n/** 工作台样式：仅使用宿主导出的 --dsw-alias-* 令牌与本地刻度；所有类名以 po- 前缀隔离。 */\nexport const styles = ${JSON.stringify(css)}\n`
 const outFile = from('src/client/styles.ts')
 // 生成物按仓库 prettier 规则排版：避免 build:styles 刚写完、format --check 就失败。
 const prettierConfig = await resolveConfig(outFile)
