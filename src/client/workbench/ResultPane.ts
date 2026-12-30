@@ -1,5 +1,6 @@
 import { createElement as h, useEffect, type ReactNode } from 'react'
 import { MAX_CHAIN_VERSIONS, type PromptErrorCode } from '../../shared/contract.ts'
+import type { TemplateMeta } from '../../shared/template-meta.ts'
 import { activeVersion, canStartIteration, isChainAtCap, type WorkbenchState } from '../../core/state/workbench.ts'
 import { isEdited, type DiffBase, type VersionNode } from '../../core/state/versions.ts'
 import type { Translate } from '../locales.ts'
@@ -12,6 +13,7 @@ import type { CopyState } from './usePromptStream.ts'
 
 export type ResultPaneProps = {
   t: Translate
+  language: 'zh' | 'en'
   state: WorkbenchState
   running: boolean
   errorCode: PromptErrorCode | null
@@ -22,6 +24,10 @@ export type ResultPaneProps = {
   onCopy: () => void
   onIterate: () => void
   onIterationFeedbackChange: (feedback: string) => void
+  iterationTemplates: readonly TemplateMeta[]
+  iterationTemplateId: string
+  iterationTemplateMeta: TemplateMeta | undefined
+  onSelectIterationTemplate: (templateId: string) => void
   onSelectVersion: (versionId: string) => void
   onSaveEdit: (versionId: string, text: string) => void
   onResetEdit: (versionId: string) => void
@@ -64,6 +70,7 @@ function EmptyArt({ label }: { label: string }): ReactNode {
 /** 右栏结果区：页签、空态、运行态、版本链、思考折叠、错误卡、内联微调、定向迭代、Diff 与指标页脚。 */
 export function ResultPane({
   t,
+  language,
   state,
   running,
   errorCode,
@@ -74,6 +81,10 @@ export function ResultPane({
   onCopy,
   onIterate,
   onIterationFeedbackChange,
+  iterationTemplates,
+  iterationTemplateId,
+  iterationTemplateMeta,
+  onSelectIterationTemplate,
   onSelectVersion,
   onSaveEdit,
   onResetEdit,
@@ -294,11 +305,16 @@ export function ResultPane({
         h(IterationBar, {
           key: 'iterate-bar',
           t,
+          language,
           state,
           atCap,
           viewingOriginal: !version,
           canIterate: canStartIteration(state),
+          templates: iterationTemplates,
+          selectedTemplateId: iterationTemplateId,
+          selectedTemplateMeta: iterationTemplateMeta,
           onIterationFeedbackChange,
+          onSelectTemplate: onSelectIterationTemplate,
           onIterate,
         }),
       )

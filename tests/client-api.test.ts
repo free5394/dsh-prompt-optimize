@@ -1,7 +1,21 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buildStreamRequest, copyText, loadCatalog, parseCatalog, runPromptStream } from '../src/client/api.ts'
+import {
+  buildStreamRequest,
+  clearHistory,
+  copyText,
+  deleteHistoryChain,
+  loadCatalog,
+  loadHistory,
+  parseCatalog,
+  parseHistorySnapshot,
+  runPromptStream,
+  saveHistoryChain,
+  type RpcCallResult,
+  updateConfig,
+} from '../src/client/api.ts'
 import { createSseParser, parseStreamEvent, readSseStream } from '../src/client/sse.ts'
+import { appendVersion, createChain, type VersionChain } from '../src/core/state/versions.ts'
 import { createWorkbenchState } from '../src/core/state/workbench.ts'
 import {
   CONFIG_DEFAULTS,
@@ -131,6 +145,7 @@ test('parseCatalog 收敛不可信目录，非法字段回退安全默认', () =
     maxInputChars: 1234,
     defaultMode: 'system',
     defaultTemplateId: 'builtin-optimize-system',
+    persistHistory: true,
   })
   const fallback = parseCatalog({
     defaultSelection: { provider: 'p' },
@@ -145,6 +160,7 @@ test('parseCatalog 收敛不可信目录，非法字段回退安全默认', () =
     maxInputChars: CONFIG_DEFAULTS.maxInputChars,
     defaultMode: CONFIG_DEFAULTS.defaultMode,
     defaultTemplateId: DEFAULT_TEMPLATE_BY_MODE[CONFIG_DEFAULTS.defaultMode],
+    persistHistory: CONFIG_DEFAULTS.persistHistory,
   })
   // 跨模式 defaultTemplateId 与低于下限/高于上限的 maxInputChars 均应校正回退
   const crossMode = parseCatalog({
@@ -164,6 +180,44 @@ test('parseCatalog 收敛不可信目录，非法字段回退安全默认', () =
     defaultSelection: null,
   })
   assert.equal(overMax?.maxInputChars, CONFIG_DEFAULTS.maxInputChars)
+})
+
+test('parseCatalog 只保留结构完整的推理等级，坏等级整块丢弃', () => {
+  const catalog = parseCatalog({
+    defaultSelection: { provider: 'p', model: 'm' },
+    models: [
+      {
+        provider: 'p',
+        model: 'm',
+        name: 'Model',
+        reasoning: {
+          efforts: [{ id: 'low', name: 'Low' }, { id: 'high' }, { name: 'missing id' }, null],
+          defaultEffort: 'high',
+        },
+      },
+      {
+        provider: 'p',
+        model: 'm2',
+        name: 'Model2',
+        reasoning: { efforts: [{ name: 'no id' }] },
+      },
+      {
+        provider: 'p',
+        model: 'm3',
+        name: 'Model3',
+        reasoning: { efforts: [{ id: 'x' }], defaultEffort: 'missing' },
+      },
+    ],
+  })
+  assert.deepEqual(catalog?.models[0]?.reasoning, {
+    efforts: [
+      { id: 'low', name: 'Low' },
+      { id: 'high', name: 'high' },
+    ],
+    defaultEffort: 'high',
+  })
+  assert.equal(catalog?.models[1]?.reasoning, undefined)
+  assert.deepEqual(catalog?.models[2]?.reasoning, { efforts: [{ id: 'x', name: 'x' }] })
 })
 
 test('loadCatalog 走宿主 RPC 并区分不可用、拒绝与畸形响应', async () => {
@@ -360,4 +414,105 @@ test('copyText 处理成功、无剪贴板与写入失败', async () => {
     false,
   )
   assert.equal(await copyText('正文', undefined), false)
+})
+
+function rpcConnection(handler: (endpoint: string, payload: unknown, signal?: AbortSignal) => Promise<RpcCallResult>) {
+  const calls: { endpoint: string; payload: unknown }[] = []
+  return {
+    calls,
+    connection: {
+      rpc: {
+        call: async (channel: string, endpoint: string, payload: unknown, signal?: AbortSignal) => {
+          assert.equal(channel, RPC_CHANNEL)
+          calls.push({ endpoint, payload })
+          return handler(endpoint, payload, signal)
+        },
+      },
+    },
+  }
+}
+
+function sampleChain(): VersionChain {
+  const empty = createChain({ id: 'chain-1', originalPrompt: '原始提示词', mode: 'user', now: 1000 })
+  const appended = appendVersion(empty, {
+    source: 'optimize',
+    templateId: 'builtin-optimize-user',
+    generatedContent: '优化结果',
+    aborted: false,
+    usage: null,
+    durationMs: 10,
+    ttftMs: 5,
+    provider: 'p',
+    model: 'm',
+    createdAt: 1000,
+  })
+  assert.ok(appended)
+  return appended.chain
+}
+
+test('parseHistorySnapshot 跳过坏记录并保留合法版本链与评估', () => {
+  const validChain = sampleChain()
+  const snapshot = parseHistorySnapshot({
+    chains: [validChain, { id: 'bad', versions: 'oops' }, null],
+    evaluations: [{ id: 'e1', chainId: 'chain-1', createdAt: 1500 }],
+  })
+  assert.equal(snapshot?.chains.length, 1)
+  assert.equal(snapshot?.chains[0]?.id, 'chain-1')
+  assert.equal(snapshot?.evaluations.length, 1)
+  assert.equal(parseHistorySnapshot({ chains: [], evaluations: [] })?.chains.length, 0)
+  assert.equal(parseHistorySnapshot(null), null)
+})
+
+test('历史 RPC 客户端：读取、保存、删除、清空与错误映射', async () => {
+  const { connection, calls } = rpcConnection(async (endpoint, payload) => {
+    if (endpoint === 'history/list') return { ok: true, value: { chains: [], evaluations: [] } }
+    if (endpoint === 'history/save') {
+      const chain = (payload as { chain: VersionChain }).chain
+      return { ok: true, value: { chain: { ...chain, updatedAt: 3000 } } }
+    }
+    if (endpoint === 'history/delete' || endpoint === 'history/clear') return { ok: true, value: {} }
+    return { ok: false, error: { code: 'prompt-studio/history-unavailable' } }
+  })
+  const loaded = await loadHistory(connection)
+  assert.equal(loaded.chains.length, 0)
+  const chain = sampleChain()
+  const saved = await saveHistoryChain(connection, chain)
+  assert.equal(saved.updatedAt, 3000)
+  await deleteHistoryChain(connection, 'chain-1')
+  await clearHistory(connection)
+  assert.deepEqual(
+    calls.map((call) => call.endpoint),
+    ['history/list', 'history/save', 'history/delete', 'history/clear'],
+  )
+  assert.deepEqual(calls[2]?.payload, { id: 'chain-1' })
+  const failing = rpcConnection(async () => ({ ok: false, error: { code: 'prompt-studio/history-failed' } }))
+  await assert.rejects(() => loadHistory(failing.connection), /prompt-studio\/history-failed/)
+  await assert.rejects(() => saveHistoryChain(failing.connection, chain), /prompt-studio\/history-failed/)
+})
+
+test('updateConfig 写回配置补丁并收敛返回值为可信配置', async () => {
+  const { connection, calls } = rpcConnection(async () => ({
+    ok: true,
+    value: {
+      config: {
+        defaultMode: 'system',
+        defaultTemplateId: 'builtin-optimize-user',
+        maxInputChars: 500,
+        persistHistory: false,
+      },
+    },
+  }))
+  const result = await updateConfig(connection, { persistHistory: false, maxInputChars: 500 })
+  assert.deepEqual(result, {
+    defaultMode: 'system',
+    defaultTemplateId: 'builtin-optimize-system',
+    maxInputChars: 500,
+    persistHistory: false,
+  })
+  assert.deepEqual(calls[0], {
+    endpoint: 'config/update',
+    payload: { persistHistory: false, maxInputChars: 500 },
+  })
+  const failing = rpcConnection(async () => ({ ok: false, error: { code: 'prompt-studio/config-invalid' } }))
+  await assert.rejects(() => updateConfig(failing.connection, { maxInputChars: 1 }), /prompt-studio\/config-invalid/)
 })

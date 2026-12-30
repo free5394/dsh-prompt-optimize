@@ -2,7 +2,6 @@ import { useEffect, useReducer, useRef, useState } from 'react'
 import {
   CONFIG_DEFAULTS,
   ERROR_CODES,
-  ITERATION_TEMPLATE_ID,
   isValidIterationFeedback,
   type CatalogResponse,
   type PromptMode,
@@ -23,8 +22,21 @@ import {
   type WorkbenchAction,
   type WorkbenchState,
 } from '../../core/state/workbench.ts'
-import { effectiveContent } from '../../core/state/versions.ts'
-import { buildStreamRequest, copyText, loadCatalog, runPromptStream, type RpcConnection } from '../api.ts'
+import {
+  copyChainFromVersion as copyVersionToChain,
+  effectiveContent,
+  type VersionChain,
+} from '../../core/state/versions.ts'
+import {
+  buildStreamRequest,
+  copyText,
+  loadCatalog,
+  runPromptStream,
+  saveHistoryChain,
+  updateConfig,
+  type RpcConnection,
+  type RuntimeConfigPatch,
+} from '../api.ts'
 
 export type CopyState = 'idle' | 'copied' | 'failed'
 
@@ -44,6 +56,11 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
   const firstTokenAtRef = useRef<number | null>(null)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const userTouchedModeRef = useRef(false)
+  const userTouchedModelRef = useRef(false)
+  const lastSavedChainRef = useRef<VersionChain | null>(null)
+  const pendingRestoredChainRef = useRef<VersionChain | null>(null)
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve())
+  const [historySaveError, setHistorySaveError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!connection?.rpc?.call) return
@@ -54,6 +71,14 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
         if (!alive) return
         setCatalog(loaded)
         setCatalogErrorReason(null)
+        if (!userTouchedModelRef.current && loaded.defaultSelection) {
+          dispatch({
+            type: 'setModel',
+            provider: loaded.defaultSelection.provider,
+            model: loaded.defaultSelection.model,
+            reasoningEffort: loaded.defaultSelection.reasoningEffort ?? null,
+          })
+        }
         if (!userTouchedModeRef.current) {
           const defaultTemplateId = resolveDefaultTemplateId(loaded.defaultMode, loaded.defaultTemplateId)
           dispatch({ type: 'setMode', mode: loaded.defaultMode, templateId: defaultTemplateId, variables: {} })
@@ -79,6 +104,32 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
     },
     [],
   )
+
+  // 版本链每次变化（优化完成、迭代、微调、复制或恢复后的新链）都按序保存到宿主；恢复已有链不重复落库。
+  useEffect(() => {
+    const chain = state.chain
+    if (!chain || chain.versions.length === 0 || state.phase === 'running') return
+    if (pendingRestoredChainRef.current === chain) {
+      pendingRestoredChainRef.current = null
+      lastSavedChainRef.current = chain
+      return
+    }
+    if (lastSavedChainRef.current === chain) return
+    lastSavedChainRef.current = chain
+    const call = connection?.rpc?.call
+    if (!call) return
+    const saved = chain
+    saveQueueRef.current = saveQueueRef.current.then(async () => {
+      try {
+        await saveHistoryChain(connection, saved)
+        if (lastSavedChainRef.current === saved) setHistorySaveError(null)
+      } catch (error: unknown) {
+        if (lastSavedChainRef.current === saved) lastSavedChainRef.current = null
+        const reason = error instanceof Error && error.message.trim() ? error.message.trim() : '历史保存失败'
+        setHistorySaveError(reason.slice(0, 120))
+      }
+    })
+  }, [state.chain, state.phase, connection])
 
   const maxInputChars = catalog?.maxInputChars ?? CONFIG_DEFAULTS.maxInputChars
   const models = catalog?.models ?? []
@@ -170,7 +221,7 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
     const feedback = state.iterationFeedback.trim()
     const request = buildStreamRequest(effectiveState, language, {
       mode: chain.mode,
-      templateId: ITERATION_TEMPLATE_ID,
+      templateId: state.iterationTemplateId,
       input: effectiveContent(base),
       feedback,
     })
@@ -203,15 +254,18 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
     dispatch({ type: 'setTemplate', templateId: state.templateId, variables: {} })
   }
 
-  const pasteFromClipboard = (): void => {
+  /** 读取系统剪贴板；不支持或没有权限时返回 unavailable，交由调用方给出可操作提示。 */
+  const pasteFromClipboard = async (): Promise<'ok' | 'empty' | 'unavailable'> => {
     const clipboard = typeof navigator === 'undefined' ? undefined : navigator.clipboard
-    if (!clipboard?.readText) return
-    void clipboard.readText().then(
-      (text) => {
-        if (text) dispatch({ type: 'setInput', input: text })
-      },
-      () => undefined,
-    )
+    if (!clipboard?.readText) return 'unavailable'
+    try {
+      const text = await clipboard.readText()
+      if (!text) return 'empty'
+      dispatch({ type: 'setInput', input: text })
+      return 'ok'
+    } catch {
+      return 'unavailable'
+    }
   }
 
   const handleCopy = (): void => {
@@ -224,6 +278,50 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
     })
   }
 
+  const stopActiveRun = (): void => {
+    const controller = abortRef.current
+    abortRef.current = null
+    controller?.abort()
+    setCopyState('idle')
+  }
+
+  /** 从历史记录恢复版本链到工作台；恢复本身不刷新记录的活跃时间。 */
+  const restoreHistoryChain = (chain: VersionChain, versionId?: string): void => {
+    stopActiveRun()
+    pendingRestoredChainRef.current = chain
+    dispatch({ type: 'restoreChain', chain, versionId })
+  }
+
+  /** 以历史版本的生效文本新建一条复制链并载入工作台，后续改动按新链保存。 */
+  const copyHistoryVersion = (chain: VersionChain, versionId: string): boolean => {
+    const copied = copyVersionToChain(chain, versionId, { chainId: newChainId(), now: Date.now() })
+    if (!copied) return false
+    stopActiveRun()
+    dispatch({ type: 'restoreChain', chain: copied, versionId: copied.versions[0]?.id })
+    return true
+  }
+
+  /** 把配置补丁经宿主 configEditor 写回；成功后即时刷新界面使用的目录与隐私模式状态。 */
+  const saveConfig = async (patch: RuntimeConfigPatch): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      const next = await updateConfig(connection, patch)
+      setCatalog((previous) => (previous ? { ...previous, ...next } : previous))
+      // 空白且用户未手动切换过时，让新的默认类型与默认模板立即反映到工作台。
+      if (
+        !userTouchedModeRef.current &&
+        (state.chain === null || state.chain.versions.length === 0) &&
+        state.phase !== 'running'
+      ) {
+        const defaultTemplateId = resolveDefaultTemplateId(next.defaultMode, next.defaultTemplateId)
+        dispatch({ type: 'setMode', mode: next.defaultMode, templateId: defaultTemplateId, variables: {} })
+      }
+      return { ok: true }
+    } catch (error: unknown) {
+      const reason = error instanceof Error && error.message.trim() ? error.message.trim() : '配置保存失败'
+      return { ok: false, error: reason.slice(0, 120) }
+    }
+  }
+
   const selectMode = (mode: PromptMode): void => {
     userTouchedModeRef.current = true
     if (state.mode === mode) return
@@ -233,6 +331,15 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
   const selectTemplate = (templateId: string): void => {
     userTouchedModeRef.current = true
     dispatch({ type: 'setTemplate', templateId })
+  }
+
+  const selectIterationTemplate = (templateId: string): void => {
+    dispatch({ type: 'setIterationTemplate', templateId })
+  }
+
+  const selectModel = (selection: { provider: string; model: string; reasoningEffort: string | null }): void => {
+    userTouchedModelRef.current = true
+    dispatch({ type: 'setModel', ...selection })
   }
 
   return {
@@ -254,5 +361,11 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
     handleCopy,
     selectMode,
     selectTemplate,
+    selectIterationTemplate,
+    selectModel,
+    restoreHistoryChain,
+    copyHistoryVersion,
+    saveConfig,
+    historySaveError,
   }
 }

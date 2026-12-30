@@ -19,6 +19,11 @@ export type TemplateDropdownProps = {
   selectedId: string
   selectedMeta: TemplateMeta | undefined
   onSelect: (templateId: string) => void
+  /** 按钮文案前缀；省略时只显示模板名（优化模板选择器不显示“优化模板”字样）。 */
+  label?: string
+  /** 无可见前缀时的无障碍名称。 */
+  ariaLabel?: string
+  disabled?: boolean
 }
 
 /** 带搜索的模板下拉选择器：打开聚焦搜索框、选中/Esc 归还焦点、显示 ✓ 与空态。 */
@@ -30,6 +35,9 @@ export function TemplateDropdown({
   selectedId,
   selectedMeta,
   onSelect,
+  label,
+  ariaLabel,
+  disabled = false,
 }: TemplateDropdownProps): ReactNode {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -86,6 +94,7 @@ export function TemplateDropdown({
   }
 
   const handleToggle = (): void => {
+    if (disabled) return
     if (open) {
       setOpen(false)
     } else {
@@ -103,18 +112,24 @@ export function TemplateDropdown({
         type: 'button',
         ref: buttonRef,
         className: 'po-selectline po-opt-template-btn',
+        disabled,
         'aria-haspopup': 'listbox',
         'aria-expanded': open,
+        'aria-label': ariaLabel ?? label ?? t('templateLabel'),
         title: selectedMeta ? localize(selectedMeta.description, language) : undefined,
         onClick: handleToggle,
       },
       h(
         'span',
         { className: 'po-opt-template-text' },
-        t('templateSelected', {
-          label: t('templateLabel'),
-          name: selectedMeta ? localize(selectedMeta.name, language) : selectedId,
-        }),
+        label
+          ? t('templateSelected', {
+              label,
+              name: selectedMeta ? localize(selectedMeta.name, language) : selectedId,
+            })
+          : selectedMeta
+            ? localize(selectedMeta.name, language)
+            : selectedId,
       ),
       h('span', { 'aria-hidden': true }, '▾'),
     ),

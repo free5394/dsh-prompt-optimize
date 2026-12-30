@@ -28,6 +28,8 @@ export type VersionNode = {
   reasoning?: string
   /** 仅 source === 'copy' 时存在：记录从哪条链的哪个版本复制而来。 */
   copiedFrom?: { chainId: string; version: number }
+  /** 仅 source === 'iterate' 时存在：触发本次迭代的用户修改意见。 */
+  feedback?: string
 }
 
 export type VersionChain = {
@@ -86,6 +88,8 @@ export type AppendVersionInput = {
   ttftMs: number | null
   /** 生成过程中的思考过程；为空时不写入节点。 */
   reasoning?: string
+  /** 触发本次迭代的用户修改意见；为空或非迭代时不写入节点。 */
+  feedback?: string
   provider: string
   model: string
   /** 不传时沿用链尾节点；显式传 null 表示来源为原文。 */
@@ -123,6 +127,7 @@ export function appendVersion(
     durationMs: input.durationMs,
     ttftMs: input.ttftMs,
     ...(input.reasoning ? { reasoning: input.reasoning } : {}),
+    ...(input.feedback ? { feedback: input.feedback } : {}),
   }
   return {
     chain: { ...chain, versions: [...chain.versions, version], updatedAt: createdAt },

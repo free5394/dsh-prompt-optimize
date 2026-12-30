@@ -34,6 +34,8 @@ export type WorkbenchState = {
   mode: PromptMode
   templateId: string
   templatesByMode: Record<PromptMode, string>
+  /** 定向迭代使用的模板 id；与优化模板分开记忆，默认内置定向迭代模板。 */
+  iterationTemplateId: string
   input: string
   variables: Record<string, string>
   focusBrief: string
@@ -73,6 +75,7 @@ export type WorkbenchState = {
 export type WorkbenchAction =
   | { type: 'setMode'; mode: PromptMode; templateId?: string; variables?: Record<string, string> }
   | { type: 'setTemplate'; templateId: string; variables?: Record<string, string> }
+  | { type: 'setIterationTemplate'; templateId: string }
   | { type: 'setInput'; input: string }
   | { type: 'setVariable'; name: string; value: string }
   | { type: 'setFocusBrief'; focusBrief: string }
@@ -84,6 +87,7 @@ export type WorkbenchAction =
   | { type: 'saveEdit'; versionId: string; text: string; now?: number }
   | { type: 'resetEdit'; versionId: string; now?: number }
   | { type: 'copyChain'; versionId: string; chainId: string; now: number }
+  | { type: 'restoreChain'; chain: VersionChain; versionId?: string }
   | { type: 'setIterationFeedback'; feedback: string }
   | { type: 'toggleDiff'; open?: boolean }
   | { type: 'setDiffBase'; base: DiffBase }
@@ -138,6 +142,16 @@ function retainDeclaredVariables(templateId: string, current: Record<string, str
   return retained
 }
 
+/** 从历史链恢复工作台时选择模板：优先最近一次优化所用模板，不可用时回退该类型默认模板。 */
+function templateIdForRestoredChain(chain: VersionChain): string {
+  for (let index = chain.versions.length - 1; index >= 0; index -= 1) {
+    const templateId = chain.versions[index]!.templateId
+    const meta = findTemplateMeta(templateId)
+    if (meta && meta.purpose === 'optimize' && meta.mode === chain.mode) return meta.id
+  }
+  return DEFAULT_TEMPLATE_BY_MODE[chain.mode]
+}
+
 export function createWorkbenchState(
   defaults?: Partial<Pick<WorkbenchState, 'mode' | 'templateId' | 'variables'>>,
 ): WorkbenchState {
@@ -151,6 +165,7 @@ export function createWorkbenchState(
     mode,
     templateId,
     templatesByMode,
+    iterationTemplateId: ITERATION_TEMPLATE_ID,
     input: '',
     variables: { ...defaults?.variables },
     focusBrief: '',
@@ -270,7 +285,7 @@ function finishRun(state: WorkbenchState, event: Extract<StreamEvent, { type: 'd
       kind === 'iterate' && state.streamingBaseVersionId ? findVersion(chain, state.streamingBaseVersionId) : undefined
     const appended = appendVersion(chain, {
       source: kind,
-      templateId: kind === 'iterate' ? ITERATION_TEMPLATE_ID : state.templateId,
+      templateId: kind === 'iterate' ? state.iterationTemplateId : state.templateId,
       generatedContent: state.output,
       aborted: event.stopped,
       usage: event.usage ?? state.usage,
@@ -281,6 +296,7 @@ function finishRun(state: WorkbenchState, event: Extract<StreamEvent, { type: 'd
       previousId: kind === 'iterate' ? (base ? base.id : null) : null,
       createdAt: state.startedAt ?? undefined,
       reasoning: state.reasoning,
+      feedback: kind === 'iterate' ? state.iterationFeedback : undefined,
     })
     if (appended) {
       nextChain = appended.chain
@@ -327,6 +343,8 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
         templatesByMode: { ...state.templatesByMode, [state.mode]: action.templateId },
         variables: action.variables ?? retainDeclaredVariables(action.templateId, state.variables),
       }
+    case 'setIterationTemplate':
+      return { ...state, iterationTemplateId: action.templateId }
     case 'setInput':
       return { ...state, input: action.input }
     case 'setVariable':
@@ -403,6 +421,28 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
         phase: 'done',
         chain,
         activeVersionId: first.id,
+        diffBase: 'previous',
+      }
+    }
+    case 'restoreChain': {
+      if (state.phase === 'running' || !action.chain || action.chain.versions.length === 0) return state
+      const chain = action.chain
+      const requested =
+        action.versionId && chain.versions.some((version) => version.id === action.versionId)
+          ? action.versionId
+          : chain.versions[chain.versions.length - 1]!.id
+      const templateId = templateIdForRestoredChain(chain)
+      return {
+        ...state,
+        ...IDLE_RUN_STATE,
+        mode: chain.mode,
+        templateId,
+        templatesByMode: { ...state.templatesByMode, [chain.mode]: templateId },
+        variables: {},
+        input: chain.originalPrompt,
+        phase: 'done',
+        chain,
+        activeVersionId: requested,
         diffBase: 'previous',
       }
     }
