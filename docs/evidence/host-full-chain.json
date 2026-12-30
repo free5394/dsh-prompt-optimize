@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-30T13:39:19.164Z",
+  "hostVersion": "0.3.0-rc.5",
+  "runtime": "Web（独立临时 DSH_HOME + 打包产物 + 本地 mock SSE 模型后端）",
+  "modelBackend": "本地 mock SSE（不发真实模型请求；驱动同一套客户端流式协议）",
+  "testedDesktop": false,
+  "desktopReason": "当前环境未安装 Desktop 宿主；只验证标准 Web profile。",
+  "screenshots": [
+    {
+      "name": "result-light-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "result-dark-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": true,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "running-light-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "aborted-light-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "edit-light-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "diff-light-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "cap-light-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "copychain-light-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "result-light-390.png",
+      "width": 390,
+      "height": 844,
+      "dark": false,
+      "fullPage": true,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "result-dark-390.png",
+      "width": 390,
+      "height": 844,
+      "dark": true,
+      "fullPage": true,
+      "horizontalOverflow": false
+    }
+  ],
+  "horizontalOverflow390": [],
+  "consoleErrorCount": 0,
+  "consoleErrors": [],
+  "scriptErrors": []
+}
