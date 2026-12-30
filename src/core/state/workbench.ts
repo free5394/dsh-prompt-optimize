@@ -206,9 +206,17 @@ function beginRun(
   }
 }
 
-/** 「生成原文」基准只在当前查看节点确实被微调过时保留；否则回落到上一版本基准。 */
-function normalizeDiffBase(state: WorkbenchState, target: VersionNode | undefined): DiffBase {
-  return state.diffBase === 'generated' && (!target || !isEdited(target)) ? 'previous' : state.diffBase
+/**
+ * Diff 基准随当前查看节点联动：
+ * - 进入一个已微调的版本时，若仍是默认的「上一版本」基准，则切到「生成原文 → 已微调文本」；
+ * - 当前节点未微调时，「生成原文」基准没有意义，回落到「上一版本」；
+ * - 用户在编辑过程中显式切换过的基准（entering=false）保持不变。
+ */
+function normalizeDiffBase(state: WorkbenchState, target: VersionNode | undefined, entering = false): DiffBase {
+  const edited = !!target && isEdited(target)
+  if (entering && edited && state.diffBase === 'previous') return 'generated'
+  if (!edited && state.diffBase === 'generated') return 'previous'
+  return state.diffBase
 }
 
 /** 流结束时提交版本：仅非空正文落位；停止且无非空正文时不产生碎片版本。 */
@@ -325,14 +333,19 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
         ...state,
         activeVersionId: target ? target.id : ORIGINAL_VERSION_ID,
         emptyStop: false,
-        diffBase: normalizeDiffBase(state, target),
+        diffBase: normalizeDiffBase(state, target, true),
       }
     }
     case 'saveEdit': {
       if (state.phase === 'running' || !state.chain) return state
+      const before = findVersion(state.chain, state.activeVersionId)
       const chain = editVersion(state.chain, action.versionId, action.text, action.now)
       if (chain === state.chain) return state
-      return { ...state, chain, diffBase: normalizeDiffBase(state, findVersion(chain, state.activeVersionId)) }
+      return {
+        ...state,
+        chain,
+        diffBase: normalizeDiffBase(state, findVersion(chain, state.activeVersionId), !before || !isEdited(before)),
+      }
     }
     case 'resetEdit': {
       if (state.phase === 'running' || !state.chain) return state
