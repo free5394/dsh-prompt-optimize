@@ -6,8 +6,23 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const from = (relative) => join(repository, relative)
 
-const src = readFileSync(from('docs/dev/prototype-15/src/styles.css'), 'utf8').split('\n')
-const workbench = src.slice(441, 635) // lines 442-635
+const src = readFileSync(from('docs/dev/prototype-15/src/styles.css'), 'utf8').split(/\r?\n/)
+const startIdx = src.findIndex((line) => line.includes('/* ============ 顶栏 ============ */'))
+const endIdx = src.findIndex((line) => line.includes('/* 评估报告 */'))
+if (startIdx === -1 || endIdx === -1 || startIdx >= endIdx) {
+  throw new Error(`未在原型样式表中找到工作台区块锚点（start=${startIdx}, end=${endIdx}）`)
+}
+const rawWorkbench = src.slice(startIdx, endIdx)
+
+// 裁剪当前未交付功能的死 CSS 规则，保持样式表紧凑。
+const deadSelectorPattern =
+  /\.(?:verline|verchain|vnode|varrow|varstate|origin|editbanner|rtedit|iter-tplrow|iterline|streamtext|fieldrow|fieldlabel|fieldhint|countpill|textbtn|microline|precheck)\b/
+const workbench = rawWorkbench.filter((line) => {
+  const idx = line.indexOf('{')
+  if (idx === -1) return true
+  const selector = line.slice(0, idx)
+  return !deadSelectorPattern.test(selector)
+})
 
 function prefixSelector(sel) {
   let s = sel
@@ -98,15 +113,23 @@ const base = `.po-root {
 .po-modelselect { height: 26px; max-width: 180px; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-1); padding: 0 6px; font-size: var(--ps-text-sm); color: var(--dsw-alias-label-primary); }
 .po-opt-template-btn { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
 .po-opt-template-btn .po-opt-template-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.po-vnode-static { cursor: default; }
 .po-spacer { flex: 1 1 24px; }
 .po-template-anchor { position: relative; display: inline-flex; max-width: 100%; min-width: 0; }
 .po-template-anchor .po-tpldrop { top: calc(100% + 4px); left: 0; min-width: 240px; width: max-content; max-width: min(340px, calc(100vw - 24px)); }
+.po-tpldropempty { margin: 4px 0 2px; padding: 6px 8px; font-size: var(--ps-text-xs); color: var(--dsw-alias-label-tertiary); }
+.po-privacy { margin: 12px 0 0; }
+.po-resulttext .po-caret { display: inline-block; width: 7px; height: 16px; vertical-align: -3px; background: var(--dsw-alias-state-business-primary); animation: po-blink 1s step-end infinite; }
+.po-switch { display: inline-flex; align-items: center; gap: 8px; font-size: var(--ps-text-sm); color: var(--dsw-alias-label-primary); }
+.po-switch-btn { position: relative; width: 34px; height: 20px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 99px; background: var(--dsw-alias-bg-layer-3); padding: 0; transition: background .15s, border-color .15s; flex: none; }
+.po-switch-btn::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--dsw-alias-label-secondary); transition: transform .15s, background .15s; }
+.po-switch-btn[aria-checked="true"] { background: var(--dsw-alias-button-primary-fill); border-color: transparent; }
+.po-switch-btn[aria-checked="true"]::after { transform: translateX(14px); background: var(--dsw-alias-label-primary-foreground); }
+.po-switch-btn[disabled] { opacity: .42; cursor: not-allowed; }
+.po-bottomnav { display: none; }
 .po-planned { opacity: .55; cursor: not-allowed; }
 .po-details { margin-top: 10px; border-top: 1px solid var(--dsw-alias-border-l1); padding-top: 8px; font-size: var(--ps-text-sm); color: var(--dsw-alias-label-secondary); }
 .po-details pre { margin: 6px 0 0; white-space: pre-wrap; word-break: break-all; font-family: var(--ps-mono); font-size: 11px; }
-.po-errorlist { margin: 0; padding-left: 18px; }
-.po-btn-primary[disabled] { background: var(--dsw-alias-button-primary-dimmed); color: var(--dsw-alias-label-primary-foreground); opacity: 1; }`
+.po-errorlist { margin: 0; padding-left: 18px; }`
 
 const container = `@container po-appframe (max-width: 957px) {
   .po-wb-grid { grid-template-columns: 1fr; }
@@ -116,15 +139,17 @@ const container = `@container po-appframe (max-width: 957px) {
 }
 @container po-appframe (max-width: 760px) {
   .po-topnav { display: none; }
-  .po-topbar { height: 44px; padding: 0 12px; }
+  .po-bottomnav { display: flex; flex: none; border-top: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-2); }
+  .po-bottomnav button { flex: 1; border: 0; background: transparent; padding: 7px 0 8px; font-size: 10px; color: var(--dsw-alias-label-secondary); }
+  .po-bottomnav button.po-is-active { color: var(--dsw-alias-label-primary); font-weight: 700; }
+  .po-bottomnav b { display: block; font-size: 15px; line-height: 1.4; }
+  .po-topbar { min-height: max(44px, var(--dsh-frame-top-clearance, 0px)); height: auto; padding: 0 12px; padding-inline-start: max(12px, var(--dsh-frame-leading-clearance, 0px)); }
   .po-brandsub { display: none; }
   .po-ghostsmall.po-opt { display: none; }
   .po-panel-input { padding: 12px; }
   .po-pane { padding: 12px; }
   .po-pane-empty { min-height: 340px; }
   .po-resulttext { padding: 11px 12px; }
-  .po-verline { gap: 4px; }
-  .po-verline .po-push { margin-left: 0; }
   .po-result-actions { flex-wrap: wrap; }
   .po-opt-template-btn { min-width: 0; }
   .po-modelselect { max-width: 130px; }
@@ -137,8 +162,8 @@ const container = `@container po-appframe (max-width: 957px) {
 
 let css = [base, ...transform(workbench), '', container].join('\n')
 css = css.replace(
-  /\.po-topbar \{ display: flex; align-items: center; gap: 16px; padding: 0 20px 0 160px;/,
-  '.po-topbar { display: flex; align-items: center; gap: 16px; padding: 0 20px;',
+  /\.po-topbar \{ display: flex; align-items: center; gap: 16px; padding: 0 20px 0 160px; height: 54px;/,
+  '.po-topbar { display: flex; align-items: center; gap: 16px; padding: 0 20px; padding-inline-start: max(20px, var(--dsh-frame-leading-clearance, 0px)); min-height: max(54px, var(--dsh-frame-top-clearance, 0px));',
 )
 css = css.replace(/animation: spin 1s/g, 'animation: po-spin 1s').replace(/@keyframes spin/g, '@keyframes po-spin')
 css = css.replace(/animation: blink 1s/g, 'animation: po-blink 1s').replace(/@keyframes blink/g, '@keyframes po-blink')

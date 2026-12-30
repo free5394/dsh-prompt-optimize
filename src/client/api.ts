@@ -5,7 +5,6 @@ import {
   RPC_CHANNEL,
   RPC_ENDPOINT_CATALOG,
   STREAM_CLIENT_URL,
-  TEMPLATE_IDS,
   type CatalogModel,
   type CatalogResponse,
   type ErrorResponse,
@@ -16,6 +15,7 @@ import {
   type StreamEvent,
   type TemplateId,
 } from '../shared/contract.ts'
+import { findTemplateMeta } from '../shared/template-meta.ts'
 import type { WorkbenchState } from '../core/state/workbench.ts'
 import { readSseStream } from './sse.ts'
 
@@ -36,8 +36,9 @@ export type LocaleSource = {
 }
 
 const ERROR_CODE_VALUES = new Set<string>(Object.values(ERROR_CODES))
-const TEMPLATE_ID_VALUES = new Set<string>(TEMPLATE_IDS)
 const PROMPT_MODES = new Set<string>(['user', 'system'])
+const MAX_INPUT_FLOOR = 100
+const MAX_INPUT_CEILING = 200_000
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -77,12 +78,15 @@ export function parseCatalog(value: unknown): CatalogResponse | null {
     typeof value.defaultMode === 'string' && PROMPT_MODES.has(value.defaultMode)
       ? (value.defaultMode as PromptMode)
       : CONFIG_DEFAULTS.defaultMode
+  const candidateMeta =
+    typeof value.defaultTemplateId === 'string' ? findTemplateMeta(value.defaultTemplateId) : undefined
   const defaultTemplateId: TemplateId =
-    typeof value.defaultTemplateId === 'string' && TEMPLATE_ID_VALUES.has(value.defaultTemplateId)
-      ? (value.defaultTemplateId as TemplateId)
-      : DEFAULT_TEMPLATE_BY_MODE[defaultMode]
+    candidateMeta && candidateMeta.mode === defaultMode ? candidateMeta.id : DEFAULT_TEMPLATE_BY_MODE[defaultMode]
   const maxInputChars =
-    typeof value.maxInputChars === 'number' && Number.isInteger(value.maxInputChars) && value.maxInputChars > 0
+    typeof value.maxInputChars === 'number' &&
+    Number.isInteger(value.maxInputChars) &&
+    value.maxInputChars >= MAX_INPUT_FLOOR &&
+    value.maxInputChars <= MAX_INPUT_CEILING
       ? value.maxInputChars
       : CONFIG_DEFAULTS.maxInputChars
   const models: CatalogModel[] = []
@@ -96,17 +100,23 @@ export function parseCatalog(value: unknown): CatalogResponse | null {
   return { defaultSelection, models, maxInputChars, defaultMode, defaultTemplateId }
 }
 
-/** 通过宿主连接层读取模型目录；失败时抛出可读原因，由界面降级为宿主默认。 */
+/** 通过宿主连接层读取模型目录；失败时抛出脱敏中文原因，由界面降级展示。 */
 export async function loadCatalog(
   connection: RpcConnection | undefined,
   signal?: AbortSignal,
 ): Promise<CatalogResponse> {
   const call = connection?.rpc?.call
-  if (!call) throw new Error('catalog unavailable')
+  if (!call) throw new Error('宿主连接层未就绪')
   const result = await call(RPC_CHANNEL, RPC_ENDPOINT_CATALOG, null, signal)
-  if (!result.ok) throw new Error(result.error?.code ?? 'catalog-failed')
+  if (!result.ok) {
+    const code =
+      typeof result.error?.code === 'string' && /^[a-z0-9/_-]+$/i.test(result.error.code)
+        ? result.error.code
+        : 'catalog-failed'
+    throw new Error(`接口返回 ${code}`)
+  }
   const catalog = parseCatalog(result.value)
-  if (!catalog) throw new Error('catalog invalid')
+  if (!catalog) throw new Error('模型目录格式无效')
   return catalog
 }
 
@@ -165,11 +175,12 @@ export async function runPromptStream(request: PromptStreamRequest, options: Str
     return options.signal.aborted ? { status: 'stopped' } : { status: 'error', code: ERROR_CODES.internalError }
   }
   if (!response.ok) {
-    let code: PromptErrorCode = ERROR_CODES.internalError
+    let code: PromptErrorCode = response.status === 413 ? ERROR_CODES.payloadTooLarge : ERROR_CODES.internalError
     try {
-      code = readErrorCode((await response.json()) as ErrorResponse)
+      const parsedCode = readErrorCode((await response.json()) as ErrorResponse)
+      if (parsedCode !== ERROR_CODES.internalError || response.status !== 413) code = parsedCode
     } catch {
-      // 非 JSON 错误体保持 INTERNAL_ERROR，避免把宿主原始文本带到界面。
+      // 非 JSON 错误体保持 INTERNAL_ERROR（413 为 PAYLOAD_TOO_LARGE），避免把宿主原始文本带到界面。
     }
     return { status: 'error', code }
   }

@@ -146,10 +146,28 @@ test('parseCatalog 收敛不可信目录，非法字段回退安全默认', () =
     defaultMode: CONFIG_DEFAULTS.defaultMode,
     defaultTemplateId: DEFAULT_TEMPLATE_BY_MODE[CONFIG_DEFAULTS.defaultMode],
   })
+  // 跨模式 defaultTemplateId 与低于下限/高于上限的 maxInputChars 均应校正回退
+  const crossMode = parseCatalog({
+    defaultMode: 'system',
+    defaultTemplateId: 'builtin-optimize-user',
+    maxInputChars: 50,
+    models: [],
+    defaultSelection: null,
+  })
+  assert.equal(crossMode?.defaultTemplateId, 'builtin-optimize-system')
+  assert.equal(crossMode?.maxInputChars, CONFIG_DEFAULTS.maxInputChars)
+  const overMax = parseCatalog({
+    defaultMode: 'user',
+    defaultTemplateId: 'builtin-optimize-user',
+    maxInputChars: 200_001,
+    models: [],
+    defaultSelection: null,
+  })
+  assert.equal(overMax?.maxInputChars, CONFIG_DEFAULTS.maxInputChars)
 })
 
 test('loadCatalog 走宿主 RPC 并区分不可用、拒绝与畸形响应', async () => {
-  await assert.rejects(() => loadCatalog(undefined), /catalog unavailable/)
+  await assert.rejects(() => loadCatalog(undefined), /宿主连接层未就绪/)
   const calls: unknown[][] = []
   const connection = {
     rpc: {
@@ -159,7 +177,7 @@ test('loadCatalog 走宿主 RPC 并区分不可用、拒绝与畸形响应', asy
           ok: true as const,
           value: {
             models: [],
-            maxInputChars: 10,
+            maxInputChars: 100,
             defaultMode: 'user',
             defaultTemplateId: 'builtin-optimize-user',
             defaultSelection: null,
@@ -170,15 +188,18 @@ test('loadCatalog 走宿主 RPC 并区分不可用、拒绝与畸形响应', asy
   }
   const signal = new AbortController().signal
   const catalog = await loadCatalog(connection, signal)
-  assert.equal(catalog.maxInputChars, 10)
+  assert.equal(catalog.maxInputChars, 100)
   assert.deepEqual(calls[0], [RPC_CHANNEL, RPC_ENDPOINT_CATALOG, null, signal])
 
   await assert.rejects(
     () => loadCatalog({ rpc: { call: async () => ({ ok: false, error: { code: 'prompt-studio/forbidden' } }) } }),
-    /prompt-studio\/forbidden/,
+    /接口返回 prompt-studio\/forbidden/,
   )
-  await assert.rejects(() => loadCatalog({ rpc: { call: async () => ({ ok: false }) } }), /catalog-failed/)
-  await assert.rejects(() => loadCatalog({ rpc: { call: async () => ({ ok: true, value: null }) } }), /catalog invalid/)
+  await assert.rejects(() => loadCatalog({ rpc: { call: async () => ({ ok: false }) } }), /接口返回 catalog-failed/)
+  await assert.rejects(
+    () => loadCatalog({ rpc: { call: async () => ({ ok: true, value: null }) } }),
+    /模型目录格式无效/,
+  )
 })
 
 test('buildStreamRequest 只发送有效变量、聚焦说明与成对模型选择', () => {
@@ -280,6 +301,14 @@ test('runPromptStream 将 stopped、错误码、非 JSON 错误体与断网收�
     async () => new Response(JSON.stringify({ error: { code: 'INPUT_TOO_LONG' } }), { status: 400 }),
   )
   assert.deepEqual(badRequest, { status: 'error', code: 'INPUT_TOO_LONG' })
+
+  const tooLargeJson = await run(
+    async () => new Response(JSON.stringify({ error: { code: 'PAYLOAD_TOO_LARGE' } }), { status: 413 }),
+  )
+  assert.deepEqual(tooLargeJson, { status: 'error', code: 'PAYLOAD_TOO_LARGE' })
+
+  const tooLargeText = await run(async () => new Response('payload too large', { status: 413 }))
+  assert.deepEqual(tooLargeText, { status: 'error', code: 'PAYLOAD_TOO_LARGE' })
 
   const rawError = await run(async () => new Response('upstream secret', { status: 500 }))
   assert.deepEqual(rawError, { status: 'error', code: 'INTERNAL_ERROR' })

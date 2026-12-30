@@ -1,17 +1,28 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { test } from 'node:test'
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import path from 'node:path'
+import { Readable } from 'node:stream'
+import { after, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { build } from 'esbuild'
+import { chromium, type Browser } from 'playwright-core'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { apply, PromptStudioIcon, PromptStudioPage, shellStyles, StudioErrorBoundary } from '../src/client/index.ts'
 import { createTranslate, en, NS, zh, type Translate } from '../src/client/locales.ts'
-import { PANEL_ID } from '../src/shared/contract.ts'
+import { Switch } from '../src/client/primitives/index.ts'
+import { createStreamHandler } from '../src/server/routes.ts'
+import { PANEL_ID, STREAM_ROUTE_PATH } from '../src/shared/contract.ts'
+import { browserPath, sandboxArgs } from '../scripts/lib/chromium.mjs'
 import { createClientHost } from './fixtures/client-host.ts'
 
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const translateZh = createTranslate('zh')
 const translateEn = createTranslate('en')
 
-test('工作台初始态按原型呈现完整表单，未交付能力标为后续版本', () => {
+test('工作台初始态按原型呈现完整表单，不含虚假预检与快照文案', () => {
   const markup = renderToStaticMarkup(React.createElement(PromptStudioPage, { t: translateZh }))
   assert.match(markup, /<main class="po-root" lang="zh-CN">/)
   assert.ok(markup.includes(zh.panelTitle))
@@ -24,15 +35,23 @@ test('工作台初始态按原型呈现完整表单，未交付能力标为后�
   assert.ok(markup.includes(zh.inputLabel))
   assert.ok(!markup.includes('{count}'))
   assert.ok(!markup.includes('{max}'))
+  assert.ok(!markup.includes('Layer 1'))
+  assert.ok(!markup.includes('结构良好'))
+  assert.ok(!markup.includes('已冻结快照'))
+  assert.ok(!markup.includes('>恢复<'))
   assert.match(markup, /<textarea id="po-input"/)
   assert.match(markup, /class="po-seg" role="group"/)
   assert.match(markup, /aria-pressed="true"/)
   assert.match(markup, /0 \/ 20,000 字/)
+  assert.match(markup, /最多 20,000 字/)
   assert.match(markup, /class="po-btn po-btn-lg po-btn-primary" disabled="">开始优化/)
   assert.match(markup, /<button type="button" role="tab" aria-selected="false" disabled="" title="后续版本提供"/)
+  assert.match(markup, /<nav class="po-bottomnav" aria-label="底部导航">/)
+  // 隐藏态 Toast 不得常驻「已复制」文本，避免屏幕阅读器误读
+  assert.match(markup, /<div class="po-toast" role="status" aria-live="polite"><\/div>/)
 })
 
-test('空态提供 2–3 个零 Token 一键示例胶囊与纸面插画', () => {
+test('空态提供 3 个零 Token 一键示例胶囊与纸面插画', () => {
   const markup = renderToStaticMarkup(React.createElement(PromptStudioPage, { t: translateZh }))
   const pills = markup.match(/class="po-pill"/g) ?? []
   assert.equal(pills.length, 6)
@@ -44,10 +63,14 @@ test('空态提供 2–3 个零 Token 一键示例胶囊与纸面插画', () => 
   assert.match(markup, /class="po-emptyart"/)
 })
 
-test('文案和主题色调由宿主决定，不写死颜色', () => {
+test('文案和主题色调由宿主决定，styles.ts 零硬编码色值且包含安全区与光标规则', () => {
   const html = renderToStaticMarkup(React.createElement(PromptStudioPage, { t: translateZh }))
   assert.ok(!/#[0-9a-f]{3,8}\b|\brgba?\(/i.test(html))
   const css = shellStyles()
+  // 严禁硬编码十六进制色、rgba/rgb 函数与 --dsw-static-* 静态令牌
+  assert.equal(/#[0-9a-f]{3,8}\b/i.test(css), false, 'styles.ts 不得包含硬编码 hex 色值')
+  assert.equal(/\brgba?\(/i.test(css), false, 'styles.ts 不得包含硬编码 rgb/rgba 色值')
+  assert.equal(/--dsw-static-/.test(css), false, 'styles.ts 不得引用 --dsw-static-* 令牌')
   const { tokens } = JSON.parse(
     readFileSync(new URL('../docs/evidence/host-tokens.json', import.meta.url), 'utf8'),
   ) as { tokens: { name: string }[] }
@@ -57,11 +80,12 @@ test('文案和主题色调由宿主决定，不写死颜色', () => {
   )
   assert.ok(referenced.size > 0)
   for (const token of referenced) assert.ok(exported.has(token), `styles.ts 引用了宿主未导出令牌 ${token}`)
-  const brandmark = css.match(/\.po-brandmark\s*\{[^}]*\}/)?.[0] ?? ''
-  assert.ok(brandmark.includes('var(--dsw-alias-label-on-color)'))
-  assert.ok(brandmark.includes('linear-gradient(135deg, var(--dsw-alias-state-business-primary)'))
-  const errcard = css.match(/\.po-errcard\s*\{[^}]*\}/)?.[0] ?? ''
-  assert.ok(errcard.includes('var(--dsw-alias-state-error-primary)'))
+  // 安全区、光标与底栏导航必须存在，且不得保留低对比禁用主按钮覆写
+  assert.ok(css.includes('--dsh-frame-leading-clearance'))
+  assert.ok(css.includes('--dsh-frame-top-clearance'))
+  assert.ok(css.includes('.po-resulttext .po-caret'))
+  assert.ok(css.includes('.po-bottomnav'))
+  assert.equal(css.includes('.po-btn-primary[disabled]'), false)
 })
 
 test('桌面双栏 42/58，窄屏单列，焦点环可见', () => {
@@ -87,6 +111,15 @@ test('中英字典的键集合一致且没有空项', () => {
   for (const value of Object.values(en)) assert.ok(value.length > 0)
 })
 
+test('Switch 原语具备 role="switch" 与 aria-checked 无障碍语义', () => {
+  const html = renderToStaticMarkup(
+    React.createElement(Switch, { checked: true, onChange: () => {}, label: '保留历史', disabled: false }),
+  )
+  assert.match(html, /role="switch"/)
+  assert.match(html, /aria-checked="true"/)
+  assert.match(html, /aria-label="保留历史"/)
+})
+
 test('实时双语：宿主语言快照为英文时渲染英文文案', () => {
   const localeSource = {
     getSnapshot: () => ({ active: 'en', revision: 1 }),
@@ -102,16 +135,25 @@ test('实时双语：宿主语言快照为英文时渲染英文文案', () => {
   assert.ok(!html.includes(zh.emptySub))
 })
 
-test('渲染错误保留壳内兜底，正常内容可提取', () => {
+test('渲染错误保留壳内兜底，重试只复位边界状态不刷新宿主页', () => {
   const rescued = new Error('实验渲染失败')
   assert.deepEqual(StudioErrorBoundary.getDerivedStateFromError(rescued), { failed: true })
   const boundary = new StudioErrorBoundary({ t: translateEn, children: null })
+  let nextState: { failed: boolean } | undefined
+  boundary.setState = (partial) => {
+    nextState = partial as { failed: boolean }
+  }
   assert.equal(boundary.render(), null)
   boundary.state = StudioErrorBoundary.getDerivedStateFromError(rescued)
-  const fallback = renderToStaticMarkup(React.createElement(() => boundary.render()))
-  assert.ok(fallback.includes(en.errorTitle))
-  assert.ok(fallback.includes(en.retry))
-  assert.match(fallback, /role="alert"/)
+  const fallback = boundary.render() as React.ReactElement<{
+    children: React.ReactElement<{ children: { props: { onRetry: () => void } } }>
+  }>
+  const markup = renderToStaticMarkup(React.createElement(() => fallback))
+  assert.ok(markup.includes(en.errorTitle))
+  assert.ok(markup.includes(en.retry))
+  assert.match(markup, /role="alert"/)
+  fallback.props.children.props.children.props.onRetry()
+  assert.deepEqual(nextState, { failed: false })
 })
 
 test('主面板与侧栏同键注册，生命周期可分离释放', () => {
@@ -175,4 +217,329 @@ test('未知或畸形文案键不会让界面渲染出 undefined', () => {
   const html = renderToStaticMarkup(React.createElement(PromptStudioPage, { t: weird }))
   assert.ok(html.includes('0/20,000'))
   assert.ok(!html.includes('undefined'))
+})
+
+// ==================== React 19 浏览器端到端交互测试 ====================
+
+let e2eBrowser: Browser | undefined
+let e2eServer: Server | undefined
+let e2eOrigin = ''
+let e2eBundle = ''
+let streamCalls = 0
+let lastStreamBody: Record<string, unknown> | null = null
+let streamMode: 'normal' | 'slow-abortable' = 'normal'
+let lastUpstreamAborted = false
+let releaseSlowStream: (() => void) | null = null
+
+async function ensureE2eEnv(): Promise<{ browser: Browser; origin: string }> {
+  if (e2eBrowser && e2eServer) return { browser: e2eBrowser, origin: e2eOrigin }
+
+  const harnessEntry = `
+    import React, { useState } from 'react'
+    import { createRoot } from 'react-dom/client'
+    import { PromptStudioPage, shellStyles } from './src/client/index.ts'
+    import { createTranslate } from './src/client/locales.ts'
+    import { Switch } from './src/client/primitives/index.ts'
+
+    const styleEl = document.createElement('style')
+    styleEl.textContent = shellStyles()
+    document.head.append(styleEl)
+
+    function App() {
+      const scenario = new URLSearchParams(location.search).get('scenario') || 'normal'
+      const [checked, setChecked] = useState(false)
+      const [disabledChecked, setDisabledChecked] = useState(false)
+      const t = createTranslate('zh')
+      const connection = {
+        rpc: {
+          call: async () => {
+            if (scenario === 'catalog-error') {
+              return { ok: false, error: { code: 'prompt-studio/catalog-failed' } }
+            }
+            if (scenario === 'slow-catalog') {
+              await new Promise((r) => setTimeout(r, 250))
+            }
+            return {
+              ok: true,
+              value: {
+                defaultSelection: { provider: 'deepseek', model: 'chat' },
+                models: [{ provider: 'deepseek', providerName: 'DeepSeek', model: 'chat', name: 'Chat' }],
+                maxInputChars: scenario === 'tiny-limit' ? 120 : 20000,
+                defaultMode: 'user',
+                defaultTemplateId: 'builtin-optimize-user',
+              },
+            }
+          },
+        },
+      }
+      if (scenario === 'switch') {
+        return React.createElement(
+          'div',
+          { className: 'po-root', style: { padding: 20 } },
+          React.createElement(Switch, { id: 'sw1', checked, onChange: setChecked, label: '保留历史' }),
+          React.createElement(Switch, { id: 'sw2', checked: disabledChecked, onChange: setDisabledChecked, label: '已禁用', disabled: true }),
+        )
+      }
+      return React.createElement(PromptStudioPage, { t, connection, initialLanguage: 'zh' })
+    }
+
+    createRoot(document.getElementById('root')).render(React.createElement(App))
+  `
+  const built = await build({
+    absWorkingDir: root,
+    stdin: { contents: harnessEntry, resolveDir: root, loader: 'ts' },
+    bundle: true,
+    write: false,
+    platform: 'browser',
+    format: 'iife',
+    target: 'es2022',
+    define: { 'process.env.NODE_ENV': '"production"' },
+    logLevel: 'silent',
+  })
+  e2eBundle = built.outputFiles[0]!.text
+
+  const streamHandler = createStreamHandler(
+    {
+      llm: {
+        listProviders: () => [{ id: 'deepseek', name: 'DeepSeek' }],
+        listModels: async () => [{ id: 'chat', name: 'Chat' }],
+        stream(options) {
+          streamCalls += 1
+          lastUpstreamAborted = false
+          const signal = options.signal as AbortSignal
+          signal.addEventListener(
+            'abort',
+            () => {
+              lastUpstreamAborted = true
+              releaseSlowStream?.()
+            },
+            { once: true },
+          )
+          if (streamMode === 'slow-abortable') {
+            return {
+              async *[Symbol.asyncIterator]() {
+                yield { type: 'text-delta', text: '部分已生成正文' }
+                await new Promise<void>((resolve) => {
+                  releaseSlowStream = resolve
+                  setTimeout(resolve, 5000)
+                })
+              },
+            }
+          }
+          return {
+            async *[Symbol.asyncIterator]() {
+              yield { type: 'reasoning-delta', text: '原生思考。' }
+              yield { type: 'text-delta', text: '你好<thi' }
+              await new Promise((r) => setTimeout(r, 15))
+              yield { type: 'text-delta', text: 'nk>标签思考</thi' }
+              yield { type: 'text-delta', text: 'nk>最终改写结果' }
+              yield { type: 'usage', usage: { inputTokens: 12, outputTokens: 8, totalTokens: 20 } }
+              yield { type: 'finish', reason: { kind: 'stop' } }
+            },
+          }
+        },
+      },
+      defaultModel: { currentSelection: () => ({ provider: 'deepseek', model: 'chat' }) },
+    },
+    () => ({
+      defaultMode: 'user',
+      defaultTemplateId: 'builtin-optimize-user',
+      maxInputChars: 120,
+      persistHistory: true,
+    }),
+  )
+
+  e2eServer = createServer(async (req, res) => {
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1')
+    if (url.pathname === '/bundle.js') {
+      res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' })
+      res.end(e2eBundle)
+      return
+    }
+    if (url.pathname === STREAM_ROUTE_PATH && req.method === 'POST') {
+      const chunks: Buffer[] = []
+      for await (const chunk of req) chunks.push(chunk as Buffer)
+      const raw = Buffer.concat(chunks)
+      try {
+        lastStreamBody = JSON.parse(raw.toString('utf8')) as Record<string, unknown>
+      } catch {
+        lastStreamBody = null
+      }
+      const abortController = new AbortController()
+      res.on('close', () => {
+        if (!res.writableEnded) abortController.abort()
+      })
+      const request = new Request(`http://127.0.0.1${url.pathname}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: raw,
+        signal: abortController.signal,
+      })
+      const response = await streamHandler(request)
+      res.writeHead(response.status, Object.fromEntries(response.headers.entries()))
+      if (response.body) {
+        const nodeStream = Readable.fromWeb(response.body as import('node:stream/web').ReadableStream<Uint8Array>)
+        nodeStream.pipe(res)
+      } else {
+        res.end()
+      }
+      return
+    }
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+    res.end(
+      '<!doctype html><html><head><meta charset="utf-8"><style>html,body,#root{margin:0;height:100%;}</style></head><body><div id="root"></div><script src="/bundle.js"></script></body></html>',
+    )
+  })
+  await new Promise<void>((resolve) => e2eServer!.listen(0, '127.0.0.1', resolve))
+  const address = e2eServer.address() as AddressInfo
+  e2eOrigin = `http://127.0.0.1:${address.port}`
+  e2eBrowser = await chromium.launch({ executablePath: browserPath(), args: sandboxArgs(), headless: true })
+  return { browser: e2eBrowser, origin: e2eOrigin }
+}
+
+after(async () => {
+  await e2eBrowser?.close()
+  if (e2eServer) await new Promise<void>((resolve) => e2eServer!.close(() => resolve()))
+})
+
+test('E2E: Switch 原语点击与 Space/Enter 键盘切换，禁用态不响应', async () => {
+  const { browser, origin } = await ensureE2eEnv()
+  const page = await browser.newPage()
+  try {
+    await page.goto(`${origin}/?scenario=switch`)
+    const sw1 = page.locator('#sw1')
+    const sw2 = page.locator('#sw2')
+    assert.equal(await sw1.getAttribute('aria-checked'), 'false')
+    await sw1.click()
+    assert.equal(await sw1.getAttribute('aria-checked'), 'true')
+    await sw1.focus()
+    await page.keyboard.press('Space')
+    assert.equal(await sw1.getAttribute('aria-checked'), 'false')
+    await page.keyboard.press('Enter')
+    assert.equal(await sw1.getAttribute('aria-checked'), 'true')
+    await sw2.click({ force: true })
+    assert.equal(await sw2.getAttribute('aria-checked'), 'false')
+  } finally {
+    await page.close()
+  }
+})
+
+test('E2E: 模板下拉搜索聚焦、空态、✓ 归还焦点、模式记忆与变量保留及摘要', async () => {
+  const { browser, origin } = await ensureE2eEnv()
+  const page = await browser.newPage()
+  try {
+    await page.goto(`${origin}/?scenario=normal`)
+    const trigger = page.locator('.po-opt-template-btn')
+    await trigger.click()
+    const search = page.locator('.po-tpldropsearch input')
+    assert.equal(await search.evaluate((el) => document.activeElement === el), true)
+    assert.ok((await page.locator('.po-tpldropitem.po-is-on').textContent())?.includes('✓'))
+    await search.fill('绝对不存在的模板')
+    assert.ok((await page.locator('.po-tpldropempty').textContent())?.includes('没有匹配的模板'))
+    await page.keyboard.press('Escape')
+    assert.equal(await trigger.evaluate((el) => document.activeElement === el), true)
+
+    // 预填默认值并修改变量 -> 摘要更新为已自定义 1 项
+    const varSummary = page.locator('details.po-fold').first().locator('summary')
+    await varSummary.click()
+    const audienceInput = page.locator('.po-mini-input').first()
+    assert.equal(await audienceInput.inputValue(), '团队负责人')
+    await audienceInput.fill('架构委员会')
+    assert.ok((await varSummary.textContent())?.includes('已自定义 1 项'))
+
+    // 切换同模式另一模板：保留同名变量 audience
+    await trigger.click()
+    await page.locator('.po-tpldropitem', { hasText: '结构化任务规格' }).click()
+    assert.equal(await trigger.evaluate((el) => document.activeElement === el), true)
+    assert.equal(await audienceInput.inputValue(), '架构委员会')
+
+    // 切换 system 模式再切回 user：记住 user 模式选中的「结构化任务规格」
+    await page.getByRole('button', { name: '系统提示词' }).click()
+    assert.ok((await trigger.textContent())?.includes('通用系统提示词'))
+    await page.getByRole('button', { name: '用户提示词' }).click()
+    assert.ok((await trigger.textContent())?.includes('结构化任务规格'))
+  } finally {
+    await page.close()
+  }
+})
+
+test('E2E: 完整流式闭环（思考折叠不被复制强行合上）、超限硬拦截、停止保留指标、目录失败与 390px 底栏', async () => {
+  const { browser, origin } = await ensureE2eEnv()
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  page.setDefaultTimeout(4000)
+  try {
+    // 1. 正常流式闭环
+    streamMode = 'normal'
+    streamCalls = 0
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin })
+    await page.goto(`${origin}/?scenario=tiny-limit`)
+    await page.locator('#po-input').fill('把需求写清楚')
+    await page.getByRole('button', { name: /开始优化/ }).click()
+    await page.waitForSelector('.po-panefoot')
+    const output = await page.locator('.po-resulttext').textContent()
+    assert.equal(output?.trim(), '你好最终改写结果')
+    assert.equal(lastStreamBody?.input, '把需求写清楚')
+    const thinkDetails = page.locator('details.po-think')
+    await thinkDetails.locator('summary').click()
+    assert.equal(await thinkDetails.evaluate((el) => (el as HTMLDetailsElement).open), true)
+    await page.getByRole('button', { name: '复制' }).click()
+    await page.waitForSelector('.po-toast.po-show')
+    // 复制触发重渲染后，用户展开的思考折叠仍保持展开
+    assert.equal(await thinkDetails.evaluate((el) => (el as HTMLDetailsElement).open), true)
+    assert.match((await page.locator('.po-panefoot').textContent()) ?? '', /20 Token/)
+
+    // 2. 超限硬拦截（Ctrl+Enter 不发出请求）
+    streamCalls = 0
+    await page.locator('#po-input').fill('x'.repeat(121))
+    assert.equal(await page.getByRole('button', { name: /开始优化/ }).isDisabled(), true)
+    await page.locator('#po-input').press('Control+Enter')
+    await page.waitForTimeout(80)
+    assert.equal(streamCalls, 0)
+
+    // 3. focusBrief 超 4000 字独立校验（不误报 VARIABLE_INVALID）
+    await page.locator('#po-input').fill('正常输入')
+    await page.locator('details.po-fold').nth(1).locator('summary').click()
+    await page.locator('details.po-fold').nth(1).locator('textarea').fill('y'.repeat(4001))
+    assert.ok((await page.locator('details.po-fold').nth(1).textContent())?.includes('4000 字上限'))
+
+    // 4. 停止流：中止上游且保留已收正文与真实首字耗时
+    streamMode = 'slow-abortable'
+    await page.goto(`${origin}/?scenario=normal`)
+    await page.locator('#po-input').fill('长流测试')
+    await page.getByRole('button', { name: /开始优化/ }).click()
+    await page.waitForSelector('.po-resulttext')
+    await page.waitForFunction(() =>
+      (document.querySelector('.po-resulttext')?.textContent ?? '').includes('部分已生成正文'),
+    )
+    await page.getByRole('button', { name: '停止' }).click()
+    await page.waitForSelector('.po-banner-warn')
+    await page.waitForFunction(() => (document.querySelector('.po-panefoot')?.textContent ?? '').includes('首字'))
+    assert.equal(lastUpstreamAborted, true)
+    assert.ok((await page.locator('.po-resulttext').textContent())?.includes('部分已生成正文'))
+
+    // 5. 目录失败展示脱敏原因横幅，但不阻断优化
+    streamMode = 'normal'
+    await page.goto(`${origin}/?scenario=catalog-error`)
+    const banner = await page.locator('.po-banner-warn').textContent()
+    assert.ok(banner?.includes('模型目录加载失败'))
+    assert.ok(banner?.includes('prompt-studio/catalog-failed'))
+    await page.locator('#po-input').fill('降级仍可优化')
+    await page.getByRole('button', { name: /开始优化/ }).click()
+    await page.waitForSelector('.po-panefoot')
+    assert.ok((await page.locator('.po-resulttext').textContent())?.includes('最终改写结果'))
+
+    // 6. 晚到目录加载不覆盖用户已手动切换的提示词类型
+    await page.goto(`${origin}/?scenario=slow-catalog`)
+    await page.getByRole('button', { name: '系统提示词', exact: true }).click()
+    await page.waitForTimeout(350)
+    assert.equal(await page.getByRole('button', { name: '系统提示词', exact: true }).getAttribute('aria-pressed'), 'true')
+
+    // 7. 390px 窄屏底部导航可见且零横向溢出
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.waitForTimeout(100)
+    assert.equal(await page.locator('.po-bottomnav').isVisible(), true)
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= 390), true)
+  } finally {
+    await page.close()
+  }
 })

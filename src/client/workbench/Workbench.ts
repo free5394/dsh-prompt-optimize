@@ -1,0 +1,228 @@
+import { createElement as h, type ReactNode } from 'react'
+import { ERROR_CODES, type PromptErrorCode } from '../../shared/contract.ts'
+import { findTemplateMeta, TEMPLATE_META, templatesForMode } from '../../shared/template-meta.ts'
+import { canStart, isFocusBriefOverLimit, isOverLimit, isRunning } from '../../core/state/workbench.ts'
+import type { RpcConnection } from '../api.ts'
+import type { MessageKey, Translate } from '../locales.ts'
+import { Banner, Toast } from '../primitives/index.ts'
+import { BottomNav } from './BottomNav.ts'
+import { ControlBar } from './ControlBar.ts'
+import { InputPane } from './InputPane.ts'
+import { ResultPane } from './ResultPane.ts'
+import { usePromptStream } from './usePromptStream.ts'
+
+const ERROR_MESSAGE_KEYS: Record<PromptErrorCode, MessageKey> = {
+  INVALID_REQUEST: 'errorInternal',
+  PAYLOAD_TOO_LARGE: 'errorPayloadTooLarge',
+  INPUT_EMPTY: 'errorEmpty',
+  INPUT_TOO_LONG: 'errorTooLong',
+  TEMPLATE_NOT_FOUND: 'errorTemplate',
+  VARIABLE_INVALID: 'errorVariable',
+  MODEL_UNAVAILABLE: 'errorModel',
+  PROVIDER_TIMEOUT: 'errorTimeout',
+  PROVIDER_ABORTED: 'errorAborted',
+  PROVIDER_ERROR: 'errorProvider',
+  INTERNAL_ERROR: 'errorInternal',
+}
+
+const SAMPLES: readonly { label: MessageKey; text: MessageKey }[] = [
+  { label: 'sampleLabel1', text: 'sampleText1' },
+  { label: 'sampleLabel2', text: 'sampleText2' },
+  { label: 'sampleLabel3', text: 'sampleText3' },
+]
+
+/** 品牌标记：星芒落在实心方块里，颜色全部交给宿主别名令牌。 */
+function Mark({ size = 14 }: { size?: number }): ReactNode {
+  return h(
+    'svg',
+    { width: size, height: size, viewBox: '0 0 36 36', fill: 'none', 'aria-hidden': true },
+    h('path', {
+      d: 'M18 5.5c.9 6.4 3.6 9.1 10 10-6.4.9-9.1 3.6-10 10-.9-6.4-3.6-9.1-10-10 6.4-.9 9.1-3.6 10-10Z',
+      fill: 'currentColor',
+    }),
+    h('path', {
+      d: 'M9 6.5v4M7 8.5h4',
+      stroke: 'currentColor',
+      strokeWidth: 1.8,
+      strokeLinecap: 'round',
+      opacity: 0.7,
+    }),
+  )
+}
+
+export type WorkbenchProps = {
+  t: Translate
+  language: 'zh' | 'en'
+  connection?: RpcConnection
+}
+
+/** 提示词工坊工作台容器：组合顶栏、控制条、双栏工作区与底部导航。 */
+export function Workbench({ t, language, connection }: WorkbenchProps): ReactNode {
+  const {
+    state,
+    dispatch,
+    catalog,
+    catalogErrorReason,
+    copyState,
+    maxInputChars,
+    models,
+    modelIndex,
+    startOptimization,
+    stopOptimization,
+    clearAll,
+    pasteFromClipboard,
+    handleCopy,
+    selectMode,
+    selectTemplate,
+  } = usePromptStream(language, connection)
+
+  const templates = templatesForMode(state.mode)
+  const meta = findTemplateMeta(state.templateId) ?? templates[0] ?? TEMPLATE_META[0]
+  const variables = meta?.variables ?? []
+  const running = isRunning(state)
+  const overLimit = isOverLimit(state, maxInputChars)
+  const focusTooLong = isFocusBriefOverLimit(state)
+  const startable = canStart(state, maxInputChars)
+  const errorCode = state.errorCode
+  const errorMessage = errorCode
+    ? t(ERROR_MESSAGE_KEYS[errorCode], errorCode === ERROR_CODES.inputTooLong ? { max: maxInputChars } : undefined)
+    : t('errorInternal')
+
+  const renderSamplePills = (className: string, caption: string): ReactNode =>
+    h(
+      'div',
+      { className },
+      h('p', { className: 'po-sample-cap' }, caption),
+      SAMPLES.map((sample) =>
+        h(
+          'button',
+          {
+            key: sample.label,
+            type: 'button',
+            className: 'po-pill',
+            onClick: () => dispatch({ type: 'setInput', input: t(sample.text) }),
+          },
+          t(sample.label),
+        ),
+      ),
+    )
+
+  return h(
+    'main',
+    { className: 'po-root', lang: language === 'en' ? 'en-US' : 'zh-CN' },
+    h(
+      'header',
+      { className: 'po-topbar' },
+      h(
+        'div',
+        { className: 'po-tb-brand' },
+        h('span', { className: 'po-brandmark' }, h(Mark)),
+        h('span', { className: 'po-brandname' }, 'Prompt Studio'),
+        h('span', { className: 'po-brandsub' }, t('brandSub')),
+      ),
+      h(
+        'nav',
+        { className: 'po-topnav', 'aria-label': t('mainNavAria') },
+        h(
+          'button',
+          { type: 'button', className: 'po-navlink po-is-active', 'aria-current': 'page' },
+          t('navWorkspace'),
+        ),
+        h(
+          'button',
+          { type: 'button', className: 'po-navlink po-planned', disabled: true, title: t('plannedHint') },
+          t('navHistory'),
+        ),
+        h(
+          'button',
+          { type: 'button', className: 'po-navlink po-planned', disabled: true, title: t('plannedHint') },
+          t('navTemplates'),
+        ),
+      ),
+      h(
+        'div',
+        { className: 'po-tb-right' },
+        h(
+          'button',
+          { type: 'button', className: 'po-ghostsmall po-planned', disabled: true, title: t('plannedHint') },
+          t('shortcuts'),
+          ' ',
+          h('kbd', null, '?'),
+        ),
+      ),
+    ),
+    h(
+      'div',
+      { className: 'po-scroll' },
+      h(
+        'div',
+        { className: 'po-scroll-body' },
+        h('div', { className: 'po-wb-head' }, h('p', { className: 'po-eyebrow' }, t('eyebrow'))),
+        h(ControlBar, {
+          t,
+          language,
+          mode: state.mode,
+          templates,
+          selectedTemplateId: state.templateId,
+          selectedTemplateMeta: meta,
+          models,
+          modelIndex,
+          defaultModel: catalog?.defaultSelection ?? null,
+          onSelectMode: selectMode,
+          onSelectTemplate: selectTemplate,
+          onModelChange: (selected) =>
+            dispatch({
+              type: 'setModel',
+              provider: selected?.provider ?? '',
+              model: selected?.model ?? '',
+              reasoningEffort: null,
+            }),
+        }),
+        catalogErrorReason
+          ? h(Banner, { tone: 'warn', role: 'status' }, t('catalogErrorWithReason', { reason: catalogErrorReason }))
+          : null,
+        h(
+          'div',
+          { className: 'po-pageinner' },
+          h(
+            'div',
+            { className: 'po-wb-grid' },
+            h(InputPane, {
+              t,
+              language,
+              state,
+              variables,
+              maxInputChars,
+              running,
+              overLimit,
+              focusTooLong,
+              startable,
+              samplePills: renderSamplePills('po-sample-row', t('sampleCapLeft')),
+              onInputChange: (input) => dispatch({ type: 'setInput', input }),
+              onVariableChange: (name, value) => dispatch({ type: 'setVariable', name, value }),
+              onFocusBriefChange: (focusBrief) => dispatch({ type: 'setFocusBrief', focusBrief }),
+              onPaste: pasteFromClipboard,
+              onClear: clearAll,
+              onStart: startOptimization,
+              onStop: stopOptimization,
+            }),
+            h(ResultPane, {
+              t,
+              state,
+              running,
+              errorCode,
+              errorMessage,
+              copyState,
+              samplePills: renderSamplePills('po-empty-pills', t('sampleCapRight')),
+              onRetry: startOptimization,
+              onCopy: handleCopy,
+            }),
+          ),
+          h('p', { className: 'po-emptyfoot po-privacy' }, t('privacyNote')),
+        ),
+      ),
+    ),
+    h(BottomNav, { t }),
+    h(Toast, { open: copyState === 'copied', message: t('copied') }),
+  )
+}
