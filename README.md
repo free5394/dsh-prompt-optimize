@@ -21,27 +21,28 @@
 
 在仓库根目录执行；`pnpm install --frozen-lockfile` 安装开发工具。
 
-| 命令                    | 用途                                                                                                        |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `pnpm run ci`           | 九项门禁全跑（须带 `run`，避免命中 pnpm 内建的 `ci`）；入口会先清掉宿主注入的 `GIT_DIR`/`GIT_WORK_TREE`。   |
-| `pnpm format`           | 格式检查；`pnpm format:fix` 修复。                                                                          |
-| `pnpm lint`             | 静态检查。                                                                                                  |
-| `pnpm typecheck`        | TypeScript 类型检查。                                                                                       |
-| `pnpm test`             | 前后端接缝与文档一致性测试。                                                                                |
-| `pnpm build`            | 双端构建、零生产依赖与体积门禁。                                                                            |
-| `pnpm check:styles`     | 校验工作台样式与原型锁定样式及扩展样式（版本链、微调、迭代、Diff）一致；`pnpm build:styles` 重新生成。      |
-| `pnpm check:host-deps`  | 宿主依赖白名单检查。                                                                                        |
-| `pnpm check:locale`     | 双语键与展示元数据检查。                                                                                    |
-| `pnpm build:prototype`  | 从原型源目录重新生成单文件原型 `index.html`。                                                               |
-| `pnpm verify:prototype` | 原型浏览器门禁：校验生成物与源一致，并跑 252 组合矩阵与交互断言；需本机 Chromium/Chrome。                   |
-| `pnpm export:tokens`    | 从实际 DSH 安装刷新令牌表。                                                                                 |
-| `pnpm verify:host`      | 隔离 profile 打包安装与浏览器挂载实测；需 `DSH_PACKAGE_PATH`，自动发现 Playwright Chromium 与 root 无沙箱。 |
-| `pnpm capture:host`     | 重拍 `docs/evidence/workbench-*.png`（亮/暗 × 1280/390）；需 `DSH_PACKAGE_PATH`。                           |
-| `pnpm probe:transport`  | 复测 Web 宿主上的 RPC 与两套 SSE 候选；需 `DSH_PACKAGE_PATH`。                                              |
+| 命令                    | 用途                                                                                                                                                                                              |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm run ci`           | 九项门禁全跑（须带 `run`，避免命中 pnpm 内建的 `ci`）；入口会先清掉宿主注入的 `GIT_DIR`/`GIT_WORK_TREE`。                                                                                         |
+| `pnpm format`           | 格式检查；`pnpm format:fix` 修复。                                                                                                                                                                |
+| `pnpm lint`             | 静态检查。                                                                                                                                                                                        |
+| `pnpm typecheck`        | TypeScript 类型检查。                                                                                                                                                                             |
+| `pnpm test`             | 前后端接缝与文档一致性测试。                                                                                                                                                                      |
+| `pnpm build`            | 双端构建、零生产依赖与体积门禁。                                                                                                                                                                  |
+| `pnpm check:styles`     | 校验工作台样式与原型锁定样式及扩展样式一致；`pnpm build:styles` 重新生成 `src/client/styles.ts`（生成物，评审看 `src/client/workbench/extra-styles.css` 与 `scripts/build-styles.mjs` 的 diff）。 |
+| `pnpm check:host-deps`  | 宿主依赖白名单检查。                                                                                                                                                                              |
+| `pnpm check:locale`     | 双语键与展示元数据检查。                                                                                                                                                                          |
+| `pnpm build:prototype`  | 从原型源目录重新生成单文件原型 `index.html`。                                                                                                                                                     |
+| `pnpm verify:prototype` | 原型浏览器门禁：校验生成物与源一致，并跑 252 组合矩阵与交互断言；需本机 Chromium/Chrome。                                                                                                         |
+| `pnpm export:tokens`    | 从实际 DSH 安装刷新令牌表。                                                                                                                                                                       |
+| `pnpm verify:host`      | 隔离 profile 打包安装与浏览器挂载实测；需 `DSH_PACKAGE_PATH`，自动发现 Playwright Chromium 与 root 无沙箱。                                                                                       |
+| `pnpm capture:host`     | 重拍 `docs/evidence/workbench-*.png`（亮/暗 × 1280/390）；需 `DSH_PACKAGE_PATH`。                                                                                                                 |
+| `pnpm run manual-host`  | 常驻隔离人工验收宿主：`-- start [--mock]` 启动（`--mock` 用内置 mock LLM）、`-- status` / `-- stop` / `-- smoke` 查看与冒烟；需 `DSH_PACKAGE_PATH`。                                              |
+| `pnpm probe:transport`  | 复测 Web 宿主上的 RPC 与两套 SSE 候选；需 `DSH_PACKAGE_PATH`。                                                                                                                                    |
 
 ## 前置条件
 
-运行真实宿主相关命令（`pnpm verify:host`、`pnpm capture:host`、`pnpm probe:transport`）前：
+运行真实宿主相关命令（`pnpm verify:host`、`pnpm capture:host`、`pnpm run manual-host`、`pnpm probe:transport`）前：
 
 - 将 `DSH_PACKAGE_PATH` 指向本机已安装的 `@deepseek-ai/dsh` 根目录（含 `package.json` 与 `lib/bin.js`）。
 - 浏览器脚本优先读取 `DSH_VERIFY_BROWSER`，否则自动探测系统路径与 Playwright 缓存；未找到时会打印已探测路径列表。
