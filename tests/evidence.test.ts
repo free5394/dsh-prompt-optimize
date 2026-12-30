@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { cp, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
@@ -38,13 +38,18 @@ const git = (repository: string, args: string[]): string | null => {
   }
 }
 
+const runGit = (repository: string, args: string[]) => {
+  execFileSync('git', ['-C', repository, ...args], { stdio: 'ignore' })
+}
+
 /**
  * 确定性证据门禁：docs/evidence 下每份 JSON 必须可追溯到生成命令/脚本/提交与提交树，
  * 截图为非空 PNG，全链路记录的浏览器错误与 390px 横向溢出为空，AGPL 结论带完整离线溯源字段。
- * `useGit: false` 供临时副本的变异测试使用（只跳过提交祖先与树对象查询）。
+ * `useGit: false` 供临时副本的变异测试使用（只跳过提交与树对象查询）。
  */
 export async function checkEvidence(repository: string, { useGit = true } = {}): Promise<string[]> {
   const errors: string[] = []
+  const shallow = useGit && git(repository, ['rev-parse', '--is-shallow-repository']) === 'true'
   const evidenceDir = path.join(repository, 'docs', 'evidence')
   const manifest = JSON.parse(await readFile(path.join(repository, 'package.json'), 'utf8')) as {
     scripts?: Record<string, string>
@@ -98,11 +103,22 @@ export async function checkEvidence(repository: string, { useGit = true } = {}):
     if (report.worktreeDirty !== false) errors.push(`${relative}: worktreeDirty 必须为 false，证据应来自已提交的代码树`)
     if (commitOk && treeOk && useGit) {
       const commit = String(report.commit)
-      if (git(repository, ['merge-base', '--is-ancestor', commit, 'HEAD']) === null) {
-        errors.push(`${relative}: commit ${commit} 已不在当前分支历史中，请基于当前 HEAD 重跑其 command 重签证据`)
+      const tree = String(report.tree)
+      const commitTree = git(repository, ['rev-parse', '--verify', '--quiet', `${commit}^{tree}`])
+      if (commitTree !== null) {
+        if (commitTree !== tree) errors.push(`${relative}: tree 与 commit ${commit} 的实际树对象不一致`)
       } else {
-        const actualTree = git(repository, ['rev-parse', `${commit}^{tree}`])
-        if (actualTree !== report.tree) errors.push(`${relative}: tree 与 commit ${commit} 的实际树对象不一致`)
+        const treeType = git(repository, ['cat-file', '-t', tree])
+        if (treeType !== 'tree') {
+          if (shallow) {
+            errors.push(
+              `${relative}: 浅克隆缺少 commit ${commit} 或 tree ${tree} 对象，请以完整历史检出（fetch-depth: 0）后再校验证据`,
+            )
+          } else if (treeType !== null) {
+            errors.push(`${relative}: tree ${tree} 不是树对象`)
+          }
+          // 完整仓库中 commit 与 tree 都可能已被压缩合并丢弃，此时保留记录、不误报。
+        }
       }
     }
 
@@ -259,5 +275,77 @@ test('证据门禁：缺截图、缺脚本、出现控制台错误或缺 AGPL �
     )
   } finally {
     await rm(directory, { recursive: true, force: true })
+  }
+})
+
+const writeEvidenceFixture = (directory: string, commit: string, tree: string) =>
+  writeFile(
+    path.join(directory, 'docs', 'evidence', 'sample.json'),
+    `${JSON.stringify(
+      {
+        schemaVersion: 1,
+        generatedAt: '2026-12-30T00:00:00.000Z',
+        script: 'scripts/evidence.mjs',
+        command: 'pnpm run evidence',
+        commit,
+        tree,
+        worktreeDirty: false,
+      },
+      null,
+      2,
+    )}\n`,
+  )
+
+test('证据门禁：提交不是 HEAD 祖先但 tree 一致时通过，tree 不一致或浅克隆缺对象时报错', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'po-evidence-git-'))
+  const clone = await mkdtemp(path.join(tmpdir(), 'po-evidence-shallow-'))
+  try {
+    await mkdir(path.join(directory, 'scripts'), { recursive: true })
+    await mkdir(path.join(directory, 'docs', 'evidence'), { recursive: true })
+    await writeFile(
+      path.join(directory, 'package.json'),
+      JSON.stringify({ scripts: { evidence: 'node scripts/evidence.mjs' } }),
+    )
+    await writeFile(path.join(directory, 'scripts', 'evidence.mjs'), '// 测试夹具\n')
+    runGit(directory, ['init', '-q', '-b', 'main'])
+    runGit(directory, ['config', 'user.email', 'evidence@example.com'])
+    runGit(directory, ['config', 'user.name', 'Evidence Test'])
+    runGit(directory, ['add', '.'])
+    runGit(directory, ['commit', '-q', '-m', 'initial'])
+    const baseCommit = String(git(directory, ['rev-parse', 'HEAD']))
+    const baseTree = String(git(directory, ['rev-parse', 'HEAD^{tree}']))
+    await writeEvidenceFixture(directory, baseCommit, baseTree)
+    runGit(directory, ['add', '.'])
+    runGit(directory, ['commit', '-q', '-m', 'evidence'])
+    assert.deepEqual(await checkEvidence(directory), [])
+
+    runGit(directory, ['checkout', '-q', '--orphan', 'side'])
+    await writeFile(path.join(directory, 'side.txt'), 'side\n')
+    runGit(directory, ['add', '.'])
+    runGit(directory, ['commit', '-q', '-m', 'side'])
+    const sideCommit = String(git(directory, ['rev-parse', 'HEAD']))
+    const sideTree = String(git(directory, ['rev-parse', 'HEAD^{tree}']))
+    runGit(directory, ['checkout', '-q', 'main'])
+
+    await writeEvidenceFixture(directory, sideCommit, sideTree)
+    assert.deepEqual(await checkEvidence(directory), [], '非祖先提交只要 tree 一致就应通过')
+
+    await writeEvidenceFixture(directory, sideCommit, baseTree)
+    const mismatch = await checkEvidence(directory)
+    assert.ok(
+      mismatch.some((error) => error.includes(`tree 与 commit ${sideCommit} 的实际树对象不一致`)),
+      mismatch.join('\n'),
+    )
+
+    await writeEvidenceFixture(directory, baseCommit, baseTree)
+    execFileSync('git', ['clone', '-q', '--depth', '1', pathToFileURL(directory).href, clone], { stdio: 'ignore' })
+    const shallow = await checkEvidence(clone)
+    assert.ok(
+      shallow.some((error) => error.includes('浅克隆') && error.includes('fetch-depth: 0')),
+      shallow.join('\n'),
+    )
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+    await rm(clone, { recursive: true, force: true })
   }
 })
