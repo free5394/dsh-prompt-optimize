@@ -48,6 +48,11 @@ function createLlm(
     streamFactory?: (options: Record<string, unknown>) => AsyncIterable<HostStreamChunk>
     providers?: Array<{ id: string; name?: string }>
     models?: Record<string, Array<{ id: string; name?: string; description?: string }>>
+    modelInfo?: Record<
+      string,
+      { reasoning?: { efforts?: Array<{ id: string; name?: string; description?: string }>; defaultEffort?: string } }
+    >
+    modelInfoError?: string[]
   } = {},
 ): RecordingLlm {
   const calls: Record<string, unknown>[] = []
@@ -57,6 +62,10 @@ function createLlm(
     listModels: async (provider) =>
       options.models?.[provider] ??
       (provider === 'deepseek' ? [{ id: 'chat', name: 'Chat', description: '聊天模型' }] : []),
+    async resolveModelInfo(provider, model) {
+      if (options.modelInfoError?.includes(`${provider}:${model}`)) throw new Error('boom')
+      return options.modelInfo?.[`${provider}:${model}`] ?? {}
+    },
     stream(streamOptions) {
       calls.push(streamOptions)
       if (options.streamFactory) return options.streamFactory(streamOptions)
@@ -113,6 +122,48 @@ test('目录发现收敛宿主提供方与模型，缺失默认模型时补入�
   assert.equal(catalog.defaultMode, 'system')
   assert.equal(catalog.defaultTemplateId, 'builtin-optimize-system')
   assert.equal(catalog.maxInputChars, 512)
+})
+
+test('目录补齐宿主推理元数据，解析失败或等级非法时降级为无等级', async () => {
+  const deps: GatewayDeps = {
+    llm: createLlm({
+      providers: [
+        { id: 'deepseek', name: 'DeepSeek' },
+        { id: 'other', name: 'Other' },
+      ],
+      models: {
+        deepseek: [{ id: 'chat', name: 'Chat' }],
+        other: [
+          { id: 'plain', name: 'Plain' },
+          { id: 'broken', name: 'Broken' },
+        ],
+      },
+      modelInfo: {
+        'deepseek:chat': {
+          reasoning: {
+            efforts: [
+              { id: 'low', name: 'Low' },
+              { id: 'high', name: 'High', description: '更慢更深' },
+            ],
+            defaultEffort: 'high',
+          },
+        },
+        'other:plain': { reasoning: { efforts: [] } },
+      },
+      modelInfoError: ['other:broken'],
+    }),
+  }
+  const catalog = await buildCatalog(deps)
+  const chat = catalog.models.find((item) => item.model === 'chat')
+  assert.deepEqual(chat?.reasoning, {
+    efforts: [
+      { id: 'low', name: 'Low' },
+      { id: 'high', name: 'High', description: '更慢更深' },
+    ],
+    defaultEffort: 'high',
+  })
+  assert.equal(catalog.models.find((item) => item.model === 'plain')?.reasoning, undefined)
+  assert.equal(catalog.models.find((item) => item.model === 'broken')?.reasoning, undefined)
 })
 
 test('目录发现容错：提供方/模型读取失败降级为空目录，非法配置回退默认', async () => {

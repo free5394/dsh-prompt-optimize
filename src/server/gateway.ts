@@ -4,6 +4,7 @@ import {
   resolveMaxInputChars,
   STREAM_TIMEOUTS,
   type CatalogModel,
+  type CatalogReasoningEffort,
   type CatalogResponse,
   type ModelSelection,
   type PromptMode,
@@ -35,9 +36,15 @@ export type HostStreamChunk =
 export type HostLlmModel = { provider?: string; id: string; name?: string; description?: string }
 export type HostLlmProvider = { id: string; name?: string }
 
+export type HostReasoningEffort = { id: string; name?: string; description?: string }
+export type HostModelInfo = {
+  reasoning?: { efforts?: readonly HostReasoningEffort[]; defaultEffort?: string }
+}
+
 export type HostLlmService = {
   listProviders?(): readonly HostLlmProvider[] | Promise<readonly HostLlmProvider[]>
   listModels(provider: string): Promise<readonly HostLlmModel[]> | readonly HostLlmModel[]
+  resolveModelInfo?(provider: string, model: string): Promise<HostModelInfo> | HostModelInfo
   stream(options: Record<string, unknown>): AsyncIterable<HostStreamChunk>
 }
 
@@ -87,7 +94,44 @@ export type CatalogConfig = {
 }
 
 /** 从宿主服务读取默认模型与全部提供方/模型；任何发现失败都收敛为可展示的目录。 */
-export async function buildCatalog(deps: GatewayDeps, config: CatalogConfig = {}): Promise<CatalogResponse> {
+/** 把宿主推理元数据收敛成目录结构；没有可用等级时整块省略。 */
+function catalogReasoning(info: HostModelInfo | null | undefined): CatalogModel['reasoning'] {
+  const raw = info?.reasoning
+  if (!raw || !Array.isArray(raw.efforts)) return undefined
+  const efforts: CatalogReasoningEffort[] = []
+  for (const effort of raw.efforts) {
+    if (!effort || typeof effort.id !== 'string' || !effort.id) continue
+    const item: CatalogReasoningEffort = {
+      id: effort.id,
+      name: typeof effort.name === 'string' && effort.name ? effort.name : effort.id,
+    }
+    if (typeof effort.description === 'string' && effort.description) item.description = effort.description
+    efforts.push(item)
+  }
+  if (efforts.length === 0) return undefined
+  const defaultEffort =
+    typeof raw.defaultEffort === 'string' && efforts.some((item) => item.id === raw.defaultEffort)
+      ? raw.defaultEffort
+      : undefined
+  return defaultEffort ? { efforts, defaultEffort } : { efforts }
+}
+
+async function resolveCatalogReasoning(deps: GatewayDeps, item: CatalogModel): Promise<void> {
+  if (!deps.llm?.resolveModelInfo) return
+  try {
+    const info = await deps.llm.resolveModelInfo(item.provider, item.model)
+    const reasoning = catalogReasoning(info)
+    if (reasoning) item.reasoning = reasoning
+  } catch (error) {
+    deps.logger?.warn?.('prompt-studio: resolveModelInfo failed', item.provider, item.model, error)
+  }
+}
+
+export async function buildCatalog(
+  deps: GatewayDeps,
+  config: CatalogConfig = {},
+  options: { includeReasoning?: boolean } = {},
+): Promise<Omit<CatalogResponse, 'persistHistory'>> {
   const defaultSelection = sanitizeSelection(deps.defaultModel?.currentSelection?.())
   const models: CatalogModel[] = []
   if (deps.llm) {
@@ -131,6 +175,9 @@ export async function buildCatalog(deps: GatewayDeps, config: CatalogConfig = {}
       name: defaultSelection.model,
     })
   }
+  if (options.includeReasoning !== false) {
+    await Promise.all(models.map((item) => resolveCatalogReasoning(deps, item)))
+  }
   const defaultMode = config.defaultMode ?? CONFIG_DEFAULTS.defaultMode
   return {
     defaultSelection,
@@ -146,7 +193,7 @@ export async function resolveSelection(
   deps: GatewayDeps,
   requested: { provider?: unknown; model?: unknown; reasoningEffort?: unknown } | undefined,
 ): Promise<GatewaySelection> {
-  const catalog = await buildCatalog(deps)
+  const catalog = await buildCatalog(deps, {}, { includeReasoning: false })
   const requestedProvider = cleanText(requested?.provider, 128)
   const requestedModel = cleanText(requested?.model, 256)
   let selection: ModelSelection | null = null

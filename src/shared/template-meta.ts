@@ -145,6 +145,13 @@ export function templatesForMode(mode: PromptMode): readonly TemplateMeta[] {
   return TEMPLATE_META.filter((template) => template.purpose === 'optimize' && template.mode === mode)
 }
 
+/** 按类型列出迭代模板；`mode: 'any'` 的模板对用户/系统提示词都可用。 */
+export function iterationTemplatesForMode(mode: PromptMode): readonly TemplateMeta[] {
+  return TEMPLATE_META.filter(
+    (template) => template.purpose === 'iterate' && (template.mode === 'any' || template.mode === mode),
+  )
+}
+
 export function localize(text: LocalizedText, language: 'zh' | 'en'): string {
   return text[language]
 }

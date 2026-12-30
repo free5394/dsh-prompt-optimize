@@ -1,0 +1,378 @@
+import {
+  HISTORY_DOMAIN_LAYOUT,
+  HISTORY_DOMAIN_NAME,
+  HISTORY_DOMAIN_VERSION,
+  HISTORY_MAX_CHAINS,
+  HISTORY_TABLE_CHAINS,
+  HISTORY_TABLE_EVALUATIONS,
+  HISTORY_TABLE_TEMPLATES,
+  RecordValidationError,
+  chainRecordSchema,
+  evaluationBelongsToChain,
+  evaluationRecordSchema,
+  isValidHistoryKey,
+  templateRecordSchema,
+  type EvaluationRecord,
+  type HistorySnapshot,
+  type RecordSchema,
+  type TemplateRecord,
+} from '../shared/history.ts'
+import type { VersionChain } from '../core/state/versions.ts'
+
+/** 宿主存储表接口（storage-domain 的 KvTable 子集）。 */
+export type HostStorageTable<T = unknown> = {
+  get(key: string): T | undefined
+  entries(): IterableIterator<[string, T]>
+  put(key: string, value: T): Promise<void>
+  delete(key: string): Promise<boolean>
+  deleteMany?(keys: readonly string[]): Promise<number>
+}
+
+/** 宿主存储域句柄（storage-domain 的 Domain 子集）。 */
+export type HostStorageDomain = {
+  table(name: string): HostStorageTable
+  close?(): Promise<void> | void
+}
+
+/** 宿主存储域服务（storage-domain 的 DomainFacility 子集）。 */
+export type HostStorageDomainService = {
+  open(spec: HistoryDomainSpec): Promise<HostStorageDomain>
+}
+
+/** 传给宿主 storageDomain.open 的领域声明；形状对齐 domain spec（per-record + 记录级 schema）。 */
+export type HistoryDomainSpec = {
+  name: string
+  version: number
+  layout: typeof HISTORY_DOMAIN_LAYOUT
+  invalidRecords: 'backup-and-skip'
+  tables: {
+    [HISTORY_TABLE_TEMPLATES]: { valueSchema: RecordSchema<TemplateRecord> }
+    [HISTORY_TABLE_CHAINS]: { valueSchema: RecordSchema<VersionChain> }
+    [HISTORY_TABLE_EVALUATIONS]: { valueSchema: RecordSchema<EvaluationRecord> }
+  }
+}
+
+export const HISTORY_DOMAIN_SPEC: HistoryDomainSpec = {
+  name: HISTORY_DOMAIN_NAME,
+  version: HISTORY_DOMAIN_VERSION,
+  layout: HISTORY_DOMAIN_LAYOUT,
+  /** 损坏记录在打开时备份并跳过，不让单条坏记录阻断整个领域。 */
+  invalidRecords: 'backup-and-skip',
+  tables: {
+    [HISTORY_TABLE_TEMPLATES]: { valueSchema: templateRecordSchema },
+    [HISTORY_TABLE_CHAINS]: { valueSchema: chainRecordSchema },
+    [HISTORY_TABLE_EVALUATIONS]: { valueSchema: evaluationRecordSchema },
+  },
+}
+
+export type HistoryErrorKind = 'invalid' | 'unavailable' | 'failed'
+
+/** 历史服务错误：kind 供 RPC 映射稳定错误码，message 为面向用户的中文说明。 */
+export class HistoryError extends Error {
+  readonly kind: HistoryErrorKind
+
+  constructor(kind: HistoryErrorKind, message: string, options?: { cause?: unknown }) {
+    super(message, options)
+    this.kind = kind
+  }
+}
+
+export type HistoryLogger = {
+  warn?(...args: unknown[]): void
+}
+
+export type HistoryServiceOptions = {
+  /** 按需读取宿主 storageDomain 服务；缺失时历史接口返回不可用。 */
+  getStorage?: () => HostStorageDomainService | undefined
+  /** 每次写入前读取实时 persistHistory 配置。 */
+  isPersistEnabled: () => boolean
+  logger?: HistoryLogger
+  maxChains?: number
+}
+
+type OpenTables = {
+  domain: HostStorageDomain
+  chains: HostStorageTable<VersionChain>
+  evaluations: HostStorageTable<EvaluationRecord>
+  templates: HostStorageTable<TemplateRecord>
+}
+
+/**
+ * 版本链历史服务：持久模式写宿主存储域，隐私模式只写内存态且绝不自动销毁既有持久化数据。
+ * 所有读写经进程内串行队列执行，保证「写入 + 100 条活跃淘汰 + 清理关联评估」互斥。
+ */
+export class HistoryService {
+  private readonly options: HistoryServiceOptions
+  private readonly maxChains: number
+  private readonly memoryChains = new Map<string, VersionChain>()
+  private queueTail: Promise<unknown> = Promise.resolve()
+  private openPromise: Promise<OpenTables> | null = null
+  private tables: OpenTables | null = null
+  private disposed = false
+  private closing: Promise<void> | null = null
+
+  constructor(options: HistoryServiceOptions) {
+    this.options = options
+    this.maxChains = Math.max(1, Math.floor(options.maxChains ?? HISTORY_MAX_CHAINS))
+  }
+
+  /** 宿主存储域服务是否可用；隐私模式下缺失存储也不影响内存态读写。 */
+  private hasStorage(): boolean {
+    return this.options.getStorage?.() !== undefined
+  }
+
+  /** 读取可见历史：持久化记录（逐条 safeParse 容错）合并内存态，按最近活跃倒序。 */
+  list(): Promise<HistorySnapshot> {
+    return this.run(async () => {
+      if (!this.hasStorage()) {
+        if (this.options.isPersistEnabled()) throw new HistoryError('unavailable', '历史存储暂不可用。')
+        return this.memorySnapshot()
+      }
+      const tables = await this.ensureOpen()
+      return this.readSnapshot(tables)
+    })
+  }
+
+  /** 保存版本链；校验失败返回 invalid 错误，持久模式写入后立即执行 100 条活跃淘汰。 */
+  async saveChain(input: unknown): Promise<VersionChain> {
+    let chain: VersionChain
+    try {
+      chain = chainRecordSchema.parse(input)
+    } catch (error) {
+      throw new HistoryError('invalid', messageOf(error, '版本链记录格式无效。'), { cause: error })
+    }
+    return this.run(async () => {
+      if (!this.options.isPersistEnabled()) {
+        this.memoryChains.delete(chain.id)
+        this.memoryChains.set(chain.id, chain)
+        this.pruneMemory()
+        return chain
+      }
+      const tables = await this.ensureOpen()
+      // 持久化成功后移除同 id 的内存态，避免旧内存记录在列表合并时遮蔽新记录。
+      this.memoryChains.delete(chain.id)
+      await tables.chains.put(chain.id, chain)
+      await this.prunePersisted(tables)
+      return chain
+    })
+  }
+
+  /** 删除单条版本链及其关联评估；显式删除同时作用于内存态与持久化数据。 */
+  async deleteChain(id: unknown): Promise<boolean> {
+    if (typeof id !== 'string' || !isValidHistoryKey(id)) {
+      throw new HistoryError('invalid', '版本链标识无效。')
+    }
+    return this.run(async () => {
+      const removedMemory = this.memoryChains.delete(id)
+      if (!this.hasStorage()) return removedMemory
+      const tables = await this.ensureOpen()
+      const existed = tables.chains.get(id) !== undefined
+      if (existed) await tables.chains.delete(id)
+      await this.deleteEvaluationsForChain(tables, id)
+      return removedMemory || existed
+    })
+  }
+
+  /** 清空版本链与评估；显式清空同时作用于内存态与持久化数据。 */
+  clear(): Promise<number> {
+    return this.run(async () => {
+      const removedIds = new Set<string>(this.memoryChains.keys())
+      this.memoryChains.clear()
+      if (!this.hasStorage()) return removedIds.size
+      const tables = await this.ensureOpen()
+      const chainKeys = this.entries(tables.chains).map(([key]) => key)
+      for (const key of chainKeys) removedIds.add(key)
+      await this.deleteKeys(tables.chains, chainKeys)
+      const evaluationKeys = this.entries(tables.evaluations).map(([key]) => key)
+      await this.deleteKeys(tables.evaluations, evaluationKeys)
+      return removedIds.size
+    })
+  }
+
+  /** 停止服务：等待队列中已提交的操作完成，再关闭宿主存储域（幂等）。 */
+  dispose(): Promise<void> {
+    if (this.closing) return this.closing
+    this.disposed = true
+    this.closing = (async () => {
+      await this.queueTail
+      const tables = this.tables
+      this.tables = null
+      this.openPromise = null
+      if (tables?.domain.close) {
+        try {
+          await tables.domain.close()
+        } catch (error) {
+          this.warn('关闭历史存储域失败。', error)
+        }
+      }
+    })()
+    return this.closing
+  }
+
+  private get active(): boolean {
+    return !this.disposed
+  }
+
+  private warn(...args: unknown[]): void {
+    this.options.logger?.warn?.(...args)
+  }
+
+  private async run<T>(job: () => Promise<T>): Promise<T> {
+    if (!this.active) throw new HistoryError('unavailable', '历史存储已关闭。')
+    const result = this.queueTail.then(async () => {
+      if (!this.active) throw new HistoryError('unavailable', '历史存储已关闭。')
+      try {
+        return await job()
+      } catch (error) {
+        if (error instanceof HistoryError) throw error
+        this.warn('历史记录读写失败。', error)
+        throw new HistoryError('failed', '历史记录读写失败。', { cause: error })
+      }
+    })
+    this.queueTail = result.then(
+      () => undefined,
+      () => undefined,
+    )
+    return result
+  }
+
+  private async ensureOpen(): Promise<OpenTables> {
+    if (this.tables) return this.tables
+    if (!this.openPromise) {
+      const service = this.options.getStorage?.()
+      if (!service) throw new HistoryError('unavailable', '历史存储暂不可用。')
+      this.openPromise = Promise.resolve()
+        .then(() => service.open(HISTORY_DOMAIN_SPEC))
+        .then((domain) => {
+          const tables: OpenTables = {
+            domain,
+            chains: domain.table(HISTORY_TABLE_CHAINS) as HostStorageTable<VersionChain>,
+            evaluations: domain.table(HISTORY_TABLE_EVALUATIONS) as HostStorageTable<EvaluationRecord>,
+            templates: domain.table(HISTORY_TABLE_TEMPLATES) as HostStorageTable<TemplateRecord>,
+          }
+          this.tables = tables
+          return tables
+        })
+        .catch((error) => {
+          this.openPromise = null
+          this.warn('打开历史存储域失败。', error)
+          if (error instanceof HistoryError) throw error
+          throw new HistoryError('failed', '无法打开历史存储。', { cause: error })
+        })
+    }
+    return this.openPromise
+  }
+
+  private entries<T>(table: HostStorageTable<T>): Array<[string, T]> {
+    return [...table.entries()]
+  }
+
+  private async deleteKeys(table: HostStorageTable, keys: readonly string[]): Promise<void> {
+    if (keys.length === 0) return
+    if (typeof table.deleteMany === 'function') {
+      await table.deleteMany(keys)
+      return
+    }
+    for (const key of keys) await table.delete(key)
+  }
+
+  private memorySnapshot(): HistorySnapshot {
+    const chains = [...this.memoryChains.values()].toSorted(
+      (left, right) => right.updatedAt - left.updatedAt || left.id.localeCompare(right.id),
+    )
+    return { chains, evaluations: [] }
+  }
+
+  private readSnapshot(tables: OpenTables): HistorySnapshot {
+    const chains = new Map<string, VersionChain>()
+    for (const [key, raw] of this.entries(tables.chains)) {
+      const parsed = chainRecordSchema.safeParse(raw)
+      if (!parsed.success) {
+        this.warn(`跳过损坏的版本链记录（${key}）：${parsed.error.message}`)
+        continue
+      }
+      if (parsed.data.id !== key) {
+        this.warn(`跳过键与记录不一致的版本链记录（${key}）。`)
+        continue
+      }
+      chains.set(parsed.data.id, parsed.data)
+    }
+    const evaluations: EvaluationRecord[] = []
+    for (const [key, raw] of this.entries(tables.evaluations)) {
+      const parsed = evaluationRecordSchema.safeParse(raw)
+      if (!parsed.success) {
+        this.warn(`跳过损坏的评估记录（${key}）：${parsed.error.message}`)
+        continue
+      }
+      if (parsed.data.id !== key) {
+        this.warn(`跳过键与记录不一致的评估记录（${key}）。`)
+        continue
+      }
+      evaluations.push(parsed.data)
+    }
+    for (const chain of this.memoryChains.values()) {
+      chains.set(chain.id, chain)
+    }
+    const sortedChains = [...chains.values()].toSorted(
+      (left, right) => right.updatedAt - left.updatedAt || left.id.localeCompare(right.id),
+    )
+    const visibleChainIds = new Set(sortedChains.map((chain) => chain.id))
+    const sortedEvaluations = evaluations
+      .filter((evaluation) => visibleChainIds.has(evaluation.chainId))
+      .toSorted((left, right) => right.createdAt - left.createdAt || left.id.localeCompare(right.id))
+    return { chains: sortedChains, evaluations: sortedEvaluations }
+  }
+
+  private pruneMemory(): void {
+    if (this.memoryChains.size <= this.maxChains) return
+    const ordered = [...this.memoryChains.values()].toSorted(
+      (left, right) => left.updatedAt - right.updatedAt || left.id.localeCompare(right.id),
+    )
+    const excess = ordered.length - this.maxChains
+    for (let index = 0; index < excess; index += 1) {
+      const chain = ordered[index]
+      if (!chain) continue
+      this.memoryChains.delete(chain.id)
+      this.warn(`隐私模式内存历史超过上限 ${this.maxChains}，已淘汰最久未活跃记录 ${chain.id}。`)
+    }
+  }
+
+  private async prunePersisted(tables: OpenTables): Promise<void> {
+    const parsedChains: Array<[string, VersionChain]> = []
+    for (const [key, raw] of this.entries(tables.chains)) {
+      const parsed = chainRecordSchema.safeParse(raw)
+      if (!parsed.success) continue
+      parsedChains.push([key, parsed.data])
+    }
+    const excess = parsedChains.length - this.maxChains
+    if (excess <= 0) return
+    parsedChains.sort((left, right) => left[1].updatedAt - right[1].updatedAt || left[0].localeCompare(right[0]))
+    for (let index = 0; index < excess; index += 1) {
+      const entry = parsedChains[index]
+      if (!entry) continue
+      const [key, chain] = entry
+      await tables.chains.delete(key)
+      await this.deleteEvaluationsForChain(tables, chain.id)
+      this.warn(`历史版本链超过上限 ${this.maxChains}，已淘汰最久未活跃记录 ${chain.id}。`)
+    }
+  }
+
+  private async deleteEvaluationsForChain(tables: OpenTables, chainId: string): Promise<void> {
+    const keys: string[] = []
+    for (const [key, raw] of this.entries(tables.evaluations)) {
+      const parsed = evaluationRecordSchema.safeParse(raw)
+      if (!parsed.success) {
+        this.warn(`跳过损坏的评估记录（${key}）：${parsed.error.message}`)
+        continue
+      }
+      if (parsed.data.id !== key) continue
+      if (evaluationBelongsToChain(parsed.data, chainId)) keys.push(key)
+    }
+    await this.deleteKeys(tables.evaluations, keys)
+  }
+}
+
+function messageOf(error: unknown, fallback: string): string {
+  if (error instanceof RecordValidationError && error.message.length > 0) return error.message
+  return fallback
+}
