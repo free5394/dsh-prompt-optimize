@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-29T13:32:58.661Z",
+  "generatedAt": "2026-12-30T02:53:33.321Z",
   "hostVersion": "0.3.0-rc.5",
-  "nodeVersion": "v24.22.3",
-  "commit": "8fb8e452a2664a6e8e1c9b7d8290b4fbb3d9c87ce432964b89af83eda4cec59b",
-  "worktreeDirty": true,
+  "nodeVersion": "v26.15.1",
+  "commit": "cd6ac7f1df72705494989563fd55885f1782cba9927238ae81677857ee01c14a",
+  "worktreeDirty": false,
   "runtime": "Web（独立临时 DSH_HOME + 打包产物）",
   "testedDesktop": false,
   "desktopReason": "当前环境未安装 Desktop 宿主；此脚本只验证标准 Web profile，不把 Web 结果当作 Desktop 实测。",
@@ -17,13 +17,13 @@
   },
   "artifact": {
     "bytes": {
-      "server": 61852,
-      "client": 65715
+      "server": 52779,
+      "client": 68771
     },
-    "totalBytes": 127567,
+    "totalBytes": 121550,
     "sha256": {
-      "server": "c67a638986983952dd981edc96c6088552f66e65b5e3e04d3783530c9ba80dec",
-      "client": "7da1384a3e46033915afe3e18cd83ea1232f22100a1fb1f0753df96128076259"
+      "server": "d4f412f8d7d661fc1edca84c7bf6cc4816e51066d4d6521190fa32de3a99f9db",
+      "client": "9c44bc412d8f32f3dae96e2ddd842a3cef507af1d5d500157e7d76227bb43af8"
     },
     "clientExternalImports": ["react"],
     "clientInject": [
@@ -38,28 +38,30 @@
     "isolatedProfileLoadedPackedPlugin": true,
     "sidebarPanelEntryMounted": true,
     "mainPanelMountedAfterSidebarClick": true,
+    "mainPanelContentRendered": true,
+    "catalogLoadedWithoutError": true,
+    "zeroConsoleErrors": true,
     "zeroSlotEntryCrashed": true,
     "zeroIncompatibleVersion": true,
-    "clientUsesOnlyReactExternal": true
+    "clientUsesOnlyReactExternal": true,
+    "streamRouteUnauthenticatedRejected": true
   },
   "console": {
-    "totalEvents": 1,
-    "errorEvents": 1,
+    "totalEvents": 0,
+    "errorEvents": 0,
     "slotEntryCrashed": 0,
     "incompatibleVersion": 0,
-    "errors": [
-      {
-        "kind": "log",
-        "type": "error",
-        "text": "Failed to load resource: the server responded with a status of 405 (Method Not Allowed)"
-      }
-    ]
+    "errors": []
   },
   "server": {
-    "origin": "http://127.0.0.1:43887",
+    "origin": "http://127.0.0.1:14442",
     "slotEntryCrashed": 0,
     "incompatibleVersion": 0,
-    "stderrLines": 13
+    "stderrLines": 0
+  },
+  "streamAuthCheck": {
+    "path": "/api/prompt-studio/stream",
+    "unauthenticatedStatus": 401
   },
   "cleanup": "processes stopped + scratch removed",
   "slots": {
@@ -79,9 +81,10 @@
     },
     "main": {
       "found": true,
-      "heading": null,
-      "workspaceTitle": null,
-      "privacyNote": null
+      "brandTitle": "Prompt Studio",
+      "inputFound": true,
+      "privacyNote": "除非宿主自行保存，你的提示词与改写结果只留在本次会话中。",
+      "hasCatalogErrorBanner": false
     }
   },
   "runtimeFacts": {

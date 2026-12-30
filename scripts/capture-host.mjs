@@ -57,14 +57,19 @@ try {
     }
     return clicked
   })()`
+  const modalSelector = '[role="dialog"][aria-modal="true"], dialog[open]'
   const clearDialogs = async (maxRounds = 6) => {
+    const countVisibleModals = () =>
+      session.evaluate(
+        `[...document.querySelectorAll('${modalSelector}')].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 }).length`,
+      )
     for (let round = 0; round < maxRounds; round++) {
-      const count = await session.evaluate(`document.querySelectorAll('[role="dialog"], dialog').length`)
+      const count = await countVisibleModals()
       if (count === 0) return
       await session.evaluate(dismissModals)
       await sleep(300)
     }
-    const remaining = await session.evaluate(`document.querySelectorAll('[role="dialog"], dialog').length`)
+    const remaining = await countVisibleModals()
     if (remaining > 0) throw new Error(`宿主首启弹窗未能关闭（剩余 ${remaining} 个），停止截图以免产出被遮挡证据`)
   }
   await clearDialogs(6)
