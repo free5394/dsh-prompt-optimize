@@ -58,11 +58,11 @@ try {
     return clicked
   })()`
   const modalSelector = '[role="dialog"][aria-modal="true"], dialog[open]'
+  const countVisibleModals = () =>
+    session.evaluate(
+      `[...document.querySelectorAll('${modalSelector}')].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 }).length`,
+    )
   const clearDialogs = async (maxRounds = 6) => {
-    const countVisibleModals = () =>
-      session.evaluate(
-        `[...document.querySelectorAll('${modalSelector}')].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 }).length`,
-      )
     for (let round = 0; round < maxRounds; round++) {
       const count = await countVisibleModals()
       if (count === 0) return

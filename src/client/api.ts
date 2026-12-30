@@ -1,7 +1,7 @@
 import {
   CONFIG_DEFAULTS,
-  DEFAULT_TEMPLATE_BY_MODE,
   ERROR_CODES,
+  resolveMaxInputChars,
   RPC_CHANNEL,
   RPC_ENDPOINT_CATALOG,
   STREAM_CLIENT_URL,
@@ -13,9 +13,8 @@ import {
   type PromptMode,
   type PromptStreamRequest,
   type StreamEvent,
-  type TemplateId,
 } from '../shared/contract.ts'
-import { findTemplateMeta } from '../shared/template-meta.ts'
+import { resolveDefaultTemplateId } from '../shared/template-meta.ts'
 import type { WorkbenchState } from '../core/state/workbench.ts'
 import { readSseStream } from './sse.ts'
 
@@ -37,8 +36,6 @@ export type LocaleSource = {
 
 const ERROR_CODE_VALUES = new Set<string>(Object.values(ERROR_CODES))
 const PROMPT_MODES = new Set<string>(['user', 'system'])
-const MAX_INPUT_FLOOR = 100
-const MAX_INPUT_CEILING = 200_000
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -78,17 +75,8 @@ export function parseCatalog(value: unknown): CatalogResponse | null {
     typeof value.defaultMode === 'string' && PROMPT_MODES.has(value.defaultMode)
       ? (value.defaultMode as PromptMode)
       : CONFIG_DEFAULTS.defaultMode
-  const candidateMeta =
-    typeof value.defaultTemplateId === 'string' ? findTemplateMeta(value.defaultTemplateId) : undefined
-  const defaultTemplateId: TemplateId =
-    candidateMeta && candidateMeta.mode === defaultMode ? candidateMeta.id : DEFAULT_TEMPLATE_BY_MODE[defaultMode]
-  const maxInputChars =
-    typeof value.maxInputChars === 'number' &&
-    Number.isInteger(value.maxInputChars) &&
-    value.maxInputChars >= MAX_INPUT_FLOOR &&
-    value.maxInputChars <= MAX_INPUT_CEILING
-      ? value.maxInputChars
-      : CONFIG_DEFAULTS.maxInputChars
+  const defaultTemplateId = resolveDefaultTemplateId(defaultMode, value.defaultTemplateId)
+  const maxInputChars = resolveMaxInputChars(value.maxInputChars)
   const models: CatalogModel[] = []
   if (Array.isArray(value.models)) {
     for (const entry of value.models) {
@@ -151,12 +139,12 @@ export type StreamOptions = {
   fetchImpl?: typeof fetch
 }
 
-function readErrorCode(value: unknown): PromptErrorCode {
+function readErrorCode(value: unknown): PromptErrorCode | null {
   if (isRecord(value) && isRecord(value.error)) {
     const code = value.error.code
     if (typeof code === 'string' && ERROR_CODE_VALUES.has(code)) return code as PromptErrorCode
   }
-  return ERROR_CODES.internalError
+  return null
 }
 
 /** 调用宿主 SSE 路由并逐帧回传稳定事件；中止与网络失败都收敛成结果状态。 */
@@ -175,14 +163,16 @@ export async function runPromptStream(request: PromptStreamRequest, options: Str
     return options.signal.aborted ? { status: 'stopped' } : { status: 'error', code: ERROR_CODES.internalError }
   }
   if (!response.ok) {
-    let code: PromptErrorCode = response.status === 413 ? ERROR_CODES.payloadTooLarge : ERROR_CODES.internalError
+    let code: PromptErrorCode | null = null
     try {
-      const parsedCode = readErrorCode((await response.json()) as ErrorResponse)
-      if (parsedCode !== ERROR_CODES.internalError || response.status !== 413) code = parsedCode
+      code = readErrorCode((await response.json()) as ErrorResponse)
     } catch {
-      // 非 JSON 错误体保持 INTERNAL_ERROR（413 为 PAYLOAD_TOO_LARGE），避免把宿主原始文本带到界面。
+      // 非 JSON 错误体忽略，避免把宿主原始文本带到界面。
     }
-    return { status: 'error', code }
+    return {
+      status: 'error',
+      code: code ?? (response.status === 413 ? ERROR_CODES.payloadTooLarge : ERROR_CODES.internalError),
+    }
   }
   if (!response.body) return { status: 'error', code: ERROR_CODES.internalError }
   let outcome: StreamOutcome = { status: 'error', code: ERROR_CODES.internalError }

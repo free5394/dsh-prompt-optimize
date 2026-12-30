@@ -1,4 +1,4 @@
-import type { PromptMode, TemplateId } from './contract.ts'
+import { DEFAULT_TEMPLATE_BY_MODE, type PromptMode, type TemplateId } from './contract.ts'
 
 /** 双语文案；服务端渲染用当前语言，客户端按宿主语言切换。 */
 export type LocalizedText = { zh: string; en: string }
@@ -124,4 +124,13 @@ export function templatesForMode(mode: PromptMode): readonly TemplateMeta[] {
 
 export function localize(text: LocalizedText, language: 'zh' | 'en'): string {
   return text[language]
+}
+
+/** 校验默认模板与提示词类型是否匹配，不匹配或不存在时回退该类型默认模板。 */
+export function resolveDefaultTemplateId(mode: PromptMode, configured: unknown): TemplateId {
+  if (typeof configured === 'string') {
+    const meta = findTemplateMeta(configured)
+    if (meta && meta.mode === mode) return meta.id
+  }
+  return DEFAULT_TEMPLATE_BY_MODE[mode]
 }

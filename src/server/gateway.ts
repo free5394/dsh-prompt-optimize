@@ -1,20 +1,18 @@
 import {
   CONFIG_DEFAULTS,
-  DEFAULT_TEMPLATE_BY_MODE,
   ERROR_CODES,
+  resolveMaxInputChars,
   STREAM_TIMEOUTS,
   type CatalogModel,
   type CatalogResponse,
   type ModelSelection,
   type PromptMode,
   type StreamEvent,
-  type TemplateId,
   type UsageSummary,
 } from '../shared/contract.ts'
+import { resolveDefaultTemplateId } from '../shared/template-meta.ts'
 import { PromptError } from '../core/errors.ts'
 import { ThinkStripper } from '../core/stream/think-stripper.ts'
-import { MAX_INPUT_CEILING, MAX_INPUT_FLOOR } from './config.ts'
-import { findTemplate } from './templates.ts'
 
 export type HostTokenUsage = {
   inputTokens?: number
@@ -88,14 +86,6 @@ export type CatalogConfig = {
   maxInputChars?: number
 }
 
-function resolveDefaultTemplateId(mode: PromptMode, configured: string | undefined): TemplateId {
-  if (configured) {
-    const template = findTemplate(configured)
-    if (template && template.mode === mode) return template.id as TemplateId
-  }
-  return DEFAULT_TEMPLATE_BY_MODE[mode]
-}
-
 /** 从宿主服务读取默认模型与全部提供方/模型；任何发现失败都收敛为可展示的目录。 */
 export async function buildCatalog(deps: GatewayDeps, config: CatalogConfig = {}): Promise<CatalogResponse> {
   const defaultSelection = sanitizeSelection(deps.defaultModel?.currentSelection?.())
@@ -142,17 +132,10 @@ export async function buildCatalog(deps: GatewayDeps, config: CatalogConfig = {}
     })
   }
   const defaultMode = config.defaultMode ?? CONFIG_DEFAULTS.defaultMode
-  const maxInputChars =
-    typeof config.maxInputChars === 'number' &&
-    Number.isInteger(config.maxInputChars) &&
-    config.maxInputChars >= MAX_INPUT_FLOOR &&
-    config.maxInputChars <= MAX_INPUT_CEILING
-      ? config.maxInputChars
-      : CONFIG_DEFAULTS.maxInputChars
   return {
     defaultSelection,
     models,
-    maxInputChars,
+    maxInputChars: resolveMaxInputChars(config.maxInputChars),
     defaultMode,
     defaultTemplateId: resolveDefaultTemplateId(defaultMode, config.defaultTemplateId),
   }

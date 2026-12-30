@@ -1,12 +1,6 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
-import {
-  CONFIG_DEFAULTS,
-  DEFAULT_TEMPLATE_BY_MODE,
-  ERROR_CODES,
-  type CatalogResponse,
-  type PromptMode,
-} from '../../shared/contract.ts'
-import { findTemplateMeta } from '../../shared/template-meta.ts'
+import { CONFIG_DEFAULTS, ERROR_CODES, type CatalogResponse, type PromptMode } from '../../shared/contract.ts'
+import { resolveDefaultTemplateId } from '../../shared/template-meta.ts'
 import {
   canStart,
   createWorkbenchState,
@@ -41,10 +35,7 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
         setCatalog(loaded)
         setCatalogErrorReason(null)
         if (!userTouchedModeRef.current) {
-          const defaultTemplateId =
-            findTemplateMeta(loaded.defaultTemplateId)?.mode === loaded.defaultMode
-              ? loaded.defaultTemplateId
-              : DEFAULT_TEMPLATE_BY_MODE[loaded.defaultMode]
+          const defaultTemplateId = resolveDefaultTemplateId(loaded.defaultMode, loaded.defaultTemplateId)
           dispatch({ type: 'setMode', mode: loaded.defaultMode, templateId: defaultTemplateId, variables: {} })
         }
       })

@@ -11,6 +11,16 @@ export const CONFIG_DEFAULTS = {
   persistHistory: true,
 } as const
 
+export const MAX_INPUT_FLOOR = 100
+export const MAX_INPUT_CEILING = 200_000
+
+/** 收敛 maxInputChars 为合法区间整数，越界或非法值回退默认上限。 */
+export function resolveMaxInputChars(raw: unknown): number {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= MAX_INPUT_FLOOR && raw <= MAX_INPUT_CEILING
+    ? raw
+    : CONFIG_DEFAULTS.maxInputChars
+}
+
 export const CONFIG_KEYS = ['defaultMode', 'defaultTemplateId', 'maxInputChars', 'persistHistory'] as const
 export const AGENT_TOOL_NAMES = ['prompt_optimize', 'prompt_evaluate'] as const
 export const SKILL_NAMES = ['prompt-engineering-workflow'] as const

@@ -1,5 +1,5 @@
 import { createElement as h, type ReactNode } from 'react'
-import { ERROR_CODES, type PromptErrorCode } from '../../shared/contract.ts'
+import { ERROR_CODES, INPUT_LIMITS, type PromptErrorCode } from '../../shared/contract.ts'
 import { findTemplateMeta, TEMPLATE_META, templatesForMode } from '../../shared/template-meta.ts'
 import { canStart, isFocusBriefOverLimit, isOverLimit, isRunning } from '../../core/state/workbench.ts'
 import type { RpcConnection } from '../api.ts'
@@ -84,9 +84,11 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
   const focusTooLong = isFocusBriefOverLimit(state)
   const startable = canStart(state, maxInputChars)
   const errorCode = state.errorCode
-  const errorMessage = errorCode
-    ? t(ERROR_MESSAGE_KEYS[errorCode], errorCode === ERROR_CODES.inputTooLong ? { max: maxInputChars } : undefined)
-    : t('errorInternal')
+  const errorMessage = !errorCode
+    ? t('errorInternal')
+    : errorCode === ERROR_CODES.invalidRequest && focusTooLong
+      ? t('focusTooLong', { max: INPUT_LIMITS.maxFocusBriefChars })
+      : t(ERROR_MESSAGE_KEYS[errorCode], errorCode === ERROR_CODES.inputTooLong ? { max: maxInputChars } : undefined)
 
   const renderSamplePills = (className: string, caption: string): ReactNode =>
     h(

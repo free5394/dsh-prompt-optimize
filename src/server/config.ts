@@ -1,23 +1,19 @@
 import {
   CONFIG_DEFAULTS,
   CONFIG_KEYS,
-  DEFAULT_TEMPLATE_BY_MODE,
+  MAX_INPUT_CEILING,
+  MAX_INPUT_FLOOR,
   PROMPT_MODES,
-  TEMPLATE_IDS,
+  resolveMaxInputChars,
   type PluginConfig,
   type PromptMode,
 } from '../shared/contract.ts'
-import { findTemplate } from './templates.ts'
+import { resolveDefaultTemplateId } from '../shared/template-meta.ts'
 
-export const MAX_INPUT_FLOOR = 100
-export const MAX_INPUT_CEILING = 200_000
+export { MAX_INPUT_CEILING, MAX_INPUT_FLOOR }
 
 function isPromptMode(value: unknown): value is PromptMode {
   return typeof value === 'string' && (PROMPT_MODES as readonly string[]).includes(value)
-}
-
-function isTemplateId(value: unknown): boolean {
-  return typeof value === 'string' && (TEMPLATE_IDS as readonly string[]).includes(value)
 }
 
 /** 宿主配置项是 Volatile 引用（带 get()）；普通对象则直接取值。 */
@@ -34,15 +30,8 @@ export function resolveConfig(raw: unknown): PluginConfig {
   const input = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
   const rawMode = readField(input, 'defaultMode')
   const defaultMode: PromptMode = isPromptMode(rawMode) ? rawMode : CONFIG_DEFAULTS.defaultMode
-  const rawTemplate = readField(input, 'defaultTemplateId')
-  const candidate = isTemplateId(rawTemplate) ? findTemplate(rawTemplate as string) : undefined
-  const defaultTemplateId =
-    candidate && candidate.mode === defaultMode ? candidate.id : DEFAULT_TEMPLATE_BY_MODE[defaultMode]
-  const rawMax = readField(input, 'maxInputChars')
-  const maxInputChars =
-    typeof rawMax === 'number' && Number.isInteger(rawMax) && rawMax >= MAX_INPUT_FLOOR && rawMax <= MAX_INPUT_CEILING
-      ? rawMax
-      : CONFIG_DEFAULTS.maxInputChars
+  const defaultTemplateId = resolveDefaultTemplateId(defaultMode, readField(input, 'defaultTemplateId'))
+  const maxInputChars = resolveMaxInputChars(readField(input, 'maxInputChars'))
   const rawPersist = readField(input, 'persistHistory')
   const persistHistory = typeof rawPersist === 'boolean' ? rawPersist : CONFIG_DEFAULTS.persistHistory
   return { defaultMode, defaultTemplateId, maxInputChars, persistHistory }

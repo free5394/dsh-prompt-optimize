@@ -496,11 +496,16 @@ test('E2E: 完整流式闭环（思考折叠不被复制强行合上）、超限
     await page.waitForTimeout(80)
     assert.equal(streamCalls, 0)
 
-    // 3. focusBrief 超 4000 字独立校验（不误报 VARIABLE_INVALID）
+    // 3. focusBrief 超 4000 字独立校验（右栏错误卡显示聚焦说明超限，不误报内部错误或 VARIABLE_INVALID）
     await page.locator('#po-input').fill('正常输入')
     await page.locator('details.po-fold').nth(1).locator('summary').click()
     await page.locator('details.po-fold').nth(1).locator('textarea').fill('y'.repeat(4001))
     assert.ok((await page.locator('details.po-fold').nth(1).textContent())?.includes('4000 字上限'))
+    await page.locator('#po-input').press('Control+Enter')
+    await page.waitForSelector('.po-errcard')
+    const errCardText = (await page.locator('.po-errcard').textContent()) ?? ''
+    assert.ok(errCardText.includes('聚焦说明超过了 4000 字上限'))
+    assert.equal(errCardText.includes('出了点问题'), false)
 
     // 4. 停止流：中止上游且保留已收正文与真实首字耗时
     streamMode = 'slow-abortable'

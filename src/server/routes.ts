@@ -104,7 +104,7 @@ export async function readJsonBody(request: Request, maxBytes: number): Promise<
   }
   let text: string
   try {
-    text = new TextDecoder('utf-8', { fatal: false }).decode(merged)
+    text = new TextDecoder('utf-8', { fatal: true }).decode(merged)
   } catch {
     throw new PromptError(ERROR_CODES.invalidRequest, 400)
   }
