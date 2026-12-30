@@ -16,8 +16,9 @@ if (startIdx === -1 || endIdx === -1 || startIdx >= endIdx) {
 const rawWorkbench = src.slice(startIdx, endIdx)
 
 // 裁剪当前未交付功能的死 CSS 规则，保持样式表紧凑。
-// 版本链、来源徽标、内联微调与迭代区已按冻结原型对齐，对应规则不再裁剪。
-const deadSelectorPattern = /\.(?:streamtext|fieldrow|fieldlabel|fieldhint|countpill|textbtn|microline|precheck)\b/
+// 版本链、来源徽标、内联微调、流式正文与迭代区已按冻结原型对齐，对应规则不再裁剪；
+// 未交付的模板行（iter-tplrow）仍裁剪，避免死 CSS 进入产物。
+const deadSelectorPattern = /\.(?:fieldrow|fieldlabel|fieldhint|countpill|textbtn|microline|precheck|iter-tplrow)\b/
 const workbench = rawWorkbench.filter((line) => {
   const idx = line.indexOf('{')
   if (idx === -1) return true
@@ -109,7 +110,7 @@ const base = `.po-root {
 .po-root a { color: inherit; }
 .po-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .po-scroll-body { min-height: 100%; }
-.po-toast { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%) translateY(8px); z-index: 90; padding: 6px 12px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-toast-bg); color: var(--dsw-alias-toast-label); font-size: var(--ps-text-sm); opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s; white-space: nowrap; }
+.po-toast { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%) translateY(8px); z-index: 90; padding: 6px 12px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-toast-bg); color: var(--dsw-alias-toast-label); font-size: var(--ps-text-sm); opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s; max-width: calc(100% - 24px); text-align: center; }
 .po-toast.po-show { opacity: 1; transform: translateX(-50%) translateY(0); }
 .po-modelselect { height: 26px; max-width: 180px; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-1); padding: 0 6px; font-size: var(--ps-text-sm); color: var(--dsw-alias-label-primary); }
 .po-opt-template-btn { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }

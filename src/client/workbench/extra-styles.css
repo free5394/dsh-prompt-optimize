@@ -8,16 +8,11 @@
   cursor: not-allowed;
 }
 .po-histaborted {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 7px;
   border-radius: 6px;
   font-size: 11px;
   line-height: 1.45;
   font-weight: 600;
   white-space: nowrap;
-  background: var(--dsw-alias-state-warn-tertiary);
-  color: var(--dsw-alias-state-warn-label);
 }
 
 /* ---------- 动态版本链提示与复制新链按钮（原型「动态版本链提示」区块位于切片之外） ---------- */
@@ -33,16 +28,21 @@
   flex: 1 1 200px;
 }
 .po-chaincopy {
-  margin: 0;
+  margin: 0 0 8px;
 }
 .po-btn-copy-chain {
   white-space: nowrap;
 }
 
+/* ---------- 微调横幅：窄屏（390px）允许说明换行，不撑破面板 ---------- */
+.po-editbanner {
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
 /* ---------- 内联微调正文：可编辑态的焦点与输入法友好样式 ---------- */
 .po-resulttext[contenteditable='true'] {
   cursor: text;
-  outline: none;
 }
 .po-resulttext[contenteditable='true']:focus-visible {
   border-color: var(--dsw-alias-border-selected);
@@ -92,7 +92,6 @@
 }
 .po-diffline.po-diff-del {
   background: var(--dsw-alias-code-diff-deleted);
-  text-decoration: line-through;
 }
 .po-diffline.po-diff-same {
   color: var(--dsw-alias-label-secondary);
@@ -106,6 +105,19 @@
 }
 .po-difftext {
   display: inline;
+}
+/* 行内词/字级精确增删：整行只保留淡底色，仅变动的词/字加强调 */
+.po-diffmark-add {
+  background: var(--dsw-alias-code-diff-added);
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-file-diff-added-marker);
+  text-decoration: none;
+}
+.po-diffmark-del {
+  background: var(--dsw-alias-code-diff-deleted);
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-file-diff-deleted-marker);
+  text-decoration: line-through;
 }
 .po-diffempty {
   margin: 0;
@@ -130,7 +142,6 @@
 /* ---------- 定向迭代输入框的状态（基础外观由切片 .po-iterline input 提供） ---------- */
 .po-iterinput:focus {
   border-color: var(--dsw-alias-border-selected);
-  outline: none;
 }
 .po-iterinput[aria-invalid='true'] {
   border-color: var(--dsw-alias-state-error-primary);
