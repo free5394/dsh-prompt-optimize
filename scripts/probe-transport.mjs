@@ -16,7 +16,13 @@ import { makeProbe, PROBE } from './lib/probe-host.mjs'
 for (const name of ['GIT_DIR', 'GIT_WORK_TREE']) delete process.env[name]
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const { commit: sourceCommit, worktreeDirty } = readGitState(repository)
+const {
+  commit: sourceCommit,
+  tree: sourceTree,
+  worktreeDirty,
+} = readGitState(repository, {
+  ignore: ['docs/evidence'],
+})
 const installed = process.env.DSH_PACKAGE_PATH ? resolve(process.env.DSH_PACKAGE_PATH) : repository
 if (!existsSync(join(installed, 'package.json')))
   throw new Error('找不到宿主；请将 DSH_PACKAGE_PATH 指向 @deepseek-ai/dsh 安装目录')
@@ -44,7 +50,12 @@ const close = async () => {
 }
 const dshVersion = JSON.parse(readFileSync(rootRequire.resolve('@deepseek-ai/dsh/package.json'), 'utf8')).version
 const report = {
+  schemaVersion: 1,
+  generatedAt: new Date().toISOString(),
+  script: 'scripts/probe-transport.mjs',
+  command: 'pnpm probe:transport',
   commit: sourceCommit,
+  tree: sourceTree,
   worktreeDirty,
   hostVersion: dshVersion,
   webServerVersion: version,

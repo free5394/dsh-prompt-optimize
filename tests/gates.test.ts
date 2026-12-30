@@ -196,3 +196,19 @@ test('CI 入口按顺序跑九项门禁，并清除宿主注入的 Git 目录变
   assert.equal(environment.GIT_INDEX_FILE, '.git/index')
   assert.equal(source.GIT_DIR, 'D:/other/.git')
 })
+
+test('CI 环境把祖先 node_modules/.bin 前置到 PATH，供 worktree 复用主检出依赖', async () => {
+  const fixture = await mkdtemp(path.join(tmpdir(), 'po-tools-'))
+  const toolBin = path.join(fixture, 'node_modules', '.bin')
+  const worktree = path.join(fixture, '.agents', 'worktrees', 'sample')
+  try {
+    await mkdir(toolBin, { recursive: true })
+    await mkdir(worktree, { recursive: true })
+    const environment = ciEnvironment({ Path: 'C:\\tools', GIT_DIR: 'D:/other/.git' }, worktree)
+    assert.equal(environment.Path, `${toolBin}${path.delimiter}C:\\tools`)
+    assert.equal(environment.GIT_DIR, undefined)
+    assert.equal(ciEnvironment({ PATH: '' }, worktree).PATH, toolBin)
+  } finally {
+    await rm(fixture, { recursive: true, force: true })
+  }
+})

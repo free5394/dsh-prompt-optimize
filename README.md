@@ -19,36 +19,45 @@
 
 ## 本地命令
 
-在仓库根目录执行；`pnpm install --frozen-lockfile` 安装开发工具。
+在仓库根目录执行；`pnpm install --frozen-lockfile` 安装开发工具。在 Git worktree 中无需重复安装：`pnpm run ci` 会自动把祖先目录（通常是主检出）的 `node_modules/.bin` 前置进 PATH；找不到 `prettier` 时直接报出补救命令。
 
-| 命令                    | 用途                                                                                                                                                                                              |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm run ci`           | 九项门禁全跑（须带 `run`，避免命中 pnpm 内建的 `ci`）；入口会先清掉宿主注入的 `GIT_DIR`/`GIT_WORK_TREE`。                                                                                         |
-| `pnpm format`           | 格式检查；`pnpm format:fix` 修复。                                                                                                                                                                |
-| `pnpm lint`             | 静态检查。                                                                                                                                                                                        |
-| `pnpm typecheck`        | TypeScript 类型检查。                                                                                                                                                                             |
-| `pnpm test`             | 前后端接缝与文档一致性测试。                                                                                                                                                                      |
-| `pnpm build`            | 双端构建、零生产依赖与体积门禁。                                                                                                                                                                  |
-| `pnpm check:styles`     | 校验工作台样式与原型锁定样式及扩展样式一致；`pnpm build:styles` 重新生成 `src/client/styles.ts`（生成物，评审看 `src/client/workbench/extra-styles.css` 与 `scripts/build-styles.mjs` 的 diff）。 |
-| `pnpm check:host-deps`  | 宿主依赖白名单检查。                                                                                                                                                                              |
-| `pnpm check:locale`     | 双语键与展示元数据检查。                                                                                                                                                                          |
-| `pnpm build:prototype`  | 从原型源目录重新生成单文件原型 `index.html`。                                                                                                                                                     |
-| `pnpm verify:prototype` | 原型浏览器门禁：校验生成物与源一致，并跑 252 组合矩阵与交互断言；需本机 Chromium/Chrome。                                                                                                         |
-| `pnpm export:tokens`    | 从实际 DSH 安装刷新令牌表。                                                                                                                                                                       |
-| `pnpm verify:host`      | 隔离 profile 打包安装与浏览器挂载实测；需 `DSH_PACKAGE_PATH`，自动发现 Playwright Chromium 与 root 无沙箱。                                                                                       |
-| `pnpm capture:host`     | 重拍 `docs/evidence/workbench-*.png`（亮/暗 × 1280/390）；需 `DSH_PACKAGE_PATH`。                                                                                                                 |
-| `pnpm run manual-host`  | 常驻隔离人工验收宿主：`-- start [--mock]` 启动（`--mock` 用内置 mock LLM）、`-- status` / `-- stop` / `-- smoke` 查看与冒烟；需 `DSH_PACKAGE_PATH`。                                              |
-| `pnpm probe:transport`  | 复测 Web 宿主上的 RPC 与两套 SSE 候选；需 `DSH_PACKAGE_PATH`。                                                                                                                                    |
+| 命令                                        | 用途                                                                                                                                                                                              |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm run ci`                               | 九项门禁全跑（须带 `run`，避免命中 pnpm 内建的 `ci`）；入口会先清掉宿主注入的 `GIT_DIR`/`GIT_WORK_TREE`。                                                                                         |
+| `pnpm format`                               | 格式检查；`pnpm format:fix` 修复。                                                                                                                                                                |
+| `pnpm lint`                                 | 静态检查。                                                                                                                                                                                        |
+| `pnpm typecheck`                            | TypeScript 类型检查。                                                                                                                                                                             |
+| `pnpm test`                                 | 前后端接缝与文档一致性测试。                                                                                                                                                                      |
+| `pnpm build`                                | 双端构建、零生产依赖与体积门禁。                                                                                                                                                                  |
+| `pnpm check:styles`                         | 校验工作台样式与原型锁定样式及扩展样式一致；`pnpm build:styles` 重新生成 `src/client/styles.ts`（生成物，评审看 `src/client/workbench/extra-styles.css` 与 `scripts/build-styles.mjs` 的 diff）。 |
+| `pnpm check:host-deps`                      | 宿主依赖白名单检查。                                                                                                                                                                              |
+| `pnpm check:locale`                         | 双语键与展示元数据检查。                                                                                                                                                                          |
+| `pnpm build:prototype`                      | 从原型源目录重新生成单文件原型 `index.html`。                                                                                                                                                     |
+| `pnpm verify:prototype`                     | 原型浏览器门禁：校验生成物与源一致，并跑 252 组合矩阵与交互断言；需本机 Chromium/Chrome。                                                                                                         |
+| `pnpm export:tokens`                        | 从实际 DSH 安装刷新令牌表。                                                                                                                                                                       |
+| `pnpm verify:host`                          | 隔离 profile 打包安装与浏览器挂载实测；需 `DSH_PACKAGE_PATH`，自动发现 Playwright Chromium 与 root 无沙箱。                                                                                       |
+| `pnpm verify:host -- --out -`               | 同 `verify:host`，但把完整证据 JSON 写到标准输出，供提交后再落盘重签，避免证据里的 commit 因后续提交或变基悬空；证据 file 自身改动不计入 `worktreeDirty`。                                        |
+| `pnpm capture:host`                         | 重拍 `docs/evidence/workbench-*.png`（亮/暗 × 1280/390）；需 `DSH_PACKAGE_PATH`。                                                                                                                 |
+| `pnpm run capture:host:chain`               | 真实宿主全链路截图与证据：结果、运行态、中断、微调、Diff、6 版上限、复制新链，亮暗 × 1280/390 共 10 张 `docs/evidence/*.png` 与 `docs/evidence/host-full-chain.json`；需 `DSH_PACKAGE_PATH`。     |
+| `pnpm run check:agpl -- --archive <tar.gz>` | 离线 AGPL 查重：`--archive` 先核对上游归档 SHA-256 再解压扫描，也可 `--upstream <已解压目录>`；写 `docs/evidence/agpl-dedup.json`（`--out` 可改路径）。全程不联网。                               |
+| `pnpm run manual-host`                      | 常驻隔离人工验收宿主：`-- start [--mock]` 启动（`--mock` 用内置 mock LLM）、`-- status` / `-- stop` / `-- smoke` 查看与冒烟；需 `DSH_PACKAGE_PATH`。                                              |
+| `pnpm probe:transport`                      | 复测 Web 宿主上的 RPC 与两套 SSE 候选；需 `DSH_PACKAGE_PATH`。                                                                                                                                    |
 
 ## 前置条件
 
-运行真实宿主相关命令（`pnpm verify:host`、`pnpm capture:host`、`pnpm run manual-host`、`pnpm probe:transport`）前：
+运行真实宿主相关命令（`pnpm verify:host`、`pnpm capture:host`、`pnpm run capture:host:chain`、`pnpm run manual-host`、`pnpm probe:transport`）前：
 
 - 将 `DSH_PACKAGE_PATH` 指向本机已安装的 `@deepseek-ai/dsh` 根目录（含 `package.json` 与 `lib/bin.js`）。
 - 浏览器脚本优先读取 `DSH_VERIFY_BROWSER`，否则自动探测系统路径与 Playwright 缓存；未找到时会打印已探测路径列表。
 - 仓库已在 `pnpm-workspace.yaml` 配置 `pmOnFail: ignore`，避免只读 store 下 pnpm 12 版本切换失败；临时命令行覆写使用 `pnpm_config_pm_on_fail=ignore`。
 - 当前环境未安装 Desktop 载体，上述探针与截图只覆盖 Web，不把 Web 结果当作 Desktop 实测。
 
-Web 的挂载与传输证据分别保存在 [host-mount-web.json](./docs/evidence/host-mount-web.json) 与 [transport-web.json](./docs/evidence/transport-web.json)，真实宿主工作台的亮/暗主题与 390px 窄屏截图保存在 [docs/evidence/](./docs/evidence/) 下的 `workbench-*.png`，结论与未验边界见 [架构决策 ADR-002](./docs/adr/0002-dual-transport-streaming.md)。
+## 证据与复核
+
+- Web 挂载证据见 [host-mount-web.json](./docs/evidence/host-mount-web.json)：记录被测 `commit`、提交树 `tree` 与 `worktreeDirty`（忽略证据文件自身）；`commit` 应仍在当前分支历史中。传输证据见 [transport-web.json](./docs/evidence/transport-web.json)。
+- 工作台亮/暗主题与 390px 窄屏的**空态**截图在 [docs/evidence/](./docs/evidence/) 下的 `workbench-*.png`，由 `pnpm capture:host` 产生。
+- 真实宿主**全链路**交互截图（结果、运行态、中断、微调、Diff、6 版上限、复制新链，亮暗 × 1280/390 共 10 张）与记录见 [host-full-chain.json](./docs/evidence/host-full-chain.json)，由 `pnpm run capture:host:chain` 产生；它运行在隔离 `DSH_HOME` 的真实 Web 宿主上，用本地 mock SSE 后端驱动，不调用真实模型，只覆盖 Web、不含 Desktop。
+- 离线 AGPL 查重结论、上游归档来源（仓库、tag、commit、归档 SHA-256）与扫描计数见 [agpl-dedup.json](./docs/evidence/agpl-dedup.json)，由 `pnpm run check:agpl -- --archive <tar.gz>` 产生；归档 SHA-256 不符即拒绝。
+- 结论与未验边界见 [架构决策 ADR-002](./docs/adr/0002-dual-transport-streaming.md)。
 
 导航：[设计规范](./DESIGN.md) · [术语](./GLOSSARY.md) · [架构与决策](./docs/architecture.md) · [开发记录](./docs/dev/)。
