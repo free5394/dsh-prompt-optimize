@@ -1,0 +1,166 @@
+/* 工作台扩展样式：原型 15 冻结样式表切片（顶栏 … 评估报告之前）已覆盖版本链、思考折叠、
+   正文、微调横幅、迭代输入框与操作行；这里只补切片之外、已交付能力真正需要的规则。
+   所有类名以 po- 前缀隔离，颜色 / 圆角只引用宿主导出令牌与本地刻度。 */
+
+/* ---------- 版本链：按钮禁用态与已中断徽标 ---------- */
+.po-vnode:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.po-histaborted {
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.45;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ---------- 动态版本链提示与复制新链按钮（原型「动态版本链提示」区块位于切片之外） ---------- */
+.po-chainlimit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+.po-chainlimit-text {
+  min-width: 0;
+  flex: 1 1 200px;
+}
+.po-chaincopy {
+  margin: 0 0 8px;
+}
+.po-btn-copy-chain {
+  white-space: nowrap;
+}
+
+/* ---------- 微调横幅：窄屏（390px）允许说明换行，不撑破面板 ---------- */
+.po-editbanner {
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+/* ---------- 内联微调正文：可编辑态的焦点与输入法友好样式 ---------- */
+.po-resulttext[contenteditable='true'] {
+  cursor: text;
+}
+.po-resulttext[contenteditable='true']:focus-visible {
+  border-color: var(--dsw-alias-border-selected);
+}
+
+/* ---------- 文本 Diff 面板（原型「评估报告」之后的规则，按 po- 前缀落位） ---------- */
+.po-diffpanel {
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+  margin: 0 0 8px;
+  overflow: hidden;
+}
+.po-diffpanel .po-diffhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+  padding: 5px 10px;
+  font-size: var(--ps-text-xs);
+  color: var(--dsw-alias-label-tertiary);
+  background: var(--dsw-alias-bg-layer-3);
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+}
+.po-diffhead .po-difftitle {
+  font-weight: 600;
+  color: var(--dsw-alias-label-secondary);
+}
+.po-difflines {
+  margin: 0;
+  padding: 6px 0;
+  max-height: 280px;
+  overflow: auto;
+  font-family: var(--ps-mono);
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.po-diffline {
+  display: block;
+  padding: 0 10px;
+}
+.po-diffline.po-diff-add {
+  background: var(--dsw-alias-code-diff-added);
+}
+.po-diffline.po-diff-del {
+  background: var(--dsw-alias-code-diff-deleted);
+}
+.po-diffline.po-diff-same {
+  color: var(--dsw-alias-label-secondary);
+}
+.po-diffsign {
+  display: inline-block;
+  width: 0.9em;
+  text-align: center;
+  font-weight: 600;
+  user-select: none;
+}
+.po-difftext {
+  display: inline;
+}
+/* 行内词/字级精确增删：整行只保留淡底色，仅变动的词/字加强调 */
+.po-diffmark-add {
+  background: var(--dsw-alias-code-diff-added);
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-file-diff-added-marker);
+  text-decoration: none;
+}
+.po-diffmark-del {
+  background: var(--dsw-alias-code-diff-deleted);
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-file-diff-deleted-marker);
+  text-decoration: line-through;
+}
+.po-diffempty {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: var(--ps-text-xs);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* 仅屏幕阅读器可读：为纯符号的增删行提供文字说明。 */
+.po-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- 定向迭代输入框的状态（基础外观由切片 .po-iterline input 提供） ---------- */
+.po-iterinput:focus {
+  border-color: var(--dsw-alias-border-selected);
+}
+.po-iterinput[aria-invalid='true'] {
+  border-color: var(--dsw-alias-state-error-primary);
+}
+.po-iterinput:disabled {
+  background: var(--dsw-alias-bg-layer-3);
+  color: var(--dsw-alias-label-tertiary);
+  cursor: not-allowed;
+}
+.po-iterinput::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* ---------- 窄屏（容器 ≤760px）：与原型一致，版本链换行后右侧操作不再顶到最右 ---------- */
+@container po-appframe (max-width: 760px) {
+  .po-verline {
+    gap: 4px;
+  }
+  .po-verline .po-push {
+    margin-left: 0;
+  }
+}

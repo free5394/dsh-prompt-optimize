@@ -9,7 +9,13 @@ import { readGitState } from './lib/git-state.mjs'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const installation = process.env.DSH_PACKAGE_PATH && path.resolve(process.env.DSH_PACKAGE_PATH)
 if (!installation) throw new Error('请将 DSH_PACKAGE_PATH 指向已安装的 @deepseek-ai/dsh 目录')
-const { commit, worktreeDirty: worktreeDirtyAtStart } = readGitState(root)
+const {
+  commit,
+  tree,
+  worktreeDirty: worktreeDirtyAtStart,
+} = readGitState(root, {
+  ignore: ['docs/evidence'],
+})
 const dshRequire = createRequire(path.join(installation, 'package.json'))
 const dshManifest = dshRequire('@deepseek-ai/dsh/package.json')
 const dshLibRequire = createRequire(path.join(installation, dshManifest.bin?.dsh ?? dshManifest.main ?? 'lib/bin.js'))
@@ -52,9 +58,14 @@ await writeFile(
   baselinePath,
   `${JSON.stringify(
     {
+      schemaVersion: 1,
+      generatedAt: new Date().toISOString(),
+      script: 'scripts/export-design-tokens.mjs',
+      command: 'pnpm export:tokens',
       dshVersion: dshManifest.version,
       themeVersion: requireFromDsh('@deepseek-ai/dsh-client-ui-theme/package.json').version,
       commit,
+      tree,
       worktreeDirty: worktreeDirtyAtStart,
       tokens: [...declarations].map(([name, { value, css }]) => ({ name: `--${name}`, value, css })),
     },

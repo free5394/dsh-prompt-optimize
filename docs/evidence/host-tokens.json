@@ -1,7 +1,12 @@
 {
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-30T14:31:09.006Z",
+  "script": "scripts/export-design-tokens.mjs",
+  "command": "pnpm export:tokens",
   "dshVersion": "0.3.0-rc.5",
   "themeVersion": "0.3.0-rc.5",
-  "commit": "667af9cbea8e075b7378b1701b70b48cb8ef7f6668ae6f379efd58b67be01af4",
+  "commit": "324ef0e2851ecefd7fae0bff9c5d5fa3e29da7c4b5da2fb9f174d4f98bb20e4d",
+  "tree": "d92720c41354571aad42b492e77ad50525c28690139bf92af7c363c3c30da625",
   "worktreeDirty": false,
   "tokens": [
     {

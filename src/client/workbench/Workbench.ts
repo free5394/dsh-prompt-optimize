@@ -1,4 +1,4 @@
-import { createElement as h, type ReactNode } from 'react'
+import { createElement as h, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ERROR_CODES, INPUT_LIMITS, type PromptErrorCode } from '../../shared/contract.ts'
 import { findTemplateMeta, TEMPLATE_META, templatesForMode } from '../../shared/template-meta.ts'
 import { canStart, isFocusBriefOverLimit, isOverLimit, isRunning } from '../../core/state/workbench.ts'
@@ -18,6 +18,7 @@ const ERROR_MESSAGE_KEYS: Record<PromptErrorCode, MessageKey> = {
   INPUT_TOO_LONG: 'errorTooLong',
   TEMPLATE_NOT_FOUND: 'errorTemplate',
   VARIABLE_INVALID: 'errorVariable',
+  ITERATION_FEEDBACK_INVALID: 'errorIterationFeedback',
   MODEL_UNAVAILABLE: 'errorModel',
   PROVIDER_TIMEOUT: 'errorTimeout',
   PROVIDER_ABORTED: 'errorAborted',
@@ -68,6 +69,9 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
     models,
     modelIndex,
     startOptimization,
+    startIteration,
+    retryLastRun,
+    copyChainFromVersion,
     stopOptimization,
     clearAll,
     pasteFromClipboard,
@@ -88,7 +92,31 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
     ? t('errorInternal')
     : errorCode === ERROR_CODES.invalidRequest && focusTooLong
       ? t('focusTooLong', { max: INPUT_LIMITS.maxFocusBriefChars })
-      : t(ERROR_MESSAGE_KEYS[errorCode], errorCode === ERROR_CODES.inputTooLong ? { max: maxInputChars } : undefined)
+      : errorCode === ERROR_CODES.iterationFeedbackInvalid
+        ? t('errorIterationFeedback', { max: INPUT_LIMITS.maxIterationFeedbackChars })
+        : t(ERROR_MESSAGE_KEYS[errorCode], errorCode === ERROR_CODES.inputTooLong ? { max: maxInputChars } : undefined)
+
+  // 轻提示唯一出口：复制成功的系统提示与复制新链等动作反馈共用同一 Toast。
+  const [notice, setNotice] = useState<string | null>(null)
+  const noticeTimerRef = useRef<number | null>(null)
+  const notify = (message: string): void => {
+    setNotice(message)
+    if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current)
+    noticeTimerRef.current = window.setTimeout(() => {
+      noticeTimerRef.current = null
+      setNotice(null)
+    }, 3200)
+  }
+  useEffect(() => {
+    if (copyState === 'copied') setNotice(null)
+  }, [copyState])
+  useEffect(
+    () => () => {
+      if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current)
+    },
+    [],
+  )
+  const toastMessage = notice ?? (copyState === 'copied' ? t('copied') : null)
 
   const renderSamplePills = (className: string, caption: string): ReactNode =>
     h(
@@ -216,8 +244,17 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
               errorMessage,
               copyState,
               samplePills: renderSamplePills('po-empty-pills', t('sampleCapRight')),
-              onRetry: startOptimization,
+              onRetry: retryLastRun,
               onCopy: handleCopy,
+              onIterate: startIteration,
+              onIterationFeedbackChange: (feedback) => dispatch({ type: 'setIterationFeedback', feedback }),
+              onSelectVersion: (versionId) => dispatch({ type: 'selectVersion', versionId }),
+              onSaveEdit: (versionId, text) => dispatch({ type: 'saveEdit', versionId, text, now: Date.now() }),
+              onResetEdit: (versionId) => dispatch({ type: 'resetEdit', versionId, now: Date.now() }),
+              onCopyChain: copyChainFromVersion,
+              onToggleDiff: (open) => dispatch({ type: 'toggleDiff', open }),
+              onDiffBaseChange: (base) => dispatch({ type: 'setDiffBase', base }),
+              onNotify: notify,
             }),
           ),
           h('p', { className: 'po-emptyfoot po-privacy' }, t('privacyNote')),
@@ -225,6 +262,6 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
       ),
     ),
     h(BottomNav, { t }),
-    h(Toast, { open: copyState === 'copied', message: t('copied') }),
+    h(Toast, { open: toastMessage !== null, message: toastMessage ?? '' }),
   )
 }

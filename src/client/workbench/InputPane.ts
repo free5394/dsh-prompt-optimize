@@ -63,6 +63,14 @@ export function InputPane({
       ? t('variablesCustomizedSummary', { count: variables.length, customized: customizedCount })
       : t('variablesSummary', { count: variables.length })
   const maxFormatted = maxInputChars.toLocaleString('en-US')
+  const hasResult = (state.chain?.versions.length ?? 0) > 0
+  const runHint = running
+    ? t('runningTitle')
+    : state.phase === 'error'
+      ? t('runHintError')
+      : hasResult
+        ? t('runHintResult')
+        : t('defaultPathHint')
 
   return h(
     'div',
@@ -162,7 +170,8 @@ export function InputPane({
         h(
           Button,
           {
-            variant: running ? 'danger' : 'primary',
+            // 原型 runBtn 仅空态用主色；出结果后退回默认轮廓，停止生成仍用危险色。
+            variant: running ? 'danger' : hasResult ? 'default' : 'primary',
             size: 'lg',
             onClick: running ? onStop : onStart,
             disabled: !running && !startable,
@@ -171,7 +180,7 @@ export function InputPane({
           running ? null : h('span', { className: 'po-kbd' }, 'Ctrl ↵'),
         ),
         h(Button, { variant: 'ghost', planned: true, disabled: true, title: t('plannedHint') }, t('evaluateOnly')),
-        h('span', { className: 'po-hint' }, running ? t('runningTitle') : t('defaultPathHint')),
+        h('span', { className: 'po-hint' }, runHint),
       ),
     ),
   )

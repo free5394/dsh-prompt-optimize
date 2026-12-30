@@ -1,7 +1,8 @@
 /** 从 docs/dev/prototype-15 的锁定样式生成 src/client/styles.ts；--check 只比对不改文件。 */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
+import { format, resolveConfig } from 'prettier'
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const from = (relative) => join(repository, relative)
@@ -15,8 +16,9 @@ if (startIdx === -1 || endIdx === -1 || startIdx >= endIdx) {
 const rawWorkbench = src.slice(startIdx, endIdx)
 
 // 裁剪当前未交付功能的死 CSS 规则，保持样式表紧凑。
-const deadSelectorPattern =
-  /\.(?:verline|verchain|vnode|varrow|varstate|origin|editbanner|rtedit|iter-tplrow|iterline|streamtext|fieldrow|fieldlabel|fieldhint|countpill|textbtn|microline|precheck)\b/
+// 版本链、来源徽标、内联微调、流式正文与迭代区已按冻结原型对齐，对应规则不再裁剪；
+// 未交付的模板行（iter-tplrow）仍裁剪，避免死 CSS 进入产物。
+const deadSelectorPattern = /\.(?:fieldrow|fieldlabel|fieldhint|countpill|textbtn|microline|precheck|iter-tplrow)\b/
 const workbench = rawWorkbench.filter((line) => {
   const idx = line.indexOf('{')
   if (idx === -1) return true
@@ -108,7 +110,7 @@ const base = `.po-root {
 .po-root a { color: inherit; }
 .po-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .po-scroll-body { min-height: 100%; }
-.po-toast { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%) translateY(8px); z-index: 90; padding: 6px 12px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-toast-bg); color: var(--dsw-alias-toast-label); font-size: var(--ps-text-sm); opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s; white-space: nowrap; }
+.po-toast { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%) translateY(8px); z-index: 90; padding: 6px 12px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-toast-bg); color: var(--dsw-alias-toast-label); font-size: var(--ps-text-sm); opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s; max-width: calc(100% - 24px); text-align: center; }
 .po-toast.po-show { opacity: 1; transform: translateX(-50%) translateY(0); }
 .po-modelselect { height: 26px; max-width: 180px; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-1); padding: 0 6px; font-size: var(--ps-text-sm); color: var(--dsw-alias-label-primary); }
 .po-opt-template-btn { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
@@ -160,7 +162,16 @@ const container = `@container po-appframe (max-width: 957px) {
   .po-root *, .po-root *::before, .po-root *::after { animation: none !important; transition: none !important; }
 }`
 
-let css = [base, ...transform(workbench), '', container].join('\n')
+// 原型 15 为冻结设计源；已交付但晚于原型的扩展样式集中在 extra-styles.css，一并生成到工作台样式表。
+const extraPath = from('src/client/workbench/extra-styles.css')
+if (!existsSync(extraPath)) {
+  console.error(
+    '缺少 src/client/workbench/extra-styles.css：工作台扩展样式不可缺失，请恢复该文件后重新运行 pnpm build:styles',
+  )
+  process.exit(1)
+}
+const extra = readFileSync(extraPath, 'utf8').trim()
+let css = [base, ...transform(workbench), '', extra, '', container].join('\n')
 css = css.replace(
   /\.po-topbar \{ display: flex; align-items: center; gap: 16px; padding: 0 20px 0 160px; height: 54px;/,
   '.po-topbar { display: flex; align-items: center; gap: 16px; padding: 0 20px; padding-inline-start: max(20px, var(--dsh-frame-leading-clearance, 0px)); min-height: max(54px, var(--dsh-frame-top-clearance, 0px));',
@@ -170,13 +181,18 @@ css = css.replace(/animation: blink 1s/g, 'animation: po-blink 1s').replace(/@ke
 css = css.replace('  .po-opt-template-btn { min-width: 0; }', '  .po-controlbar .po-opt-template-btn { min-width: 0; }')
 const ts = `/** 工作台样式：仅使用宿主导出的 --dsw-alias-* 令牌与本地刻度；所有类名以 po- 前缀隔离。 */\nexport const styles = ${JSON.stringify(css)}\n`
 const outFile = from('src/client/styles.ts')
+// 生成物按仓库 prettier 规则排版：避免 build:styles 刚写完、format --check 就失败。
+const prettierConfig = await resolveConfig(outFile)
+const formatted = await format(ts, { ...prettierConfig, parser: 'typescript' })
 if (process.argv.includes('--check')) {
-  const current = existsSync(outFile) ? (await import(pathToFileURL(outFile).href)).styles : undefined
-  if (current !== css) {
-    console.error('src/client/styles.ts 与 docs/dev/prototype-15/src/styles.css 不一致，请运行 pnpm build:styles')
+  const current = existsSync(outFile) ? readFileSync(outFile, 'utf8') : undefined
+  if (current !== formatted) {
+    console.error(
+      'src/client/styles.ts 与 docs/dev/prototype-15/src/styles.css 及 src/client/workbench/extra-styles.css 不一致，请运行 pnpm build:styles',
+    )
     process.exitCode = 1
   } else console.log('styles.ts 与原型一致')
 } else {
-  writeFileSync(outFile, ts)
+  writeFileSync(outFile, formatted)
   console.log('bytes', Buffer.byteLength(css))
 }

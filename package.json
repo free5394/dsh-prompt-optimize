@@ -72,6 +72,9 @@
     "probe:transport": "node scripts/probe-transport.mjs",
     "verify:host": "node scripts/verify-host.mjs",
     "capture:host": "node scripts/capture-host.mjs",
+    "capture:host:chain": "node scripts/capture-host-chain.mjs",
+    "check:agpl": "node scripts/check-agpl.mjs",
+    "manual-host": "node scripts/manual-host.mjs",
     "ci": "node scripts/ci.mjs"
   }
 }

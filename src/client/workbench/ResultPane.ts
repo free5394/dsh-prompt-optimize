@@ -1,8 +1,13 @@
-import { createElement as h, type ReactNode } from 'react'
-import type { PromptErrorCode } from '../../shared/contract.ts'
-import type { WorkbenchState } from '../../core/state/workbench.ts'
+import { createElement as h, useEffect, type ReactNode } from 'react'
+import { MAX_CHAIN_VERSIONS, type PromptErrorCode } from '../../shared/contract.ts'
+import { activeVersion, canStartIteration, isChainAtCap, type WorkbenchState } from '../../core/state/workbench.ts'
+import { isEdited, type DiffBase, type VersionNode } from '../../core/state/versions.ts'
 import type { Translate } from '../locales.ts'
-import { Banner, Button, Collapsible, ErrorCard, Tabs } from '../primitives/index.ts'
+import { Banner, Collapsible, ErrorCard, Tabs } from '../primitives/index.ts'
+import { DiffPanel } from './DiffPanel.ts'
+import { IterationBar } from './IterationBar.ts'
+import { ResultText } from './ResultText.ts'
+import { VersionChainBar } from './VersionChainBar.ts'
 import type { CopyState } from './usePromptStream.ts'
 
 export type ResultPaneProps = {
@@ -15,6 +20,16 @@ export type ResultPaneProps = {
   samplePills: ReactNode
   onRetry: () => void
   onCopy: () => void
+  onIterate: () => void
+  onIterationFeedbackChange: (feedback: string) => void
+  onSelectVersion: (versionId: string) => void
+  onSaveEdit: (versionId: string, text: string) => void
+  onResetEdit: (versionId: string) => void
+  onCopyChain: (versionId: string) => void
+  onToggleDiff: (open?: boolean) => void
+  onDiffBaseChange: (base: DiffBase) => void
+  /** 向 Workbench 唯一的轻提示区发送消息（复制新链等短反馈）。 */
+  onNotify: (message: string) => void
 }
 
 /** 空态纸面 + 星芒插画；与原型一致，不使用额外装饰。 */
@@ -46,7 +61,7 @@ function EmptyArt({ label }: { label: string }): ReactNode {
   )
 }
 
-/** 右栏结果区：页签、空态、运行态、思考折叠、错误卡、复制与指标页脚。 */
+/** 右栏结果区：页签、空态、运行态、版本链、思考折叠、错误卡、内联微调、定向迭代、Diff 与指标页脚。 */
 export function ResultPane({
   t,
   state,
@@ -57,7 +72,51 @@ export function ResultPane({
   samplePills,
   onRetry,
   onCopy,
+  onIterate,
+  onIterationFeedbackChange,
+  onSelectVersion,
+  onSaveEdit,
+  onResetEdit,
+  onCopyChain,
+  onToggleDiff,
+  onDiffBaseChange,
+  onNotify,
 }: ResultPaneProps): ReactNode {
+  const chain = state.chain
+  const version = activeVersion(state)
+  const versions = chain?.versions ?? []
+  const showStrip = !!chain && versions.length > 0
+  const atCap = isChainAtCap(state)
+  const edited = !!version && isEdited(version)
+
+  // 非编辑态按 Ctrl/Cmd+Z：把当前已微调版本重置回生成原文（原型 reset-v1 的键盘等价物）。
+  useEffect(() => {
+    if (!version || running || !isEdited(version)) return
+    const onKeyDown = (event: globalThis.KeyboardEvent): void => {
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return
+      if (event.key.toLowerCase() !== 'z') return
+      const active = document.activeElement as HTMLElement | null
+      const tag = active?.tagName ?? ''
+      if (active?.isContentEditable || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      event.preventDefault()
+      onResetEdit(version.id)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [version, running, onResetEdit])
+
+  // 右上角「复制 vN 为新链」与上限横幅「复制 v6 为新链」共用同一回调与提示。
+  const copyChain = (target: VersionNode): void => {
+    onCopyChain(target.id)
+    onNotify(
+      t('copyChainToast', {
+        version: `v${target.version}`,
+        remaining: MAX_CHAIN_VERSIONS - 1,
+        max: MAX_CHAIN_VERSIONS,
+      }),
+    )
+  }
+
   const showEmpty =
     state.phase === 'idle' && state.output.length === 0 && state.reasoning.length === 0 && state.errorCode === null
 
@@ -89,23 +148,44 @@ export function ResultPane({
         }),
       )
     }
-    if (state.phase === 'stopped') {
-      children.push(h(Banner, { key: 'stopped', tone: 'warn', role: 'status' }, t('stoppedBanner')))
-    }
-    if (running && state.output.length === 0) {
+
+    // ---------- 运行态：全程展示运行头（含目标版本号）与不确定进度条 ----------
+    if (running) {
+      const targetVersion = state.streamingKind === 'iterate' ? versions.length + 1 : 1
       children.push(
         h(
           'div',
           { key: 'running', className: 'po-runhead' },
           h('span', { className: 'po-spinner', 'aria-hidden': true }),
-          h('strong', null, t('runningTitle')),
+          h('strong', null, t('runningTitleFor', { version: 'v' + targetVersion })),
           h('span', { className: 'po-grow' }),
         ),
         // 不确定进度条不设置 aria-valuenow，避免屏幕阅读器误报固定百分比。
         h('div', { key: 'progress', className: 'po-progressbar', role: 'progressbar' }, h('i')),
       )
     }
-    if (state.reasoning.length > 0) {
+
+    // ---------- 版本链：仅非运行态展示；运行中不保留旧链高亮与可点击操作 ----------
+    if (showStrip && chain && !running) {
+      children.push(
+        h(VersionChainBar, {
+          key: 'versions',
+          t,
+          state,
+          chain,
+          version,
+          copyState,
+          onSelectVersion,
+          onCopy,
+          onCopyChain: copyChain,
+          onToggleDiff: () => onToggleDiff(),
+        }),
+      )
+    }
+
+    // ---------- 思考折叠：运行中读本次流，非运行态只读当前版本；查看原文不展示 ----------
+    const reasoning = running ? state.reasoning : (version?.reasoning ?? '')
+    if (reasoning.length > 0) {
       children.push(
         h(
           Collapsible,
@@ -113,45 +193,128 @@ export function ResultPane({
             key: 'reasoning',
             className: 'po-think',
             bodyClassName: 'po-thinkbody',
-            summary: `${t('reasoningTitle')} · ${t('reasoningChars', { count: state.reasoning.length })}`,
+            defaultOpen: running,
+            summary: `${t('reasoningTitle')} · ${t('reasoningChars', { count: reasoning.length })} · ${t('reasoningNote')}`,
           },
-          state.reasoning,
+          reasoning,
         ),
       )
     }
-    if (state.output.length > 0 || running) {
+
+    // ---------- 已微调横幅：只提示当前版本，可一键重置回生成原文 ----------
+    if (version && edited && !running) {
+      children.push(
+        h(
+          Banner,
+          { key: 'editbanner', tone: 'info', role: 'status', className: 'po-editbanner' },
+          h('span', null, t('editedBanner')),
+          h(
+            'button',
+            {
+              key: 'reset',
+              type: 'button',
+              className: 'po-linkbtn',
+              onClick: () => onResetEdit(version.id),
+            },
+            t('resetEdit'),
+          ),
+        ),
+      )
+    }
+
+    // ---------- 停止提示：空中断只按空态标记；有内容的中断始终跟随被中断的那个版本 ----------
+    if (state.phase === 'stopped' && state.emptyStop) {
+      children.push(h(Banner, { key: 'stopped', tone: 'warn', role: 'status' }, t('emptyStopBanner')))
+    }
+    if (!running && version?.aborted) {
+      children.push(
+        h(
+          Banner,
+          { key: 'aborted', tone: 'warn', role: 'status' },
+          t('stoppedBanner', { version: `v${version.version}` }),
+        ),
+      )
+    }
+
+    // ---------- Diff 面板：位于正文上方，便于对照后再继续迭代 ----------
+    if (state.diffOpen && version && chain && !running) {
+      children.push(
+        h(DiffPanel, {
+          key: 'diff',
+          t,
+          chain,
+          version,
+          edited,
+          diffBase: state.diffBase,
+          onDiffBaseChange,
+        }),
+      )
+    }
+
+    // ---------- 正文：运行中为纯流式节点；非运行态为可内联微调的版本正文；查看原文为只读原文 ----------
+    if (running) {
       children.push(
         h(
           'div',
           {
-            key: 'output',
-            className: 'po-resulttext',
-            role: 'region',
+            key: 'stream-output',
+            className: 'po-streamtext',
+            role: 'textbox',
+            'aria-multiline': true,
             'aria-label': t('resultAria'),
-            'aria-busy': running ? true : undefined,
-            tabIndex: 0,
+            'aria-readonly': true,
+            'aria-busy': true,
           },
           state.output,
-          running ? h('span', { className: 'po-caret', 'aria-hidden': true }) : null,
+          h('span', { key: 'caret', className: 'po-caret', 'aria-hidden': true }),
         ),
       )
-    }
-    if (state.output.length > 0) {
+    } else if (version) {
+      children.push(h(ResultText, { key: `output-${version.id}`, t, version, onSaveEdit }))
+    } else if (chain && versions.length > 0) {
       children.push(
         h(
           'div',
-          { key: 'actions', className: 'po-result-actions' },
-          h(Button, { variant: 'primary', onClick: onCopy }, copyState === 'copied' ? t('copied') : t('copy')),
-          h('span', { className: 'po-sp' }),
-          copyState === 'failed' ? h('span', { className: 'po-overhint', role: 'status' }, t('copyFailed')) : null,
+          {
+            key: 'output-original',
+            className: 'po-resulttext',
+            role: 'textbox',
+            'aria-multiline': true,
+            'aria-label': t('resultAria'),
+            'aria-readonly': true,
+          },
+          chain.originalPrompt,
         ),
       )
     }
+
+    // ---------- 定向迭代与操作行：有结果且非运行态即保留布局，查看原文时禁用 ----------
+    if (showStrip && chain && !running) {
+      children.push(
+        h(IterationBar, {
+          key: 'iterate-bar',
+          t,
+          state,
+          atCap,
+          viewingOriginal: !version,
+          canIterate: canStartIteration(state),
+          onIterationFeedbackChange,
+          onIterate,
+        }),
+      )
+    }
+
+    // ---------- 指标页脚：非运行态只读当前版本；查看原文不展示；Token 数带千分位 ----------
+    const footUsage = running ? null : (version?.usage ?? null)
+    const footDuration = running ? null : (version?.durationMs ?? null)
+    const footTtft = running ? null : (version?.ttftMs ?? null)
     const foot: string[] = []
-    if (state.durationMs !== null) foot.push(t('durationValue', { seconds: (state.durationMs / 1000).toFixed(2) }))
-    if (state.usage) foot.push(t('tokensValue', { count: state.usage.totalTokens }))
-    if (state.ttftMs !== null) foot.push(t('ttftValue', { seconds: (state.ttftMs / 1000).toFixed(2) }))
-    if (state.usage?.reasoningTokens) foot.push(`${t('usageReasoning')} ${state.usage.reasoningTokens}`)
+    if (footDuration !== null) foot.push(t('durationValue', { seconds: (footDuration / 1000).toFixed(2) }))
+    if (footUsage) foot.push(t('tokensValue', { count: footUsage.totalTokens.toLocaleString('en-US') }))
+    if (footTtft !== null) foot.push(t('ttftValue', { seconds: (footTtft / 1000).toFixed(2) }))
+    if (footUsage?.reasoningTokens) {
+      foot.push(`${t('usageReasoning')} ${footUsage.reasoningTokens.toLocaleString('en-US')}`)
+    }
     if (foot.length > 0) {
       children.push(
         h(
@@ -159,8 +322,11 @@ export function ResultPane({
           {
             key: 'foot',
             className: 'po-panefoot',
-            title: state.usage
-              ? t('usageBreakdown', { input: state.usage.inputTokens, output: state.usage.outputTokens })
+            title: footUsage
+              ? t('usageBreakdown', {
+                  input: footUsage.inputTokens.toLocaleString('en-US'),
+                  output: footUsage.outputTokens.toLocaleString('en-US'),
+                })
               : undefined,
           },
           h('span', null, foot.join(' · ')),

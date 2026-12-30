@@ -46,3 +46,6 @@
 *.dll binary
 *.dylib binary
 *.exe binary
+
+# src/client/styles.ts 由 pnpm build:styles 生成，评审时折叠该文件的 diff。
+src/client/styles.ts linguist-generated=true

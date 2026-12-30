@@ -157,6 +157,14 @@ async function fixture(): Promise<string> {
   await cp(path.join(root, 'docs/evidence'), path.join(directory, 'docs/evidence'), { recursive: true })
   await mkdir(path.join(directory, 'docs/dev'), { recursive: true })
   await mkdir(path.join(directory, 'src/client/primitives'), { recursive: true })
+  await mkdir(path.join(directory, 'src/client/workbench'), { recursive: true })
+  await mkdir(path.join(directory, 'scripts/lib'), { recursive: true })
+  await cp(path.join(root, 'src/client/styles.ts'), path.join(directory, 'src/client/styles.ts'))
+  await cp(
+    path.join(root, 'src/client/workbench/extra-styles.css'),
+    path.join(directory, 'src/client/workbench/extra-styles.css'),
+  )
+  await cp(path.join(root, 'scripts/build-styles.mjs'), path.join(directory, 'scripts/build-styles.mjs'))
   await cp(path.join(root, 'docs/preview.svg'), path.join(directory, 'docs/preview.svg'))
   return directory
 }

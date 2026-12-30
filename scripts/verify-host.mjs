@@ -13,7 +13,10 @@ import { redact, sidebarEntryExpression, sleep, startIsolatedHost, waitForValue 
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const outIndex = process.argv.indexOf('--out')
-const outPath = resolve(repository, outIndex > -1 ? process.argv[outIndex + 1] : 'docs/evidence/host-mount-web.json')
+const outArg = outIndex > -1 ? process.argv[outIndex + 1] : 'docs/evidence/host-mount-web.json'
+// `--out -` 只把报告写到 stdout，由调用方在提交后落盘，避免证据里的 commit 因后续 amend/rebase 悬空。
+const stdoutMode = outArg === '-'
+const outPath = stdoutMode ? null : resolve(repository, outArg)
 const artifactRoot = join(repository, 'dist')
 const sha256 = (value) => createHash('sha256').update(value).digest('hex')
 
@@ -22,9 +25,12 @@ let exitCode = 0
 const report = {
   schemaVersion: 1,
   generatedAt: new Date().toISOString(),
+  script: 'scripts/verify-host.mjs',
+  command: 'pnpm verify:host',
   hostVersion: null,
   nodeVersion: process.version,
   commit: null,
+  tree: null,
   worktreeDirty: null,
   runtime: 'Web（独立临时 DSH_HOME + 打包产物）',
   testedDesktop: false,
@@ -39,8 +45,10 @@ const report = {
 }
 
 try {
-  const gitState = readGitState(repository)
+  // 证据产物与生成命令循环依赖：worktreeDirty 只看代码/文档，docs/evidence 下的产物不计入。
+  const gitState = readGitState(repository, { ignore: ['docs/evidence'] })
   report.commit = gitState.commit
+  report.tree = gitState.tree
   report.worktreeDirty = gitState.worktreeDirty
 
   session = await startIsolatedHost({ repository, prefix: 'po-host-', buildFirst: true, captureConsole: true })
@@ -184,21 +192,25 @@ try {
       exitCode = 1
     }
   }
-  await mkdir(dirname(outPath), { recursive: true })
-  await writeFile(outPath, `${JSON.stringify(report, null, 2)}\n`)
-  console.log(
-    JSON.stringify(
-      {
-        out: outPath,
-        ok: exitCode === 0,
-        checks: report.checks,
-        failedChecks: report.failedChecks,
-        error: report.error,
-        cleanup: report.cleanup,
-      },
-      null,
-      2,
-    ),
-  )
+  if (stdoutMode) {
+    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`)
+  } else {
+    await mkdir(dirname(outPath), { recursive: true })
+    await writeFile(outPath, `${JSON.stringify(report, null, 2)}\n`)
+    console.log(
+      JSON.stringify(
+        {
+          out: outPath,
+          ok: exitCode === 0,
+          checks: report.checks,
+          failedChecks: report.failedChecks,
+          error: report.error,
+          cleanup: report.cleanup,
+        },
+        null,
+        2,
+      ),
+    )
+  }
 }
 process.exitCode = exitCode

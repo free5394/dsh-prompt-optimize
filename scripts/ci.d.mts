@@ -1,2 +1,3 @@
 export declare const CI_STEPS: readonly string[]
-export declare function ciEnvironment(source?: NodeJS.ProcessEnv): NodeJS.ProcessEnv
+export declare function findToolBin(start?: string): string | null
+export declare function ciEnvironment(source?: NodeJS.ProcessEnv, start?: string): NodeJS.ProcessEnv

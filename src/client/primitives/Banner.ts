@@ -4,7 +4,7 @@ export type BannerTone = 'warn' | 'info' | 'error' | 'neutral'
 
 export type BannerProps = {
   tone: BannerTone
-  role?: 'status' | 'alert'
+  role?: 'status' | 'alert' | 'note'
   className?: string
   children?: ReactNode
 }

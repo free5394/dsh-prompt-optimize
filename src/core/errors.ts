@@ -19,6 +19,7 @@ export function errorStatus(code: PromptErrorCode): number {
     case ERROR_CODES.emptyInput:
     case ERROR_CODES.inputTooLong:
     case ERROR_CODES.variableInvalid:
+    case ERROR_CODES.iterationFeedbackInvalid:
       return 400
     case ERROR_CODES.payloadTooLarge:
       return 413
