@@ -54,7 +54,7 @@
 
 ## 证据与复核
 
-- Web 挂载证据见 [host-mount-web.json](./docs/evidence/host-mount-web.json)：记录被测 `commit`、提交树 `tree` 与 `worktreeDirty`（忽略证据文件自身）；`commit` 应仍在当前分支历史中。传输证据见 [transport-web.json](./docs/evidence/transport-web.json)。
+- Web 挂载证据见 [host-mount-web.json](./docs/evidence/host-mount-web.json)：记录被测 `commit`、提交树 `tree` 与 `worktreeDirty`（忽略证据文件自身）；门禁校验 `tree` 是仓库中的真实树对象，并在 `commit` 对象可查时校验 `commit^{tree}` 与之一致，不再要求 `commit` 是当前分支祖先；压缩合并丢弃对象时保留记录，浅克隆会报错并要求完整历史检出。传输证据见 [transport-web.json](./docs/evidence/transport-web.json)。
 - 工作台亮/暗主题与 390px 窄屏的**空态**截图在 [docs/evidence/](./docs/evidence/) 下的 `workbench-*.png`，由 `pnpm capture:host` 产生。
 - 真实宿主**全链路**交互截图（结果、运行态、中断、微调、Diff、6 版上限、复制新链，亮暗 × 1280/390 共 10 张）与记录见 [host-full-chain.json](./docs/evidence/host-full-chain.json)，由 `pnpm run capture:host:chain` 产生；它运行在隔离 `DSH_HOME` 的真实 Web 宿主上，用本地 mock SSE 后端驱动，不调用真实模型，只覆盖 Web、不含 Desktop。
 - 离线 AGPL 查重结论、上游归档来源（仓库、tag、commit、归档 SHA-256）与扫描计数见 [agpl-dedup.json](./docs/evidence/agpl-dedup.json)，由 `pnpm run check:agpl -- --archive <tar.gz>` 产生；归档 SHA-256 不符即拒绝。
