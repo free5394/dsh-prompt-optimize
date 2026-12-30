@@ -1,0 +1,178 @@
+import { createElement as h, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { INPUT_LIMITS } from '../../shared/contract.ts'
+import { localize, type TemplateVariableMeta } from '../../shared/template-meta.ts'
+import type { WorkbenchState } from '../../core/state/workbench.ts'
+import type { Translate } from '../locales.ts'
+import { Button, Collapsible, Panel, PanelHead } from '../primitives/index.ts'
+
+export type InputPaneProps = {
+  t: Translate
+  language: 'zh' | 'en'
+  state: WorkbenchState
+  variables: readonly TemplateVariableMeta[]
+  maxInputChars: number
+  running: boolean
+  overLimit: boolean
+  focusTooLong: boolean
+  startable: boolean
+  samplePills: ReactNode
+  onInputChange: (input: string) => void
+  onVariableChange: (name: string, value: string) => void
+  onFocusBriefChange: (focusBrief: string) => void
+  onPaste: () => void
+  onClear: () => void
+  onStart: () => void
+  onStop: () => void
+}
+
+/** 左栏输入区：原始提示词、零 Token 示例、变量与聚焦说明折叠区及主操作行。 */
+export function InputPane({
+  t,
+  language,
+  state,
+  variables,
+  maxInputChars,
+  running,
+  overLimit,
+  focusTooLong,
+  startable,
+  samplePills,
+  onInputChange,
+  onVariableChange,
+  onFocusBriefChange,
+  onPaste,
+  onClear,
+  onStart,
+  onStop,
+}: InputPaneProps): ReactNode {
+  const handleInputKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>): void => {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault()
+      onStart()
+    }
+  }
+
+  const customizedCount = variables.reduce((count, variable) => {
+    const current = state.variables[variable.name]
+    const defaultValue = localize(variable.defaultValue, language)
+    if (current !== undefined && current.trim() !== '' && current.trim() !== defaultValue) return count + 1
+    return count
+  }, 0)
+  const variablesSummary =
+    customizedCount > 0
+      ? t('variablesCustomizedSummary', { count: variables.length, customized: customizedCount })
+      : t('variablesSummary', { count: variables.length })
+  const maxFormatted = maxInputChars.toLocaleString('en-US')
+
+  return h(
+    'div',
+    { className: 'po-wb-left' },
+    h(
+      Panel,
+      { className: 'po-panel-input', labelledBy: 'po-input-label' },
+      h(PanelHead, { stamp: '01', title: t('inputLabel'), titleId: 'po-input-label' }),
+      h(
+        'div',
+        { className: overLimit ? 'po-textarea-shell po-is-over' : 'po-textarea-shell' },
+        h('textarea', {
+          id: 'po-input',
+          value: state.input,
+          rows: 8,
+          spellCheck: false,
+          placeholder: t('inputPlaceholder', { max: maxFormatted }),
+          'aria-invalid': overLimit ? true : undefined,
+          'aria-describedby': 'po-input-hint',
+          onChange: (event: ChangeEvent<HTMLTextAreaElement>) => onInputChange(event.currentTarget.value),
+          onKeyDown: handleInputKeyDown,
+        }),
+        h(
+          'div',
+          { className: 'po-field-foot' },
+          h(
+            'span',
+            { id: 'po-input-hint', className: overLimit ? 'po-counter po-over' : 'po-counter' },
+            t('inputHint', {
+              count: state.input.length.toLocaleString('en-US'),
+              max: maxFormatted,
+            }),
+          ),
+          overLimit
+            ? h(
+                'span',
+                { className: 'po-overhint', role: 'alert' },
+                t('inputOverHint', { over: (state.input.length - maxInputChars).toLocaleString('en-US') }),
+              )
+            : null,
+          h(
+            'span',
+            { className: 'po-pushright' },
+            h('button', { type: 'button', className: 'po-linkbtn', onClick: onPaste }, t('paste')),
+            h('button', { type: 'button', className: 'po-linkbtn', onClick: onClear, disabled: running }, t('clear')),
+          ),
+        ),
+      ),
+      state.input.length === 0 ? samplePills : null,
+      h(
+        Collapsible,
+        {
+          summary: [
+            t('variablesTitle'),
+            ' ',
+            ...variables.map((variable) => h('code', { key: variable.name }, `{{${variable.name}}}`)),
+          ],
+          meta: variablesSummary,
+        },
+        variables.map((variable) => {
+          const defaultValue = localize(variable.defaultValue, language)
+          return h(
+            'label',
+            { key: variable.name, className: 'po-mini-field' },
+            h('span', null, localize(variable.label, language)),
+            h('input', {
+              type: 'text',
+              className: 'po-mini-input',
+              value: state.variables[variable.name] ?? defaultValue,
+              onChange: (event: ChangeEvent<HTMLInputElement>) =>
+                onVariableChange(variable.name, event.currentTarget.value),
+            }),
+          )
+        }),
+      ),
+      h(
+        Collapsible,
+        { summary: t('focusLabel'), meta: t('focusMeta') },
+        h('textarea', {
+          value: state.focusBrief,
+          placeholder: t('focusPlaceholder'),
+          'aria-label': t('focusLabel'),
+          'aria-invalid': focusTooLong ? true : undefined,
+          onChange: (event: ChangeEvent<HTMLTextAreaElement>) => onFocusBriefChange(event.currentTarget.value),
+        }),
+        focusTooLong
+          ? h(
+              'span',
+              { className: 'po-overhint', role: 'alert' },
+              t('focusTooLong', { max: INPUT_LIMITS.maxFocusBriefChars }),
+            )
+          : null,
+      ),
+      h(
+        'div',
+        { className: 'po-actionrow' },
+        h(
+          Button,
+          {
+            variant: running ? 'danger' : 'primary',
+            size: 'lg',
+            onClick: running ? onStop : onStart,
+            disabled: !running && !startable,
+          },
+          running ? t('stop') : t('submit'),
+          running ? null : h('span', { className: 'po-kbd' }, 'Ctrl ↵'),
+        ),
+        h(Button, { variant: 'ghost', planned: true, disabled: true, title: t('plannedHint') }, t('evaluateOnly')),
+        h('span', { className: 'po-hint' }, running ? t('runningTitle') : t('defaultPathHint')),
+      ),
+    ),
+  )
+}

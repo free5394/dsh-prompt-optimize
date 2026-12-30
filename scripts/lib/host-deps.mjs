@@ -13,6 +13,7 @@ export const BROWSER_SHARED_MODULES = new Set([
 /** 本包可等待的官方浏览器插件行；这里只表示加载顺序，不是运行时导入。 */
 export const ALLOWED_CLIENT_INJECT = new Set([
   '@deepseek-ai/dsh-client-locale',
+  '@deepseek-ai/dsh-client-connection',
   '@deepseek-ai/dsh-client-ui-layout',
   '@deepseek-ai/dsh-client-ui-sidebar',
 ])

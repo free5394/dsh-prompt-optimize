@@ -35,7 +35,8 @@
       "inject": [
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-layout",
-        "@deepseek-ai/dsh-client-ui-sidebar"
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-connection"
       ]
     }
   },
@@ -61,6 +62,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.ts",
     "build": "node scripts/build.mjs",
+    "build:styles": "node scripts/build-styles.mjs",
+    "check:styles": "node scripts/build-styles.mjs --check",
     "check:host-deps": "node scripts/check-host-deps.mjs",
     "check:locale": "node scripts/check-locale-keys.mjs",
     "build:prototype": "node docs/dev/prototype-15/tools/build.mjs",
@@ -68,6 +71,7 @@
     "export:tokens": "node scripts/export-design-tokens.mjs",
     "probe:transport": "node scripts/probe-transport.mjs",
     "verify:host": "node scripts/verify-host.mjs",
+    "capture:host": "node scripts/capture-host.mjs",
     "ci": "node scripts/ci.mjs"
   }
 }

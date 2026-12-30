@@ -2,5 +2,6 @@ minimumReleaseAgeExclude:
   - '@deepseek-ai/cosmokit@1.11.0'
   - '@deepseek-ai/schemastery@3.21.0'
 verifyDepsBeforeRun: false
+pmOnFail: ignore
 allowBuilds:
   esbuild: true

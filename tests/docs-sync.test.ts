@@ -80,7 +80,7 @@ async function checkDocsSync(repository: string): Promise<string[]> {
   if (!toolLine || !same(code(toolLine), AGENT_TOOL_NAMES)) errors.push('README.md: Agent 工具名与导出常量不一致')
   if (!skillLine || !same(code(skillLine), SKILL_NAMES)) errors.push('README.md: Skill 名与导出常量不一致')
   const glossaryLine = lineWith(glossary, '规划中的 Agent 工具名')
-  if (!glossaryLine) errors.push('GLOSSARY.md: 缺少预留能力声明')
+  if (!glossaryLine) errors.push('GLOSSARY.md: 缺少能力名称声明')
   else {
     const [toolsPart = '', skillsPart = ''] = glossaryLine.split('；Skill 名')
     if (!same(code(toolsPart), AGENT_TOOL_NAMES)) errors.push('GLOSSARY.md: Agent 工具名与导出常量不一致')
@@ -140,7 +140,10 @@ async function checkDocsSync(repository: string): Promise<string[]> {
   }
 
   for (const file of await markdownFiles(repository)) {
-    if (!allowedDocs.has(file) && !file.startsWith('docs/dev/')) errors.push(`发现白名单外野生说明文档：${file}`)
+    if (!allowedDocs.has(file) && !file.startsWith('docs/dev/'))
+      errors.push(
+        `发现白名单外野生说明文档：${file}（允许：${[...allowedDocs].join('、')}、docs/dev/**；临时稿放 .tmp/，见 AGENTS.md 文档同更与快照纪律）`,
+      )
   }
   return errors
 }
@@ -153,6 +156,7 @@ async function fixture(): Promise<string> {
   }
   await cp(path.join(root, 'docs/evidence'), path.join(directory, 'docs/evidence'), { recursive: true })
   await mkdir(path.join(directory, 'docs/dev'), { recursive: true })
+  await mkdir(path.join(directory, 'src/client/primitives'), { recursive: true })
   await cp(path.join(root, 'docs/preview.svg'), path.join(directory, 'docs/preview.svg'))
   return directory
 }

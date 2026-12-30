@@ -4,36 +4,49 @@
 
 在 DeepSeek Harness 中建设 **Prompt Optimize & Evaluate / 提示词优化与评估**，侧栏短名 **Prompt Studio / 提示词工坊**。为优化、迭代与评估提供专注的工作空间，不偷换用户意图或未经请求触发额外模型调用。
 
-## 当前交付：M0
+## 当前交付：优化工作台
 
-- 宿主插件壳：主面板按 `prompt-studio` 分键，侧栏面板列表有同标识入口；中文/英文随宿主切换；顶层失败有壳内错误提示。
-- 对外配置键（四个）：`defaultMode`、`defaultTemplateId`、`maxInputChars`、`persistHistory`；默认值依次为 `user`、`builtin-optimize-user`、`20000`、`true`。本票只声明契约，修改表单与业务消费待后续票。
+- 工作台：提示词类型切换（用户/系统提示词）、内置模板选择（含搜索与各自记忆）、模型选择（跟随宿主目录与默认模型）、输入计数与超限拦截、变量与聚焦说明折叠区、空态 3 个零 Token 示例；流式输出正文与推理过程分离、停止、复制、错误重试；评估与对比页签置灰提示后续提供。
+- 内置模板：4 条（用户/系统各 2 条），中英双语、原创查重、证据与指令隔离；用户输入作为证据数据注入，不执行其中指令。
+- 服务端：宿主 LLM 流式网关（首 token/空闲/总超时、中止传播、稳定错误码与用量归一化）、受保护 SSE 路由（含 413 限额与流式字节计数）与目录 RPC（仅 owner 可读）。
+- 对外配置键（四个）：`defaultMode`、`defaultTemplateId`、`maxInputChars`、`persistHistory`；默认值依次为 `user`、`builtin-optimize-user`、`20000`、`true`。前三项已接入工作台与请求校验；历史持久化开关仍为契约，待后续票。
 - 包图标与 16:9 预览、双语详情页、四份活文档；接口与资源通过契约校验。
 - 打包产物已装入隔离的临时 profile 并在真实宿主 0.3.0-rc.5 中实测：侧栏「提示词工坊」入口与主面板挂载成功，宿主控制台无槽位崩溃或版本不兼容记录；客户端只从宿主加载 `react`。Desktop 未安装，其载体与 `streamBaseUrl` 行为列为未验项。
-- 优化、评估、历史与 Agent 工具待实现。
-- 预留 Agent 工具：`prompt_optimize`、`prompt_evaluate`。
-- 预留 Skill：`prompt-engineering-workflow`。
+- 历史与版本链、模板库与自定义模板、评估报告与模型对比、设置表单待后续票。
+- 预留 Agent 工具：`prompt_optimize`、`prompt_evaluate`（待 #11 交付）。
+- 预留 Skill：`prompt-engineering-workflow`（待 #11 交付）。
 
 ## 本地命令
 
 在仓库根目录执行；`pnpm install --frozen-lockfile` 安装开发工具。
 
-| 命令                    | 用途                                                                                                      |
-| ----------------------- | --------------------------------------------------------------------------------------------------------- |
-| `pnpm run ci`           | 八项门禁全跑（须带 `run`，避免命中 pnpm 内建的 `ci`）；入口会先清掉宿主注入的 `GIT_DIR`/`GIT_WORK_TREE`。 |
-| `pnpm format`           | 格式检查；`pnpm format:fix` 修复。                                                                        |
-| `pnpm lint`             | 静态检查。                                                                                                |
-| `pnpm typecheck`        | TypeScript 类型检查。                                                                                     |
-| `pnpm test`             | 前后端接缝与文档一致性测试。                                                                              |
-| `pnpm build`            | 双端构建、零生产依赖与体积门禁。                                                                          |
-| `pnpm check:host-deps`  | 宿主依赖白名单检查。                                                                                      |
-| `pnpm check:locale`     | 双语键与展示元数据检查。                                                                                  |
-| `pnpm build:prototype`  | 从原型源目录重新生成单文件原型 `index.html`。                                                             |
-| `pnpm verify:prototype` | 原型浏览器门禁：校验生成物与源一致，并跑 252 组合矩阵与交互断言；需本机 Chromium/Chrome。                 |
-| `pnpm export:tokens`    | 从实际 DSH 安装刷新令牌表。                                                                               |
-| `pnpm verify:host`      | 隔离 profile 打包安装与浏览器挂载实测；需 `DSH_PACKAGE_PATH`。                                            |
-| `pnpm probe:transport`  | 复测 Web 宿主上的 RPC 与两套 SSE 候选；需 `DSH_PACKAGE_PATH`。                                            |
+| 命令                    | 用途                                                                                                        |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `pnpm run ci`           | 九项门禁全跑（须带 `run`，避免命中 pnpm 内建的 `ci`）；入口会先清掉宿主注入的 `GIT_DIR`/`GIT_WORK_TREE`。   |
+| `pnpm format`           | 格式检查；`pnpm format:fix` 修复。                                                                          |
+| `pnpm lint`             | 静态检查。                                                                                                  |
+| `pnpm typecheck`        | TypeScript 类型检查。                                                                                       |
+| `pnpm test`             | 前后端接缝与文档一致性测试。                                                                                |
+| `pnpm build`            | 双端构建、零生产依赖与体积门禁。                                                                            |
+| `pnpm check:styles`     | 校验工作台样式与原型锁定样式一致；`pnpm build:styles` 重新生成。                                            |
+| `pnpm check:host-deps`  | 宿主依赖白名单检查。                                                                                        |
+| `pnpm check:locale`     | 双语键与展示元数据检查。                                                                                    |
+| `pnpm build:prototype`  | 从原型源目录重新生成单文件原型 `index.html`。                                                               |
+| `pnpm verify:prototype` | 原型浏览器门禁：校验生成物与源一致，并跑 252 组合矩阵与交互断言；需本机 Chromium/Chrome。                   |
+| `pnpm export:tokens`    | 从实际 DSH 安装刷新令牌表。                                                                                 |
+| `pnpm verify:host`      | 隔离 profile 打包安装与浏览器挂载实测；需 `DSH_PACKAGE_PATH`，自动发现 Playwright Chromium 与 root 无沙箱。 |
+| `pnpm capture:host`     | 重拍 `docs/evidence/workbench-*.png`（亮/暗 × 1280/390）；需 `DSH_PACKAGE_PATH`。                           |
+| `pnpm probe:transport`  | 复测 Web 宿主上的 RPC 与两套 SSE 候选；需 `DSH_PACKAGE_PATH`。                                              |
 
-需要本机真实宿主时，将 `DSH_PACKAGE_PATH` 指向已安装的 `@deepseek-ai/dsh`。传输探针只覆盖 Web，未安装 Desktop 时不会产出 Desktop 实测结果。Web 的挂载与传输证据分别保存在 [host-mount-web.json](./docs/evidence/host-mount-web.json) 与 [transport-web.json](./docs/evidence/transport-web.json)，结论与未验边界见 [架构决策 ADR-002](./docs/adr/0002-dual-transport-streaming.md)。
+## 前置条件
+
+运行真实宿主相关命令（`pnpm verify:host`、`pnpm capture:host`、`pnpm probe:transport`）前：
+
+- 将 `DSH_PACKAGE_PATH` 指向本机已安装的 `@deepseek-ai/dsh` 根目录（含 `package.json` 与 `lib/bin.js`）。
+- 浏览器脚本优先读取 `DSH_VERIFY_BROWSER`，否则自动探测系统路径与 Playwright 缓存；未找到时会打印已探测路径列表。
+- 仓库已在 `pnpm-workspace.yaml` 配置 `pmOnFail: ignore`，避免只读 store 下 pnpm 12 版本切换失败；临时命令行覆写使用 `pnpm_config_pm_on_fail=ignore`。
+- 当前环境未安装 Desktop 载体，上述探针与截图只覆盖 Web，不把 Web 结果当作 Desktop 实测。
+
+Web 的挂载与传输证据分别保存在 [host-mount-web.json](./docs/evidence/host-mount-web.json) 与 [transport-web.json](./docs/evidence/transport-web.json)，真实宿主工作台的亮/暗主题与 390px 窄屏截图保存在 [docs/evidence/](./docs/evidence/) 下的 `workbench-*.png`，结论与未验边界见 [架构决策 ADR-002](./docs/adr/0002-dual-transport-streaming.md)。
 
 导航：[设计规范](./DESIGN.md) · [术语](./GLOSSARY.md) · [架构与决策](./docs/architecture.md) · [开发记录](./docs/dev/)。
