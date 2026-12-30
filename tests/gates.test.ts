@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -211,4 +211,13 @@ test('CI 环境把祖先 node_modules/.bin 前置到 PATH，供 worktree 复用�
   } finally {
     await rm(fixture, { recursive: true, force: true })
   }
+})
+
+test('CI 检出完整提交历史，证据门禁才能校验提交与树对象', async () => {
+  const workflow = await readFile(path.join(root, '.github/workflows/ci.yml'), 'utf8')
+  assert.match(
+    workflow,
+    /uses:\s*actions\/checkout@v7\s*\n\s*with:\s*\n(?:\s*#.*\n)*\s*fetch-depth:\s*0\b/,
+    'checkout 步骤必须设置 fetch-depth: 0，浅克隆会缺少证据引用的提交与树对象',
+  )
 })
