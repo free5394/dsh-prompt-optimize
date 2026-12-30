@@ -50,66 +50,33 @@ try {
       const close = dialogs.flatMap((dialog) => [...dialog.querySelectorAll('button')]).find((button) => {
         const label = button.getAttribute('aria-label') ?? ''
         const text = norm(button.textContent)
-        return (
-          label.includes('关闭') ||
-          label.toLowerCase().includes('close') ||
-          text === '×' ||
-          text === '✕' ||
-          text === 'Close' ||
-          (!text && Boolean(button.querySelector('svg')))
-        )
+        return label.includes('关闭') || label.toLowerCase().includes('close') || text === '×' || text === '✕' || text === 'Close'
       })
       if (close) { close.click(); clicked = true; continue }
       break
     }
-    // 兜底：若「开始使用」弹窗未使用 role="dialog"，按文案定位容器并点击纯图标关闭按钮。
-    if (!clicked && document.body.innerText.includes('添加 API Key')) {
-      const host = [...document.querySelectorAll('div, section')].find(
-        (el) => el.innerText?.includes('开始使用') && el.innerText?.includes('添加 API Key') && el.querySelectorAll('button').length >= 2,
-      )
-      const iconClose = host
-        ? [...host.querySelectorAll('button')].find((button) => !norm(button.textContent) && Boolean(button.querySelector('svg')))
-        : undefined
-      if (iconClose) {
-        iconClose.click()
-        clicked = true
-      }
-    }
     return clicked
   })()`
-  for (let round = 0; round < 8; round++) {
-    await session.evaluate(dismissModals)
-    await session.cdp.send('Input.dispatchKeyEvent', {
-      type: 'keyDown',
-      key: 'Escape',
-      code: 'Escape',
-      windowsVirtualKeyCode: 27,
-      nativeVirtualKeyCode: 27,
-    })
-    await session.cdp.send('Input.dispatchKeyEvent', {
-      type: 'keyUp',
-      key: 'Escape',
-      code: 'Escape',
-      windowsVirtualKeyCode: 27,
-      nativeVirtualKeyCode: 27,
-    })
-    await sleep(600)
-    const blocked = await session.evaluate(
-      `document.querySelectorAll('[role="dialog"], dialog').length > 0 || document.body.innerText.includes('添加 API Key')`,
-    )
-    if (!blocked && round >= 2) break
+  const clearDialogs = async (maxRounds = 6) => {
+    for (let round = 0; round < maxRounds; round++) {
+      const count = await session.evaluate(`document.querySelectorAll('[role="dialog"], dialog').length`)
+      if (count === 0) return
+      await session.evaluate(dismissModals)
+      await sleep(300)
+    }
+    const remaining = await session.evaluate(`document.querySelectorAll('[role="dialog"], dialog').length`)
+    if (remaining > 0) throw new Error(`宿主首启弹窗未能关闭（剩余 ${remaining} 个），停止截图以免产出被遮挡证据`)
   }
-  const stillBlocked = await session.evaluate(
-    `document.querySelectorAll('[role="dialog"], dialog').length > 0 || document.body.innerText.includes('添加 API Key')`,
-  )
-  if (stillBlocked) throw new Error('宿主首启弹窗未能关闭，停止截图以免产出被遮挡的证据')
+  await clearDialogs(6)
   const toastDeadline = Date.now() + 6000
   while (Date.now() < toastDeadline) {
     const toastVisible = await session.evaluate(`document.body.innerText.includes('无法创建默认工作区')`)
     if (!toastVisible) break
     await sleep(300)
   }
-  await sleep(300)
+  // 等待异步 account.view 就绪后可能延迟挂载的「开始使用」登录弹窗。
+  await sleep(1500)
+  await clearDialogs(6)
 
   const shots = [
     { name: 'workbench-light-1280.png', width: 1280, height: 900, dark: false, fullPage: false },
@@ -156,6 +123,7 @@ try {
         clip: { x: 0, y: 0, width: shot.width, height: fullHeight, scale: 1 },
       }
     }
+    await clearDialogs(6)
     const { data } = await session.cdp.send('Page.captureScreenshot', params)
     const target = join(outDir, shot.name)
     await writeFile(target, Buffer.from(data, 'base64'))
