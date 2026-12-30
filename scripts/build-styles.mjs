@@ -104,7 +104,7 @@ const base = `.po-root {
 .po-root :focus-visible { outline: 2px solid var(--dsw-alias-border-selected); outline-offset: 2px; }
 .po-root code, .po-root kbd { font-family: var(--ps-mono); }
 .po-root button { cursor: pointer; }
-.po-root button, .po-root input, .po-root select, .po-root textarea { font: inherit; color: inherit; }
+:where(.po-root) :where(button, input, select, textarea) { font: inherit; color: inherit; }
 .po-root a { color: inherit; }
 .po-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .po-scroll-body { min-height: 100%; }
