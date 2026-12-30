@@ -1,6 +1,11 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-30T13:39:19.164Z",
+  "generatedAt": "2026-12-30T14:30:20.877Z",
+  "script": "scripts/capture-host-chain.mjs",
+  "command": "pnpm run capture:host:chain",
+  "commit": "324ef0e2851ecefd7fae0bff9c5d5fa3e29da7c4b5da2fb9f174d4f98bb20e4d",
+  "tree": "d92720c41354571aad42b492e77ad50525c28690139bf92af7c363c3c30da625",
+  "worktreeDirty": false,
   "hostVersion": "0.3.0-rc.5",
   "runtime": "Web（独立临时 DSH_HOME + 打包产物 + 本地 mock SSE 模型后端）",
   "modelBackend": "本地 mock SSE（不发真实模型请求；驱动同一套客户端流式协议）",
