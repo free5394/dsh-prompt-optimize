@@ -258,7 +258,7 @@ test('TEMPLATES 与 TEMPLATE_META 全字段一致且五条模板均包含 E3 防
   }
 })
 
-test('五条内置模板与彼此、与语料都无原创性重合（AGPL 门禁）', () => {
+test('内置 5 模板互查与查重阈值算法验证（AGPL 门禁）', () => {
   const entries = TEMPLATES.flatMap((template) => [
     { id: `${template.id}:zh`, text: template.body.zh },
     { id: `${template.id}:en`, text: template.body.en },

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import path from 'node:path'
@@ -227,7 +227,7 @@ let e2eOrigin = ''
 let e2eBundle = ''
 let streamCalls = 0
 let lastStreamBody: Record<string, unknown> | null = null
-let streamMode: 'normal' | 'slow-abortable' = 'normal'
+let streamMode: 'normal' | 'slow-abortable' | 'slow-empty' = 'normal'
 let lastUpstreamAborted = false
 let releaseSlowStream: (() => void) | null = null
 
@@ -323,6 +323,18 @@ async function ensureE2eEnv(): Promise<{ browser: Browser; origin: string }> {
                   releaseSlowStream = resolve
                   setTimeout(resolve, 5000)
                 })
+              },
+            }
+          }
+          // 空中断：先挂起、不产出任何正文，用于验证停止后不产生碎片版本。
+          if (streamMode === 'slow-empty') {
+            return {
+              async *[Symbol.asyncIterator]() {
+                await new Promise<void>((resolve) => {
+                  releaseSlowStream = resolve
+                  setTimeout(resolve, 5000)
+                })
+                yield* []
               },
             }
           }
@@ -734,5 +746,123 @@ test('E2E: 定向迭代生成 v2、版本回切、手工微调、Diff、v6 上�
     assert.equal(await nodes.nth(2).getAttribute('aria-label'), 'v2 · 迭代')
   } finally {
     await page.close()
+  }
+})
+
+test('E2E: 空中断不产生碎片版本，有内容中断保留 aborted 版本并可继续迭代', async () => {
+  const { browser, origin } = await ensureE2eEnv()
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  page.setDefaultTimeout(4000)
+  try {
+    // 1. 空中断：尚未产出任何正文即停止，不创建版本，只留空态提示。
+    streamMode = 'slow-empty'
+    await page.goto(`${origin}/?scenario=normal`)
+    await page.locator('#po-input').fill('帮我写周报')
+    await page.getByRole('button', { name: /开始优化/ }).click()
+    await page.waitForSelector('.po-streamtext')
+    await page.getByRole('button', { name: '停止' }).click()
+    await page.waitForFunction(() => document.body.innerText.includes('未产生内容，未创建版本'))
+    assert.equal(await page.locator('.po-vnode').count(), 0)
+    assert.equal(await page.locator('.po-verline').count(), 0)
+    assert.equal(await page.getByRole('button', { name: /开始优化/ }).isEnabled(), true)
+
+    // 2. 有内容中断：保留 aborted 版本并标注中断，回切后横幅随版本展示，仍可继续迭代。
+    streamMode = 'slow-abortable'
+    await page.goto(`${origin}/?scenario=normal`)
+    await page.locator('#po-input').fill('帮我写周报')
+    await page.getByRole('button', { name: /开始优化/ }).click()
+    await page.waitForFunction(() => document.querySelector('.po-streamtext')?.textContent?.includes('部分已生成正文'))
+    await page.getByRole('button', { name: '停止' }).click()
+    await page.waitForSelector('.po-verline')
+    const nodes = page.locator('.po-verline .po-vnode')
+    assert.equal(await nodes.count(), 2)
+    assert.ok((await nodes.nth(1).getAttribute('aria-label'))?.includes('已中断'))
+    await page.waitForFunction(() => document.body.innerText.includes('已中断'))
+    assert.ok((await page.locator('.po-resulttext').textContent())?.includes('部分已生成正文'))
+    // 有内容的中断可继续迭代：以中断正文为基准生成 v2，中断横幅随旧版本离开而消失。
+    streamMode = 'normal'
+    await page.locator('.po-iterinput').fill('在此基础上继续完善')
+    await page.getByRole('button', { name: '继续优化', exact: true }).click()
+    await page.waitForFunction(() => document.querySelectorAll('.po-verline .po-vnode').length === 3)
+    assert.equal((await page.locator('.po-resulttext').textContent())?.trim(), '迭代后的第二版结果')
+    assert.equal(lastStreamBody?.input, '部分已生成正文')
+    // 回切到中断版本，横幅重新出现。
+    await nodes.nth(1).click()
+    await page.waitForFunction(() => document.body.innerText.includes('已中断'))
+  } finally {
+    streamMode = 'normal'
+    await page.close()
+  }
+})
+
+test('E2E: 微调后直接迭代以生效文本为基准，Ctrl+Z 撤销微调，富文本粘贴净化为纯文本', async () => {
+  const { browser, origin } = await ensureE2eEnv()
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  page.setDefaultTimeout(4000)
+  try {
+    streamMode = 'normal'
+    await page.goto(`${origin}/?scenario=normal`)
+    await page.locator('#po-input').fill('帮我写周报')
+    await page.getByRole('button', { name: /开始优化/ }).click()
+    await page.waitForSelector('.po-verline')
+    const nodes = page.locator('.po-verline .po-vnode')
+    const editArea = page.locator('.po-resulttext')
+
+    // 1. 微调后不重置，直接迭代：请求以微调后的生效文本为 input（AC3）。
+    await editArea.fill('你好最终改写结果（微调版）')
+    await editArea.blur()
+    await page.waitForSelector('.po-editbanner')
+    await page.locator('.po-iterinput').fill('沿用微调后的写法')
+    await page.getByRole('button', { name: '继续优化', exact: true }).click()
+    await page.waitForFunction(() => document.querySelectorAll('.po-verline .po-vnode').length === 3)
+    assert.equal(lastStreamBody?.input, '你好最终改写结果（微调版）')
+    assert.equal((await page.locator('.po-resulttext').textContent())?.trim(), '迭代后的第二版结果')
+
+    // 2. 非编辑态 Ctrl+Z：把已微调版本重置回生成原文（原型 reset-v1 的键盘等价）。
+    await editArea.fill('迭代后的第二版结果（微调后撤销）')
+    await editArea.blur()
+    await page.waitForSelector('.po-editbanner')
+    await page.locator('.po-varstate').click()
+    await page.keyboard.press('Control+z')
+    await page.waitForFunction(() => !document.querySelector('.po-editbanner'))
+    assert.equal((await page.locator('.po-resulttext').textContent())?.trim(), '迭代后的第二版结果')
+    assert.equal(await nodes.nth(2).getAttribute('aria-label'), 'v2 · 迭代')
+
+    // 3. 富文本粘贴：只取 text/plain，插入纯文本，不生成任何标记（AC5）。
+    await editArea.focus()
+    await page.evaluate(() => {
+      const el = document.querySelector('.po-resulttext') as HTMLElement
+      const data = new DataTransfer()
+      data.setData('text/plain', '纯文本粘贴')
+      data.setData('text/html', '<b>粗体注入</b>')
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+    })
+    await page.waitForFunction(() =>
+      (document.querySelector('.po-resulttext')?.textContent ?? '').includes('纯文本粘贴'),
+    )
+    assert.equal(await page.locator('.po-resulttext b').count(), 0)
+    assert.equal(
+      await page
+        .locator('.po-resulttext')
+        .innerText()
+        .then((t) => t.includes('粗体注入')),
+      false,
+    )
+    await editArea.blur()
+    await page.waitForSelector('.po-editbanner')
+    assert.equal(await nodes.count(), 3)
+  } finally {
+    await page.close()
+  }
+})
+
+test('src/client 全量源码零 dangerouslySetInnerHTML / innerHTML（微调高亮只构建文本节点）', () => {
+  const dir = path.join(root, 'src/client')
+  const files = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((file) => /\.(ts|tsx)$/.test(file))
+  assert.ok(files.length > 0, 'src/client 下应存在源码文件')
+  for (const file of files) {
+    const source = readFileSync(path.join(dir, file), 'utf8')
+    assert.equal(/dangerouslySetInnerHTML/.test(source), false, `${file} 不得使用 dangerouslySetInnerHTML`)
+    assert.equal(/\.innerHTML\b/.test(source), false, `${file} 不得写入 innerHTML`)
   }
 })
