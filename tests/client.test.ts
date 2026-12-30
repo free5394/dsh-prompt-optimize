@@ -397,6 +397,16 @@ async function ensureE2eEnv(): Promise<{ browser: Browser; origin: string }> {
   return { browser: e2eBrowser, origin: e2eOrigin }
 }
 
+/** 轮询等待浏览器到测试服务端的异步信号（如断开连接）到达，避免同步断言竞态。 */
+async function waitUntil(predicate: () => boolean, timeoutMs = 2000): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs
+  while (!predicate()) {
+    if (Date.now() >= deadline) return false
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  return true
+}
+
 after(async () => {
   await e2eBrowser?.close()
   if (e2eServer) await new Promise<void>((resolve) => e2eServer!.close(() => resolve()))
@@ -519,7 +529,7 @@ test('E2E: 完整流式闭环（思考折叠不被复制强行合上）、超限
     await page.getByRole('button', { name: '停止' }).click()
     await page.waitForSelector('.po-banner-warn')
     await page.waitForFunction(() => (document.querySelector('.po-panefoot')?.textContent ?? '').includes('首字'))
-    assert.equal(lastUpstreamAborted, true)
+    assert.equal(await waitUntil(() => lastUpstreamAborted), true, '停止后服务端应中止上游请求')
     assert.ok((await page.locator('.po-resulttext').textContent())?.includes('部分已生成正文'))
 
     // 5. 目录失败展示脱敏原因横幅，但不阻断优化
