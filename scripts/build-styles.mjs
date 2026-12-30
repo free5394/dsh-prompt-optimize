@@ -1,7 +1,8 @@
 /** 从 docs/dev/prototype-15 的锁定样式生成 src/client/styles.ts；--check 只比对不改文件。 */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
+import { format, resolveConfig } from 'prettier'
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const from = (relative) => join(repository, relative)
@@ -179,15 +180,18 @@ css = css.replace(/animation: blink 1s/g, 'animation: po-blink 1s').replace(/@ke
 css = css.replace('  .po-opt-template-btn { min-width: 0; }', '  .po-controlbar .po-opt-template-btn { min-width: 0; }')
 const ts = `/** 工作台样式：仅使用宿主导出的 --dsw-alias-* 令牌与本地刻度；所有类名以 po- 前缀隔离。 */\nexport const styles = ${JSON.stringify(css)}\n`
 const outFile = from('src/client/styles.ts')
+// 生成物按仓库 prettier 规则排版：避免 build:styles 刚写完、format --check 就失败。
+const prettierConfig = await resolveConfig(outFile)
+const formatted = await format(ts, { ...prettierConfig, parser: 'typescript' })
 if (process.argv.includes('--check')) {
-  const current = existsSync(outFile) ? (await import(pathToFileURL(outFile).href)).styles : undefined
-  if (current !== css) {
+  const current = existsSync(outFile) ? readFileSync(outFile, 'utf8') : undefined
+  if (current !== formatted) {
     console.error(
       'src/client/styles.ts 与 docs/dev/prototype-15/src/styles.css 及 src/client/workbench/extra-styles.css 不一致，请运行 pnpm build:styles',
     )
     process.exitCode = 1
   } else console.log('styles.ts 与原型一致')
 } else {
-  writeFileSync(outFile, ts)
+  writeFileSync(outFile, formatted)
   console.log('bytes', Buffer.byteLength(css))
 }
