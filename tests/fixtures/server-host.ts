@@ -30,8 +30,7 @@ export type ServerHostContext = {
     fetch: { register(route: RegisteredFetchRoute): () => void }
     rpc: { handle(channel: string, handler: RegisteredRpcHandler['handler']): () => void }
   }
-  tools: { register(tool: { name: string }): () => void }
-  skills: { register(skill: { name: string }): void }
+  webServer: Record<string, unknown>
   llm: {
     listProviders(): readonly { id: string; name?: string }[]
     listModels(provider: string): Promise<readonly { id: string; name?: string }[]>
@@ -44,8 +43,6 @@ export type ServerHost = {
   config: PromptOptimizeConfig
   readonly fetchRoutes: RegisteredFetchRoute[]
   readonly rpcHandlers: RegisteredRpcHandler[]
-  readonly tools: string[]
-  readonly skills: string[]
   readonly applyCount: number
   /** 宿主加载器入口：用同一个 ctx/config 引用调用一次 apply。 */
   load(): void
@@ -61,8 +58,6 @@ export function createServerHost(overrides: ServerHostOverrides = {}, options: S
   const cleanups: (() => void)[] = []
   const fetchRoutes: RegisteredFetchRoute[] = []
   const rpcHandlers: RegisteredRpcHandler[] = []
-  const tools: string[] = []
-  const skills: string[] = []
   const ctx: ServerHostContext = {
     on(event, listener) {
       if (event === 'dispose') listeners.add(listener)
@@ -93,20 +88,7 @@ export function createServerHost(overrides: ServerHostOverrides = {}, options: S
         },
       },
     },
-    tools: {
-      register(tool) {
-        tools.push(tool.name)
-        return () => {
-          const index = tools.indexOf(tool.name)
-          if (index !== -1) tools.splice(index, 1)
-        }
-      },
-    },
-    skills: {
-      register(skill) {
-        skills.push(skill.name)
-      },
-    },
+    webServer: {},
     llm: {
       listProviders: () => [],
       listModels: async () => [],
@@ -120,8 +102,6 @@ export function createServerHost(overrides: ServerHostOverrides = {}, options: S
     config,
     fetchRoutes,
     rpcHandlers,
-    tools,
-    skills,
     get applyCount() {
       return applyCount
     },

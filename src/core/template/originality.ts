@@ -4,6 +4,7 @@ export type OriginalityEntry = { id: string; text: string }
 export type OriginalityOverlap = {
   kind: 'cjk' | 'en'
   sample: string
+  entryId: string
   sourceId: string
 }
 
@@ -14,7 +15,11 @@ export class OriginalityError extends Error {
   readonly overlaps: OriginalityOverlap[]
 
   constructor(overlaps: OriginalityOverlap[]) {
-    super(`Originality violation: ${overlaps.map((overlap) => `${overlap.kind}:${overlap.sample}`).join(', ')}`)
+    super(
+      `模板原创性校验未通过：${overlaps
+        .map((overlap) => `${overlap.entryId} 与 ${overlap.sourceId}（${overlap.kind}：${overlap.sample}）`)
+        .join('；')}`,
+    )
     this.name = 'OriginalityError'
     this.overlaps = overlaps
   }
@@ -22,7 +27,9 @@ export class OriginalityError extends Error {
 
 function cjkWindows(text: string): Set<string> {
   const windows = new Set<string>()
-  for (const run of text.match(/[\u4e00-\u9fff]+/g) ?? []) {
+  // 先剥离空白与标点/符号，再提取连续汉字滑窗，避免插入标点绕过查重门禁。
+  const stripped = text.replace(/[\s\p{P}\p{S}]+/gu, '')
+  for (const run of stripped.match(/[\u4e00-\u9fff]+/g) ?? []) {
     for (let index = 0; index + CJK_WINDOW <= run.length; index += 1) {
       windows.add(run.slice(index, index + CJK_WINDOW))
     }
@@ -48,7 +55,7 @@ function overlapsBetween(candidate: OriginalityEntry, other: OriginalityEntry): 
   const otherCjk = cjkWindows(other.text)
   for (const sample of candidateCjk) {
     if (otherCjk.has(sample)) {
-      overlaps.push({ kind: 'cjk', sample, sourceId: other.id })
+      overlaps.push({ kind: 'cjk', sample, entryId: candidate.id, sourceId: other.id })
       break
     }
   }
@@ -56,7 +63,7 @@ function overlapsBetween(candidate: OriginalityEntry, other: OriginalityEntry): 
   const otherEn = enWindows(other.text)
   for (const sample of candidateEn) {
     if (otherEn.has(sample)) {
-      overlaps.push({ kind: 'en', sample, sourceId: other.id })
+      overlaps.push({ kind: 'en', sample, entryId: candidate.id, sourceId: other.id })
       break
     }
   }
@@ -71,9 +78,11 @@ export function findOriginalityViolations(
   const overlaps: OriginalityOverlap[] = []
   for (const entry of entries) {
     for (const other of corpus) overlaps.push(...overlapsBetween(entry, other))
-    for (const peer of entries) {
-      if (peer.id === entry.id) continue
-      overlaps.push(...overlapsBetween(entry, peer))
+  }
+  // 同批条目仅做单向 i < j 互查，避免同一对重合被重复上报两次。
+  for (let i = 0; i < entries.length; i += 1) {
+    for (let j = i + 1; j < entries.length; j += 1) {
+      overlaps.push(...overlapsBetween(entries[i]!, entries[j]!))
     }
   }
   return overlaps

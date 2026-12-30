@@ -7,9 +7,10 @@ import {
   type PluginConfig,
   type PromptMode,
 } from '../shared/contract.ts'
+import { findTemplate } from './templates.ts'
 
-const MAX_INPUT_FLOOR = 100
-const MAX_INPUT_CEILING = 200_000
+export const MAX_INPUT_FLOOR = 100
+export const MAX_INPUT_CEILING = 200_000
 
 function isPromptMode(value: unknown): value is PromptMode {
   return typeof value === 'string' && (PROMPT_MODES as readonly string[]).includes(value)
@@ -34,10 +35,9 @@ export function resolveConfig(raw: unknown): PluginConfig {
   const rawMode = readField(input, 'defaultMode')
   const defaultMode: PromptMode = isPromptMode(rawMode) ? rawMode : CONFIG_DEFAULTS.defaultMode
   const rawTemplate = readField(input, 'defaultTemplateId')
-  let defaultTemplateId: string = isTemplateId(rawTemplate)
-    ? (rawTemplate as string)
-    : DEFAULT_TEMPLATE_BY_MODE[defaultMode]
-  if (!isTemplateId(defaultTemplateId)) defaultTemplateId = DEFAULT_TEMPLATE_BY_MODE[defaultMode]
+  const candidate = isTemplateId(rawTemplate) ? findTemplate(rawTemplate as string) : undefined
+  const defaultTemplateId =
+    candidate && candidate.mode === defaultMode ? candidate.id : DEFAULT_TEMPLATE_BY_MODE[defaultMode]
   const rawMax = readField(input, 'maxInputChars')
   const maxInputChars =
     typeof rawMax === 'number' && Number.isInteger(rawMax) && rawMax >= MAX_INPUT_FLOOR && rawMax <= MAX_INPUT_CEILING

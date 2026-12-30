@@ -32,25 +32,25 @@ export function extractPlaceholders(text: string): string[] {
 export function validateTemplateDefinition(template: TemplateDefinition): void {
   const names = new Set<string>()
   for (const variable of template.variables) {
-    if (!VARIABLE_NAME_PATTERN.test(variable.name)) throw new Error(`invalid variable name: ${variable.name}`)
+    if (!VARIABLE_NAME_PATTERN.test(variable.name)) throw new Error(`非法变量名：${variable.name}`)
     if ((RESERVED_VARIABLE_NAMES as readonly string[]).includes(variable.name)) {
-      throw new Error(`reserved variable name: ${variable.name}`)
+      throw new Error(`保留变量名不可用于模板：${variable.name}`)
     }
-    if (names.has(variable.name)) throw new Error(`duplicate variable: ${variable.name}`)
+    if (names.has(variable.name)) throw new Error(`重复声明变量：${variable.name}`)
     if (!variable.defaultValue.zh.trim() || !variable.defaultValue.en.trim()) {
-      throw new Error(`missing default value: ${variable.name}`)
+      throw new Error(`变量缺少中英文默认值：${variable.name}`)
     }
     names.add(variable.name)
   }
   for (const language of ['zh', 'en'] as const) {
     const body = template.body[language]
-    if (!body.trim()) throw new Error(`empty template body: ${template.id}/${language}`)
+    if (!body.trim()) throw new Error(`模板正文不能为空：${template.id}/${language}`)
     const placeholders = new Set(extractPlaceholders(body))
     for (const name of placeholders) {
-      if (!names.has(name)) throw new Error(`undeclared placeholder ${name} in ${template.id}/${language}`)
+      if (!names.has(name)) throw new Error(`模板 ${template.id}/${language} 含未声明占位符：${name}`)
     }
     for (const name of names) {
-      if (!placeholders.has(name)) throw new Error(`unused variable ${name} in ${template.id}/${language}`)
+      if (!placeholders.has(name)) throw new Error(`模板 ${template.id}/${language} 存在未使用的变量：${name}`)
     }
   }
 }
@@ -100,17 +100,4 @@ export function buildEvidenceBlock(input: string, focusBrief: string): string {
     return '\\u0026'
   })
   return `<evidence>\n${escaped}\n</evidence>`
-}
-
-export type PromptMessage = {
-  role: 'system' | 'user'
-  content: Array<{ type: 'text'; text: string }>
-}
-
-/** 组装发给 LLM 的两条消息：模板指令作 system，待优化提示词作 user。 */
-export function buildMessages(renderedTemplate: string, evidence: string): PromptMessage[] {
-  return [
-    { role: 'system', content: [{ type: 'text', text: renderedTemplate }] },
-    { role: 'user', content: [{ type: 'text', text: evidence }] },
-  ]
 }

@@ -22,16 +22,9 @@ import {
   resolveLanguage,
 } from '../src/server/routes.ts'
 import {
-  createTools,
-  installToolsAndSkill,
-  PROMPT_EVALUATE_TOOL,
-  PROMPT_OPTIMIZE_TOOL,
-  PROMPT_STUDIO_SKILL,
-  type HostToolDefinition,
-} from '../src/server/tools.ts'
-import {
   CONFIG_DEFAULTS,
   ERROR_CODES,
+  INPUT_LIMITS,
   RPC_CHANNEL,
   RPC_ENDPOINT_CATALOG,
   STREAM_ROUTE_PATH,
@@ -98,16 +91,6 @@ const errorCode = (event: StreamEvent | undefined): string => (event?.type === '
 
 const neverEnds = (): AsyncIterable<HostStreamChunk> => ({
   [Symbol.asyncIterator]: () => ({ next: () => new Promise<IteratorResult<HostStreamChunk>>(() => {}) }),
-})
-
-const abortableNeverEnds = (options: Record<string, unknown>): AsyncIterable<HostStreamChunk> => ({
-  [Symbol.asyncIterator]: () => ({
-    next: () =>
-      new Promise<IteratorResult<HostStreamChunk>>((_resolve, reject) => {
-        const signal = options.signal as AbortSignal
-        signal.addEventListener('abort', () => reject(new Error('aborted by signal')), { once: true })
-      }),
-  }),
 })
 
 function makeRequest(body: string, headers: Record<string, string> = {}): Request {
@@ -271,15 +254,44 @@ test('客户端中止立即终止上游并产出 done(stopped)', async () => {
   }
 })
 
-test('首 token 超时触发上游中止并返回 PROVIDER_TIMEOUT（故障注入）', async () => {
-  const llm = createLlm({ streamFactory: () => neverEnds() })
-  const deps: GatewayDeps = { llm, timeouts: { firstTokenMs: 10, idleMs: 1000, totalMs: 1000 } }
+test('首 token 超时与流中空闲超时均中止上游并返回 PROVIDER_TIMEOUT（未知 chunk 不重置空闲）', async () => {
+  let firstTokenSignal: AbortSignal | undefined
+  const llm = createLlm({
+    streamFactory: (options) => {
+      firstTokenSignal = options.signal as AbortSignal
+      return neverEnds()
+    },
+  })
+  const deps: GatewayDeps = { llm, timeouts: { firstTokenMs: 20, idleMs: 1000, totalMs: 1000 } }
   const events = await collect(streamOptimization(deps, makeParams()))
   assert.deepEqual(
     events.map((event) => event.type),
     ['meta', 'error'],
   )
   assert.equal(errorCode(events[1]), ERROR_CODES.providerTimeout)
+  assert.equal(firstTokenSignal?.aborted, true)
+
+  // 中间收到未知非内容 chunk 不得重置空闲定时器
+  let idleSignal: AbortSignal | undefined
+  const idleLlm = createLlm({
+    streamFactory: (options) => {
+      idleSignal = options.signal as AbortSignal
+      return {
+        async *[Symbol.asyncIterator]() {
+          yield { type: 'text-delta', text: '开头' }
+          for (;;) {
+            await new Promise((resolve) => setTimeout(resolve, 10))
+            yield { type: 'heartbeat-unknown' }
+          }
+        },
+      }
+    },
+  })
+  const idleEvents = await collect(
+    streamOptimization({ llm: idleLlm, timeouts: { firstTokenMs: 200, idleMs: 35, totalMs: 1000 } }, makeParams()),
+  )
+  assert.equal(errorCode(idleEvents.at(-1)), ERROR_CODES.providerTimeout)
+  assert.equal(idleSignal?.aborted, true)
 })
 
 test('总超时与供应商错误映射为稳定错误码，finish aborted 视作停止', async () => {
@@ -357,19 +369,53 @@ test('语言解析优先显式字段，其次 Accept-Language，默认中文', (
   assert.equal(resolveLanguage('fr', 'en'), 'en')
 })
 
-test('请求体读取拒绝非法 JSON、非对象与超限请求', async () => {
+test('请求体读取拒绝非法 JSON、非对象与超限请求（超限返 413 且提前取消流）', async () => {
   await assert.rejects(
     () => readJsonBody(makeRequest('not-json'), 100),
-    (error: unknown) => error instanceof PromptError && error.code === 'INVALID_REQUEST',
+    (error: unknown) => error instanceof PromptError && error.code === 'INVALID_REQUEST' && error.status === 400,
   )
   await assert.rejects(
     () => readJsonBody(makeRequest('[1,2]'), 100),
-    (error: unknown) => error instanceof PromptError && error.code === 'INVALID_REQUEST',
+    (error: unknown) => error instanceof PromptError && error.code === 'INVALID_REQUEST' && error.status === 400,
   )
   await assert.rejects(
     () => readJsonBody(makeRequest(JSON.stringify({ input: 'x'.repeat(100) })), 20),
-    (error: unknown) => error instanceof PromptError && error.code === 'INVALID_REQUEST',
+    (error: unknown) => error instanceof PromptError && error.code === 'PAYLOAD_TOO_LARGE' && error.status === 413,
   )
+  // 无 Content-Length 的分块流在累计超限后立即 cancel，不读完后续块
+  let pulled = 0
+  let cancelled = false
+  const encoder = new TextEncoder()
+  const chunked = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      pulled += 1
+      if (pulled > 10) {
+        controller.close()
+        return
+      }
+      controller.enqueue(encoder.encode('a'.repeat(100 * 1024)))
+    },
+    cancel() {
+      cancelled = true
+    },
+  })
+  const handler = createStreamHandler(
+    { llm: createLlm(), defaultModel: { currentSelection: () => ({ provider: 'deepseek', model: 'chat' }) } },
+    () => baseConfig,
+  )
+  const overStream = await handler(
+    new Request(`http://localhost${STREAM_ROUTE_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: chunked,
+      // Node Request 接受 ReadableStream body 时需要 duplex: 'half'
+      duplex: 'half',
+    } as RequestInit),
+  )
+  assert.equal(overStream.status, 413)
+  assert.deepEqual(await overStream.json(), { error: { code: 'PAYLOAD_TOO_LARGE' } })
+  assert.equal(cancelled, true)
+  assert.ok(pulled <= Math.ceil(INPUT_LIMITS.maxRequestBodyBytes / (100 * 1024)) + 1)
   assert.deepEqual(await readJsonBody(makeRequest(JSON.stringify({ input: 'ok' })), 100), { input: 'ok' })
 })
 
@@ -496,7 +542,42 @@ test('客户端断开流连接时请求信号中止上游生成', async () => {
   assert.ok(text.includes('"stopped":true'))
 })
 
-test('插件入口注册流路由、目录 RPC、两个工具与技能，并强制 owner 校验', async () => {
+test('客户端取消 SSE 响应流时立即中止上游请求信号', async () => {
+  let upstreamSignal: AbortSignal | undefined
+  const llm = createLlm({
+    streamFactory: (options) => {
+      upstreamSignal = options.signal as AbortSignal
+      return {
+        async *[Symbol.asyncIterator]() {
+          yield { type: 'text-delta', text: '开始' }
+          await new Promise<void>((resolve) => {
+            upstreamSignal?.addEventListener('abort', () => resolve(), { once: true })
+          })
+        },
+      }
+    },
+  })
+  const deps: GatewayDeps = {
+    llm,
+    defaultModel: { currentSelection: () => ({ provider: 'deepseek', model: 'chat' }) },
+  }
+  const handler = createStreamHandler(deps, () => baseConfig)
+  const request = new Request(`http://localhost${STREAM_ROUTE_PATH}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ input: '优化' }),
+  })
+  const response = await handler(request)
+  assert.equal(response.status, 200)
+  const reader = response.body!.getReader()
+  const first = await reader.read()
+  assert.ok(new TextDecoder().decode(first.value).includes('event: meta'))
+  assert.equal(upstreamSignal?.aborted, false)
+  await reader.cancel()
+  assert.equal(upstreamSignal?.aborted, true)
+})
+
+test('插件入口注册流路由与目录 RPC（不注册工具/技能），跨模式默认模板校正且强制 owner 校验', async () => {
   const host = createServerHost({ maxInputChars: 321, defaultMode: 'system' })
   host.load()
   assert.equal(host.fetchRoutes.length, 1)
@@ -505,8 +586,6 @@ test('插件入口注册流路由、目录 RPC、两个工具与技能，并强�
   assert.equal(host.fetchRoutes[0]?.requestBody, 'streaming')
   assert.equal(host.rpcHandlers.length, 1)
   assert.equal(host.rpcHandlers[0]?.channel, RPC_CHANNEL)
-  assert.deepEqual(host.tools.toSorted(), [PROMPT_EVALUATE_TOOL, PROMPT_OPTIMIZE_TOOL].toSorted())
-  assert.deepEqual(host.skills, [PROMPT_STUDIO_SKILL])
 
   const rpc = host.rpcHandlers[0]!
   const owner = { principal: { kind: 'owner' } }
@@ -522,7 +601,7 @@ test('插件入口注册流路由、目录 RPC、两个工具与技能，并强�
     }
     assert.equal(value.defaultMode, 'system')
     assert.equal(value.maxInputChars, 321)
-    assert.equal(value.defaultTemplateId, 'builtin-optimize-user')
+    assert.equal(value.defaultTemplateId, 'builtin-optimize-system')
     assert.deepEqual(value.models, [])
   }
 
@@ -549,128 +628,4 @@ test('插件入口注册流路由、目录 RPC、两个工具与技能，并强�
   host.dispose()
   assert.equal(host.fetchRoutes.length, 0)
   assert.equal(host.rpcHandlers.length, 0)
-  assert.equal(host.tools.length, 0)
-})
-
-test('Agent 工具 prompt_optimize 复用模板渲染、证据隔离与思考剥离', async () => {
-  const llm = createLlm({
-    chunks: [
-      { type: 'text-delta', text: '<think>先分析</think>优化后的提示词' },
-      { type: 'usage', usage: { inputTokens: 3, outputTokens: 4 } },
-      { type: 'finish', reason: { kind: 'stop' } },
-    ],
-  })
-  const deps = {
-    llm,
-    defaultModel: { currentSelection: () => ({ provider: 'deepseek', model: 'chat' }) },
-    getConfig: () => ({ ...baseConfig, maxInputChars: 100 }),
-  }
-  const tools = createTools(deps)
-  const optimize = tools.find((tool) => tool.name === PROMPT_OPTIMIZE_TOOL)!
-  const result = await optimize.execute({ input: '帮我写周报', focusBrief: '更简洁' }, {})
-  assert.equal(result.content, '优化后的提示词')
-  const system = llm.calls[0]?.system as string
-  assert.ok(system.includes('提示词工程顾问'))
-  assert.ok(!system.includes('帮我写周报'))
-  const messages = (llm.calls[0]?.messages ?? []) as Array<{ content: Array<{ text: string }> }>
-  const userText = messages[0]?.content[0]?.text ?? ''
-  assert.ok(userText.startsWith('<evidence>\n'))
-  assert.ok(userText.includes('帮我写周报'))
-
-  await assert.rejects(() => optimize.execute({ input: '   ' }, {}), /input 不能为空/)
-  await assert.rejects(() => optimize.execute({ input: 'x'.repeat(101) }, {}), /超过最大长度/)
-  await assert.rejects(() => optimize.execute({ input: 'x', mode: 'bad' }, {}), /mode/)
-  await assert.rejects(
-    () => optimize.execute({ input: 'x', mode: 'system', templateId: 'builtin-optimize-user' }, {}),
-    /TEMPLATE_NOT_FOUND/,
-  )
-  await assert.rejects(() => optimize.execute({ input: 'x', variables: { unknown: 'v' } }, {}), /VARIABLE_INVALID/)
-  await assert.rejects(
-    () => optimize.execute({ input: 'x', provider: 'deepseek', model: 'nope' }, {}),
-    /MODEL_UNAVAILABLE/,
-  )
-
-  const evaluate = tools.find((tool) => tool.name === PROMPT_EVALUATE_TOOL)!
-  const evaluation = await evaluate.execute({ input: '待评估提示词' }, {})
-  assert.equal(evaluation.content, '优化后的提示词')
-  assert.ok(String(llm.calls.at(-1)?.system).includes('评审专家'))
-})
-
-test('Agent 工具超时与客户端中止返回稳定错误码，不泄漏供应商原文', async () => {
-  const hanging = createLlm({ streamFactory: abortableNeverEnds })
-  const timeoutDeps = {
-    llm: hanging,
-    defaultModel: { currentSelection: () => ({ provider: 'deepseek', model: 'chat' }) },
-    timeouts: { firstTokenMs: 1000, idleMs: 1000, totalMs: 10 },
-    getConfig: () => baseConfig,
-  }
-  const timeoutTool = createTools(timeoutDeps).find((tool) => tool.name === PROMPT_OPTIMIZE_TOOL)!
-  await assert.rejects(() => timeoutTool.execute({ input: '优化' }, {}), /PROVIDER_TIMEOUT/)
-
-  const slow = createLlm({
-    streamFactory: () => ({
-      async *[Symbol.asyncIterator]() {
-        yield { type: 'text-delta', text: '开始' }
-        for (;;) {
-          await new Promise((resolve) => setTimeout(resolve, 20))
-          yield { type: 'text-delta', text: '…' }
-        }
-      },
-    }),
-  })
-  const abortController = new AbortController()
-  const abortTool = createTools({
-    llm: slow,
-    defaultModel: { currentSelection: () => ({ provider: 'deepseek', model: 'chat' }) },
-    getConfig: () => baseConfig,
-  }).find((tool) => tool.name === PROMPT_OPTIMIZE_TOOL)!
-  setTimeout(() => abortController.abort(), 15)
-  await assert.rejects(
-    () => abortTool.execute({ input: '优化' }, { signal: abortController.signal }),
-    /PROVIDER_ABORTED/,
-  )
-
-  const emptyLlm = createLlm({ chunks: [{ type: 'finish', reason: { kind: 'stop' } }] })
-  const emptyTool = createTools({
-    llm: emptyLlm,
-    defaultModel: { currentSelection: () => ({ provider: 'deepseek', model: 'chat' }) },
-    getConfig: () => baseConfig,
-  }).find((tool) => tool.name === PROMPT_OPTIMIZE_TOOL)!
-  await assert.rejects(() => emptyTool.execute({ input: '优化' }, {}), /PROVIDER_ERROR/)
-})
-
-test('工具与技能安装可整体释放，工具输出 schema 渲染文本内容', () => {
-  const registered: HostToolDefinition[] = []
-  const skills: string[] = []
-  const deps = {
-    llm: createLlm(),
-    defaultModel: { currentSelection: () => ({ provider: 'deepseek', model: 'chat' }) },
-    getConfig: () => baseConfig,
-  }
-  const dispose = installToolsAndSkill(
-    {
-      tools: {
-        register(tool) {
-          registered.push(tool)
-          return () => {
-            const index = registered.indexOf(tool)
-            if (index !== -1) registered.splice(index, 1)
-          }
-        },
-      },
-      skills: {
-        register(skill) {
-          skills.push(skill.name)
-        },
-      },
-    },
-    deps,
-    '# 技能正文',
-  )
-  assert.equal(registered.length, 2)
-  assert.deepEqual(skills, [PROMPT_STUDIO_SKILL])
-  assert.deepEqual(registered[0]?.output.render({}, { content: '结果' }), [{ type: 'text', text: '结果' }])
-  assert.deepEqual(registered[0]?.output.render({}, null), [{ type: 'text', text: '' }])
-  dispose()
-  assert.equal(registered.length, 0)
 })

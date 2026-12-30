@@ -196,6 +196,7 @@ export class StudioErrorBoundary extends Component<BoundaryProps, BoundaryState>
 
 const ERROR_MESSAGE_KEYS: Record<PromptErrorCode, MessageKey> = {
   INVALID_REQUEST: 'errorInternal',
+  PAYLOAD_TOO_LARGE: 'errorPayloadTooLarge',
   INPUT_EMPTY: 'errorEmpty',
   INPUT_TOO_LONG: 'errorTooLong',
   TEMPLATE_NOT_FOUND: 'errorTemplate',

@@ -4,9 +4,9 @@ import { PromptError } from '../src/core/errors.ts'
 import {
   canStart,
   createWorkbenchState,
+  isFocusBriefOverLimit,
   isOverLimit,
   isRunning,
-  overLimitBy,
   reduceWorkbench,
 } from '../src/core/state/workbench.ts'
 import { ThinkStripper } from '../src/core/stream/think-stripper.ts'
@@ -19,7 +19,6 @@ import {
 } from '../src/core/template/originality.ts'
 import {
   buildEvidenceBlock,
-  buildMessages,
   renderTemplate,
   resolveVariables,
   validateTemplateDefinition,
@@ -27,6 +26,7 @@ import {
 } from '../src/core/template/render.ts'
 import { findTemplate, TEMPLATES } from '../src/server/templates.ts'
 import { INPUT_LIMITS, TEMPLATE_IDS, type StreamEvent } from '../src/shared/contract.ts'
+import { TEMPLATE_META } from '../src/shared/template-meta.ts'
 
 function makeTemplate(overrides: Partial<TemplateDefinition> = {}): TemplateDefinition {
   return {
@@ -88,7 +88,7 @@ test('四条内置模板通过结构校验，ID 与模式分布符合契约', ()
 test('模板校验拒绝未声明占位符、保留名与多余变量', () => {
   assert.throws(
     () => validateTemplateDefinition(makeTemplate({ body: { zh: '{{missing}}', en: 'ok' } })),
-    /undeclared placeholder/,
+    /未声明占位符/,
   )
   assert.throws(
     () =>
@@ -98,15 +98,15 @@ test('模板校验拒绝未声明占位符、保留名与多余变量', () => {
           body: { zh: '{{input}}', en: '{{input}}' },
         }),
       ),
-    /reserved variable name/,
+    /保留变量名/,
   )
   assert.throws(
     () => validateTemplateDefinition(makeTemplate({ body: { zh: '无占位符', en: '{{audience}}{{deadline}}' } })),
-    /unused variable/,
+    /未使用的变量/,
   )
   assert.throws(
     () => validateTemplateDefinition(makeTemplate({ id: 'x', body: { zh: '', en: 'x' } })),
-    /empty template body/,
+    /模板正文不能为空/,
   )
 })
 
@@ -160,13 +160,9 @@ test('证据块转义尖括号与 &，用户输入无法闭合 <evidence> 标签
     focusBrief: string
   }
   assert.deepEqual(parsed, { input, focusBrief: '聚焦' })
-  const messages = buildMessages('系统指令', block)
-  assert.equal(messages[0]?.role, 'system')
-  assert.equal(messages[1]?.role, 'user')
-  assert.equal(messages[1]?.content[0]?.text, block)
 })
 
-test('原创查重门禁：连续 ≥20 汉字或 ≥12 英文词判违规，低于阈值放行', () => {
+test('原创查重门禁：连续 ≥20 汉字（剥离标点空格）或 ≥12 英文词判违规，同批互查不重复上报', () => {
   const cjkSource = '这是一段用于验证原创性门禁的中文提示词正文内容示例'
   assert.equal(CJK_WINDOW, 20)
   assert.equal(
@@ -174,11 +170,26 @@ test('原创查重门禁：连续 ≥20 汉字或 ≥12 英文词判违规，低
       .length,
     1,
   )
+  // 含中文标点与空格的 20 汉字抄袭不得绕过查重
+  const punctuated = '这是一段，用于验证 原创性门禁的。中文提示词；正文内容'
+  const punctuatedHits = findOriginalityViolations([{ id: 'copy', text: punctuated }], [{ id: 'src', text: cjkSource }])
+  assert.equal(punctuatedHits.length, 1)
+  assert.equal(punctuatedHits[0]?.entryId, 'copy')
+  assert.equal(punctuatedHits[0]?.sourceId, 'src')
   assert.equal(
     findOriginalityViolations([{ id: 'a', text: cjkSource.slice(0, CJK_WINDOW - 1) }], [{ id: 'b', text: cjkSource }])
       .length,
     0,
   )
+
+  // 同批互查只上报单向一次，避免双向重复
+  const peerHits = findOriginalityViolations([
+    { id: 'first', text: cjkSource },
+    { id: 'second', text: cjkSource },
+  ])
+  assert.equal(peerHits.length, 1)
+  assert.equal(peerHits[0]?.entryId, 'first')
+  assert.equal(peerHits[0]?.sourceId, 'second')
 
   const enSource = 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi'
   assert.equal(EN_WINDOW, 12)
@@ -195,8 +206,32 @@ test('原创查重门禁：连续 ≥20 汉字或 ≥12 英文词判违规，低
   assert.equal(enUnder.length, 0)
   assert.throws(
     () => assertOriginal([{ id: 'a', text: cjkSource.slice(0, CJK_WINDOW) }], [{ id: 'b', text: cjkSource }]),
-    OriginalityError,
+    (error: unknown) => error instanceof OriginalityError && /模板原创性校验未通过/.test(error.message),
   )
+})
+
+test('TEMPLATES 与 TEMPLATE_META 全字段一致且四条模板均包含 E3 防注水与禁捏造护栏', () => {
+  assert.equal(TEMPLATES.length, TEMPLATE_META.length)
+  for (const meta of TEMPLATE_META) {
+    const template = findTemplate(meta.id)
+    assert.ok(template, `缺少模板 ${meta.id}`)
+    assert.equal(template.mode, meta.mode)
+    assert.deepEqual(template.name, meta.name)
+    assert.deepEqual(template.description, meta.description)
+    assert.deepEqual(
+      template.variables,
+      meta.variables.map((variable) => ({ name: variable.name, defaultValue: variable.defaultValue })),
+    )
+    // E3 防注水：控篇幅 + 禁编造占位
+    assert.match(template.body.zh, /体量|复杂度|篇幅|简短|轻量|从简/, `${meta.id} 中文缺控篇幅护栏`)
+    assert.match(template.body.zh, /\[待补充：…\]/, `${meta.id} 中文缺占位符规则`)
+    assert.match(
+      template.body.en,
+      /scale|size|complexity|compact|brief|concise|simple|short/i,
+      `${meta.id} 英文缺控篇幅护栏`,
+    )
+    assert.match(template.body.en, /\[To fill: \.\.\.\]/, `${meta.id} 英文缺占位符规则`)
+  }
 })
 
 test('四条内置模板与彼此、与语料都无原创性重合（AGPL 门禁）', () => {
@@ -218,7 +253,6 @@ test('工作台约简器管理流式相位、推理分离与停止/错误状态'
   assert.equal(canStart(state, 100), true)
   assert.equal(canStart(state, 3), false)
   assert.equal(isOverLimit(state, 3), true)
-  assert.equal(overLimitBy(state, 3), 5)
   state = reduceWorkbench(state, { type: 'setVariable', name: 'audience', value: '老板' })
   state = reduceWorkbench(state, { type: 'setModel', provider: 'p', model: 'm', reasoningEffort: 'high' })
   assert.equal(state.reasoningEffort, 'high')
@@ -263,19 +297,26 @@ test('工作台约简器管理流式相位、推理分离与停止/错误状态'
   assert.equal(state.output, '')
   assert.equal(state.input, '  改写这个  ')
 
-  const switched = reduceWorkbench(state, { type: 'setMode', mode: 'system' })
-  assert.equal(switched.mode, 'system')
-  assert.equal(switched.templateId, 'builtin-optimize-system')
-  assert.deepEqual(switched.variables, {})
-  const templated = reduceWorkbench(switched, {
-    type: 'setTemplate',
-    templateId: 'builtin-optimize-system-agent',
-    variables: { a: 'b' },
-  })
-  assert.equal(templated.templateId, 'builtin-optimize-system-agent')
-  assert.deepEqual(templated.variables, { a: 'b' })
+  // 模式各自记忆模板，切换模板保留同名已填变量
+  let modeState = createWorkbenchState()
+  modeState = reduceWorkbench(modeState, { type: 'setVariable', name: 'audience', value: '架构师' })
+  modeState = reduceWorkbench(modeState, { type: 'setVariable', name: 'deadline', value: '周五' })
+  modeState = reduceWorkbench(modeState, { type: 'setTemplate', templateId: 'builtin-optimize-user-structured' })
+  assert.equal(modeState.templateId, 'builtin-optimize-user-structured')
+  assert.deepEqual(modeState.variables, { audience: '架构师' })
+  modeState = reduceWorkbench(modeState, { type: 'setMode', mode: 'system' })
+  assert.equal(modeState.mode, 'system')
+  assert.equal(modeState.templateId, 'builtin-optimize-system')
+  assert.deepEqual(modeState.variables, {})
+  modeState = reduceWorkbench(modeState, { type: 'setTemplate', templateId: 'builtin-optimize-system-agent' })
+  modeState = reduceWorkbench(modeState, { type: 'setMode', mode: 'user' })
+  assert.equal(modeState.templateId, 'builtin-optimize-user-structured')
+  modeState = reduceWorkbench(modeState, { type: 'setMode', mode: 'system' })
+  assert.equal(modeState.templateId, 'builtin-optimize-system-agent')
+
   const cleared = reduceWorkbench(state, { type: 'setModel', provider: '', model: '' })
   assert.equal(cleared.reasoningEffort, null)
   state = reduceWorkbench(state, { type: 'setFocusBrief', focusBrief: 'x'.repeat(INPUT_LIMITS.maxFocusBriefChars + 1) })
+  assert.equal(isFocusBriefOverLimit(state), true)
   assert.equal(canStart(state, 100), false)
 })

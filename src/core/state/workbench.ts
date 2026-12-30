@@ -6,12 +6,14 @@ import {
   type StreamEvent,
   type UsageSummary,
 } from '../../shared/contract.ts'
+import { findTemplateMeta } from '../../shared/template-meta.ts'
 
 export type WorkbenchPhase = 'idle' | 'running' | 'done' | 'stopped' | 'error'
 
 export type WorkbenchState = {
   mode: PromptMode
   templateId: string
+  templatesByMode: Record<PromptMode, string>
   input: string
   variables: Record<string, string>
   focusBrief: string
@@ -41,13 +43,30 @@ export type WorkbenchAction =
   | { type: 'error'; code: PromptErrorCode }
   | { type: 'reset' }
 
+function retainDeclaredVariables(templateId: string, current: Record<string, string>): Record<string, string> {
+  const meta = findTemplateMeta(templateId)
+  if (!meta) return {}
+  const retained: Record<string, string> = {}
+  for (const variable of meta.variables) {
+    const existing = current[variable.name]
+    if (existing !== undefined) retained[variable.name] = existing
+  }
+  return retained
+}
+
 export function createWorkbenchState(
   defaults?: Partial<Pick<WorkbenchState, 'mode' | 'templateId' | 'variables'>>,
 ): WorkbenchState {
   const mode = defaults?.mode ?? 'user'
+  const templateId = defaults?.templateId ?? DEFAULT_TEMPLATE_BY_MODE[mode]
+  const templatesByMode: Record<PromptMode, string> = {
+    user: mode === 'user' ? templateId : DEFAULT_TEMPLATE_BY_MODE.user,
+    system: mode === 'system' ? templateId : DEFAULT_TEMPLATE_BY_MODE.system,
+  }
   return {
     mode,
-    templateId: defaults?.templateId ?? DEFAULT_TEMPLATE_BY_MODE[mode],
+    templateId,
+    templatesByMode,
     input: '',
     variables: { ...defaults?.variables },
     focusBrief: '',
@@ -70,11 +89,23 @@ export function createWorkbenchState(
 export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction): WorkbenchState {
   switch (action.type) {
     case 'setMode': {
-      const templateId = action.templateId ?? DEFAULT_TEMPLATE_BY_MODE[action.mode]
-      return { ...state, mode: action.mode, templateId, variables: action.variables ?? {} }
+      const templateId =
+        action.templateId ?? state.templatesByMode[action.mode] ?? DEFAULT_TEMPLATE_BY_MODE[action.mode]
+      return {
+        ...state,
+        mode: action.mode,
+        templateId,
+        templatesByMode: { ...state.templatesByMode, [action.mode]: templateId },
+        variables: action.variables ?? retainDeclaredVariables(templateId, state.variables),
+      }
     }
     case 'setTemplate':
-      return { ...state, templateId: action.templateId, variables: action.variables ?? {} }
+      return {
+        ...state,
+        templateId: action.templateId,
+        templatesByMode: { ...state.templatesByMode, [state.mode]: action.templateId },
+        variables: action.variables ?? retainDeclaredVariables(action.templateId, state.variables),
+      }
     case 'setInput':
       return { ...state, input: action.input }
     case 'setVariable':
@@ -124,7 +155,6 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
         case 'error':
           return { ...state, phase: 'error', errorCode: event.code }
       }
-      return state
     }
     case 'error':
       return { ...state, phase: 'error', errorCode: action.code }
@@ -156,8 +186,8 @@ export function isOverLimit(state: WorkbenchState, maxInputChars: number): boole
   return state.input.length > maxInputChars
 }
 
-export function overLimitBy(state: WorkbenchState, maxInputChars: number): number {
-  return Math.max(0, state.input.length - maxInputChars)
+export function isFocusBriefOverLimit(state: WorkbenchState): boolean {
+  return state.focusBrief.length > INPUT_LIMITS.maxFocusBriefChars
 }
 
 export function isRunning(state: WorkbenchState): boolean {

@@ -10,7 +10,7 @@ import {
 import { errorStatus, PromptError } from '../core/errors.ts'
 import { buildEvidenceBlock, renderTemplate, type TemplateDefinition } from '../core/template/render.ts'
 import { findTemplate } from './templates.ts'
-import { resolveSelection, streamOptimization, type GatewayDeps, type GatewaySelection } from './gateway.ts'
+import { resolveSelection, streamOptimization, type GatewayDeps } from './gateway.ts'
 import type { PluginConfig } from '../shared/contract.ts'
 
 export type StreamRequestBody = {
@@ -32,17 +32,16 @@ export type ParsedStreamRequest = {
   input: string
   focusBrief: string
   variables: Record<string, unknown> | undefined
-  selection: GatewaySelection
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-export function jsonError(code: PromptErrorCode): Response {
+export function jsonError(code: PromptErrorCode, status = errorStatus(code)): Response {
   const body: ErrorResponse = { error: { code } }
   return new Response(JSON.stringify(body), {
-    status: errorStatus(code),
+    status,
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
   })
 }
@@ -62,15 +61,53 @@ export async function readJsonBody(request: Request, maxBytes: number): Promise<
   const declared = request.headers.get('content-length')
   if (declared !== null) {
     const size = Number(declared)
-    if (Number.isFinite(size) && size > maxBytes) throw new PromptError(ERROR_CODES.invalidRequest, 400)
+    if (Number.isFinite(size) && size > maxBytes) throw new PromptError(ERROR_CODES.payloadTooLarge, 413)
+  }
+  const chunks: Uint8Array[] = []
+  let totalBytes = 0
+  if (request.body) {
+    const reader = request.body.getReader()
+    try {
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (!value || value.byteLength === 0) continue
+        totalBytes += value.byteLength
+        if (totalBytes > maxBytes) {
+          await reader.cancel().catch(() => undefined)
+          throw new PromptError(ERROR_CODES.payloadTooLarge, 413)
+        }
+        chunks.push(value)
+      }
+    } catch (error) {
+      if (error instanceof PromptError) throw error
+      throw new PromptError(ERROR_CODES.invalidRequest, 400)
+    } finally {
+      reader.releaseLock()
+    }
+  } else {
+    let buffer: ArrayBuffer
+    try {
+      buffer = await request.arrayBuffer()
+    } catch {
+      throw new PromptError(ERROR_CODES.invalidRequest, 400)
+    }
+    totalBytes = buffer.byteLength
+    if (totalBytes > maxBytes) throw new PromptError(ERROR_CODES.payloadTooLarge, 413)
+    if (totalBytes > 0) chunks.push(new Uint8Array(buffer))
+  }
+  const merged = new Uint8Array(totalBytes)
+  let offset = 0
+  for (const chunk of chunks) {
+    merged.set(chunk, offset)
+    offset += chunk.byteLength
   }
   let text: string
   try {
-    text = await request.text()
+    text = new TextDecoder('utf-8', { fatal: false }).decode(merged)
   } catch {
     throw new PromptError(ERROR_CODES.invalidRequest, 400)
   }
-  if (new TextEncoder().encode(text).byteLength > maxBytes) throw new PromptError(ERROR_CODES.invalidRequest, 400)
   let parsed: unknown
   try {
     parsed = JSON.parse(text)
@@ -136,7 +173,6 @@ export function parseStreamRequest(
     input,
     focusBrief,
     variables,
-    selection: { provider: '', model: '' },
   }
 }
 
@@ -145,8 +181,8 @@ export function encodeSseEvent(event: StreamEvent): string {
   return `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`
 }
 
-/** 把流事件生成器包装成 SSE Response；消费端取消时通知生成器收尾。 */
-export function createSseResponse(generator: AsyncGenerator<StreamEvent, void, void>): Response {
+/** 把流事件生成器包装成 SSE Response；消费端取消时调用 onCancel 并通知生成器收尾。 */
+export function createSseResponse(generator: AsyncGenerator<StreamEvent, void, void>, onCancel?: () => void): Response {
   const encoder = new TextEncoder()
   let closed = false
   let iterator: AsyncIterator<StreamEvent> | undefined
@@ -172,6 +208,7 @@ export function createSseResponse(generator: AsyncGenerator<StreamEvent, void, v
     },
     cancel() {
       closed = true
+      onCancel?.()
       void iterator?.return?.(undefined).catch(() => undefined)
     },
   })
@@ -193,13 +230,14 @@ export function createStreamHandler(
 ): (request: Request) => Promise<Response> {
   return async (request: Request): Promise<Response> => {
     let parsed: ParsedStreamRequest
+    let selection: Awaited<ReturnType<typeof resolveSelection>>
     let renderedTemplate: string
     let evidence: string
     try {
       const body = await readJsonBody(request, INPUT_LIMITS.maxRequestBodyBytes)
       const config = getConfig()
       parsed = parseStreamRequest(body, config, request.headers.get('accept-language'))
-      parsed.selection = await resolveSelection(deps, {
+      selection = await resolveSelection(deps, {
         provider: body.provider,
         model: body.model,
         reasoningEffort: body.reasoningEffort,
@@ -207,20 +245,37 @@ export function createStreamHandler(
       renderedTemplate = renderTemplate(parsed.template, parsed.variables, parsed.language)
       evidence = buildEvidenceBlock(parsed.input, parsed.focusBrief)
     } catch (error) {
-      if (error instanceof PromptError) return jsonError(error.code)
+      if (error instanceof PromptError) return jsonError(error.code, error.status)
       deps.logger?.warn?.('prompt-studio: request failed', error)
       return jsonError(ERROR_CODES.internalError)
     }
     const requestId = globalThis.crypto?.randomUUID?.() ?? `ps-${Date.now()}-${Math.random().toString(36).slice(2)}`
-    const generator = streamOptimization(deps, {
-      requestId,
-      mode: parsed.mode,
-      templateId: parsed.template.id,
-      renderedTemplate,
-      evidence,
-      selection: parsed.selection,
-      signal: request.signal,
+    const streamAbort = new AbortController()
+    const onRequestAbort = (): void => {
+      streamAbort.abort()
+    }
+    if (request.signal.aborted) streamAbort.abort()
+    else request.signal.addEventListener('abort', onRequestAbort, { once: true })
+
+    async function* guardedStream(): AsyncGenerator<StreamEvent, void, void> {
+      try {
+        yield* streamOptimization(deps, {
+          requestId,
+          mode: parsed.mode,
+          templateId: parsed.template.id,
+          renderedTemplate,
+          evidence,
+          selection,
+          signal: streamAbort.signal,
+        })
+      } finally {
+        request.signal.removeEventListener('abort', onRequestAbort)
+      }
+    }
+
+    return createSseResponse(guardedStream(), () => {
+      streamAbort.abort()
+      request.signal.removeEventListener('abort', onRequestAbort)
     })
-    return createSseResponse(generator)
   }
 }

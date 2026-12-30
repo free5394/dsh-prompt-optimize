@@ -3,7 +3,6 @@ import {
   DEFAULT_TEMPLATE_BY_MODE,
   ERROR_CODES,
   STREAM_TIMEOUTS,
-  TEMPLATE_IDS,
   type CatalogModel,
   type CatalogResponse,
   type ModelSelection,
@@ -14,7 +13,8 @@ import {
 } from '../shared/contract.ts'
 import { PromptError } from '../core/errors.ts'
 import { ThinkStripper } from '../core/stream/think-stripper.ts'
-import type { PromptMessage } from '../core/template/render.ts'
+import { MAX_INPUT_CEILING, MAX_INPUT_FLOOR } from './config.ts'
+import { findTemplate } from './templates.ts'
 
 export type HostTokenUsage = {
   inputTokens?: number
@@ -89,7 +89,10 @@ export type CatalogConfig = {
 }
 
 function resolveDefaultTemplateId(mode: PromptMode, configured: string | undefined): TemplateId {
-  if (configured && (TEMPLATE_IDS as readonly string[]).includes(configured)) return configured as TemplateId
+  if (configured) {
+    const template = findTemplate(configured)
+    if (template && template.mode === mode) return template.id as TemplateId
+  }
   return DEFAULT_TEMPLATE_BY_MODE[mode]
 }
 
@@ -139,13 +142,17 @@ export async function buildCatalog(deps: GatewayDeps, config: CatalogConfig = {}
     })
   }
   const defaultMode = config.defaultMode ?? CONFIG_DEFAULTS.defaultMode
+  const maxInputChars =
+    typeof config.maxInputChars === 'number' &&
+    Number.isInteger(config.maxInputChars) &&
+    config.maxInputChars >= MAX_INPUT_FLOOR &&
+    config.maxInputChars <= MAX_INPUT_CEILING
+      ? config.maxInputChars
+      : CONFIG_DEFAULTS.maxInputChars
   return {
     defaultSelection,
     models,
-    maxInputChars:
-      typeof config.maxInputChars === 'number' && Number.isFinite(config.maxInputChars) && config.maxInputChars > 0
-        ? Math.floor(config.maxInputChars)
-        : CONFIG_DEFAULTS.maxInputChars,
+    maxInputChars,
     defaultMode,
     defaultTemplateId: resolveDefaultTemplateId(defaultMode, config.defaultTemplateId),
   }
@@ -190,11 +197,10 @@ function tokenCount(value: unknown): number {
 
 export function normalizeUsage(raw: HostTokenUsage | undefined): UsageSummary | null {
   if (!raw || typeof raw !== 'object') return null
-  const number = tokenCount
-  const inputTokens = number(raw.inputTokens)
-  const outputTokens = number(raw.outputTokens)
-  const cacheReadTokens = number(raw.cacheReadTokens)
-  const cacheWriteTokens = number(raw.cacheWriteTokens)
+  const inputTokens = tokenCount(raw.inputTokens)
+  const outputTokens = tokenCount(raw.outputTokens)
+  const cacheReadTokens = tokenCount(raw.cacheReadTokens)
+  const cacheWriteTokens = tokenCount(raw.cacheWriteTokens)
   const totalTokens =
     typeof raw.totalTokens === 'number' && Number.isFinite(raw.totalTokens) && raw.totalTokens >= 0
       ? Math.floor(raw.totalTokens)
@@ -270,13 +276,29 @@ export async function* streamOptimization(
   let finishKind = 'stop'
   let ttftMs: number | null = null
   let iterator: AsyncIterator<HostStreamChunk> | undefined
+  let iteratorClosed = false
   let firstChunk = true
+  const closeIterator = async (wait: boolean): Promise<void> => {
+    if (!iterator || iteratorClosed) return
+    iteratorClosed = true
+    const current = iterator
+    if (wait) {
+      try {
+        await current.return?.(undefined)
+      } catch {
+        // 迭代器收尾失败不影响已产出的结果。
+      }
+      return
+    }
+    // 超时或取消时上游可能仍卡在未决的 next()；不等待它的收尾，避免错误事件被拖住。
+    void Promise.resolve(current.return?.(undefined)).catch(() => undefined)
+  }
 
   try {
     if (!deps.llm) throw new PromptError(ERROR_CODES.modelUnavailable, 503)
     if (abortCause === null) {
       armIdle(timeouts.firstTokenMs)
-      const messages: Array<{ role: 'user'; content: PromptMessage['content'] }> = [
+      const messages: Array<{ role: 'user'; content: Array<{ type: 'text'; text: string }> }> = [
         { role: 'user', content: [{ type: 'text', text: params.evidence }] },
       ]
       const options: Record<string, unknown> = {
@@ -291,12 +313,17 @@ export async function* streamOptimization(
       for (;;) {
         const next = await Promise.race([iterator.next(), abortedPromise])
         if (next === ABORT_SENTINEL) break
-        if (next.done) break
+        if (next.done) {
+          iteratorClosed = true
+          break
+        }
         const chunk = next.value
         if (!chunk || typeof chunk !== 'object') continue
+        let meaningful = false
         if (chunk.type === 'text-delta') {
           const text = typeof chunk.text === 'string' ? chunk.text : ''
           if (!text) continue
+          meaningful = true
           if (firstChunk) {
             firstChunk = false
             ttftMs = Date.now() - startedAt
@@ -307,6 +334,7 @@ export async function* streamOptimization(
         } else if (chunk.type === 'reasoning-delta') {
           const text = typeof chunk.text === 'string' ? chunk.text : ''
           if (!text) continue
+          meaningful = true
           if (firstChunk) {
             firstChunk = false
             ttftMs = Date.now() - startedAt
@@ -315,6 +343,7 @@ export async function* streamOptimization(
         } else if (chunk.type === 'usage') {
           const normalized = normalizeUsage(chunk.usage as HostTokenUsage | undefined)
           if (normalized) {
+            meaningful = true
             usage = normalized
             yield { type: 'usage', usage: normalized }
           }
@@ -323,18 +352,9 @@ export async function* streamOptimization(
           const kind = reason && typeof reason.kind === 'string' ? reason.kind : ''
           if (kind) finishKind = kind
         }
-        armIdle(timeouts.idleMs)
+        if (meaningful) armIdle(timeouts.idleMs)
       }
-      if (abortCause === null) {
-        try {
-          await iterator.return?.(undefined)
-        } catch {
-          // 迭代器收尾失败不影响已产出的结果。
-        }
-      } else {
-        // 超时或取消时上游可能仍卡在未决的 next()；不等待它的收尾，避免错误事件被拖住。
-        void Promise.resolve(iterator.return?.(undefined)).catch(() => undefined)
-      }
+      await closeIterator(abortCause === null)
     }
     const tail = stripper.flush()
     if (tail.reasoning) yield { type: 'reasoning', text: tail.reasoning }
@@ -378,8 +398,6 @@ export async function* streamOptimization(
     if (idleTimer !== undefined) clearTimeout(idleTimer)
     if (abortListener && params.signal) params.signal.removeEventListener('abort', abortListener)
     if (!controller.signal.aborted) controller.abort()
-    if (iterator) {
-      void Promise.resolve(iterator.return?.(undefined)).catch(() => undefined)
-    }
+    void closeIterator(false)
   }
 }

@@ -70,6 +70,7 @@ export const STREAM_TIMEOUTS = {
 /** 去敏错误码：服务端只返回这些稳定码，不携带供应商原始错误文本。 */
 export const ERROR_CODES = {
   invalidRequest: 'INVALID_REQUEST',
+  payloadTooLarge: 'PAYLOAD_TOO_LARGE',
   emptyInput: 'INPUT_EMPTY',
   inputTooLong: 'INPUT_TOO_LONG',
   templateNotFound: 'TEMPLATE_NOT_FOUND',
