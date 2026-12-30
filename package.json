@@ -75,6 +75,6 @@
     "capture:host:chain": "node scripts/capture-host-chain.mjs",
     "check:agpl": "node scripts/check-agpl.mjs",
     "manual-host": "node scripts/manual-host.mjs",
-    "ci": "node scripts/ci.mjs"
+    "check": "node scripts/ci.mjs"
   }
 }

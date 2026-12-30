@@ -30,4 +30,4 @@ jobs:
       - name: 安装锁定依赖
         run: pnpm install --frozen-lockfile
       - name: 运行九项质量门禁
-        run: pnpm run ci
+        run: pnpm check

@@ -19,11 +19,11 @@
 
 ## 本地命令
 
-在仓库根目录执行；`pnpm install --frozen-lockfile` 安装开发工具。在 Git worktree 中无需重复安装：`pnpm run ci` 会自动把祖先目录（通常是主检出）的 `node_modules/.bin` 前置进 PATH；找不到 `prettier` 时直接报出补救命令。
+在仓库根目录执行；`pnpm install --frozen-lockfile` 安装开发工具。在 Git worktree 中无需重复安装：`pnpm check` 会自动把祖先目录（通常是主检出）的 `node_modules/.bin` 前置进 PATH；找不到 `prettier` 时直接报出补救命令。
 
 | 命令                                        | 用途                                                                                                                                                                                              |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm run ci`                               | 九项门禁全跑（须带 `run`，避免命中 pnpm 内建的 `ci`）；入口会先清掉宿主注入的 `GIT_DIR`/`GIT_WORK_TREE`。                                                                                         |
+| `pnpm check`                                | 九项门禁全跑；入口会先清掉宿主注入的 `GIT_DIR`/`GIT_WORK_TREE`。                                                                                                                                  |
 | `pnpm format`                               | 格式检查；`pnpm format:fix` 修复。                                                                                                                                                                |
 | `pnpm lint`                                 | 静态检查。                                                                                                                                                                                        |
 | `pnpm typecheck`                            | TypeScript 类型检查。                                                                                                                                                                             |

@@ -221,3 +221,9 @@ test('CI 检出完整提交历史，证据门禁才能校验提交与树对象',
     'checkout 步骤必须设置 fetch-depth: 0，浅克隆会缺少证据引用的提交与树对象',
   )
 })
+
+test('九项门禁脚本名为 check，不与 pnpm 内建 ci 重名', async () => {
+  const manifest = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
+  assert.equal(manifest.scripts.check, 'node scripts/ci.mjs')
+  assert.equal(manifest.scripts.ci, undefined, '脚本名 ci 会被 pnpm 内建 ci（按锁文件重装依赖）遮蔽')
+})
