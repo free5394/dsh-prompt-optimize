@@ -27,7 +27,7 @@ import {
   resetVersionEdit,
   type VersionChain,
 } from '../src/core/state/versions.ts'
-import { diffText, tokenizeText } from '../src/core/diff/text-diff.ts'
+import { diffText, diffTextByLines, tokenizeText } from '../src/core/diff/text-diff.ts'
 import { ThinkStripper } from '../src/core/stream/think-stripper.ts'
 import {
   assertOriginal,
@@ -700,6 +700,118 @@ test('超大重复文本没有唯一锚点时用 Myers 精确保留未变片段�
   assert.equal(replaced[1]!.text, otherAfter)
 })
 
+test('行级 Diff 按逻辑行分组：单句改一字只在一行内高亮该字，两侧片段可还原原文', () => {
+  assert.deepEqual(diffTextByLines('', ''), [])
+  const unchanged = diffTextByLines('第一行\n第二行', '第一行\n第二行')
+  assert.deepEqual(
+    unchanged.map((line) => line.type),
+    ['same', 'same'],
+  )
+
+  const oneChar = diffTextByLines('请写周报', '请写日报')
+  assert.equal(oneChar.length, 2)
+  assert.deepEqual(
+    oneChar.map((line) => line.type),
+    ['del', 'add'],
+  )
+  assert.deepEqual(
+    oneChar[0]!.segments.map((segment) => `${segment.type}:${segment.text}`),
+    ['same:请写', 'del:周', 'same:报'],
+  )
+  assert.deepEqual(
+    oneChar[1]!.segments.map((segment) => `${segment.type}:${segment.text}`),
+    ['same:请写', 'add:日', 'same:报'],
+  )
+
+  const before = '第一行保持不变\n请写周报，面向团队。\n旧的一行\n最后一行'
+  const after = '第一行保持不变\n请写日报，面向团队。\n新的一行\n最后一行'
+  const lines = diffTextByLines(before, after)
+  assert.deepEqual(
+    lines.map((line) => `${line.type}:${line.text}`),
+    [
+      'same:第一行保持不变',
+      'del:请写周报，面向团队。',
+      'add:请写日报，面向团队。',
+      'del:旧的一行',
+      'add:新的一行',
+      'same:最后一行',
+    ],
+  )
+  for (const line of lines) {
+    const types = new Set(line.segments.map((segment) => segment.type))
+    if (line.type === 'same') assert.deepEqual([...types], ['same'])
+    if (line.type === 'del') assert.ok(!types.has('add'), '删行不应含新增片段')
+    if (line.type === 'add') assert.ok(!types.has('del'), '增行不应含删除片段')
+    // 相邻同类型片段已合并
+    for (let index = 1; index < line.segments.length; index += 1) {
+      assert.notEqual(line.segments[index]!.type, line.segments[index - 1]!.type)
+    }
+  }
+  const rebuiltBefore = lines
+    .filter((line) => line.type !== 'add')
+    .map((line) =>
+      line.segments
+        .filter((segment) => segment.type !== 'add')
+        .map((segment) => segment.text)
+        .join(''),
+    )
+    .join('\n')
+  const rebuiltAfter = lines
+    .filter((line) => line.type !== 'del')
+    .map((line) =>
+      line.segments
+        .filter((segment) => segment.type !== 'del')
+        .map((segment) => segment.text)
+        .join(''),
+    )
+    .join('\n')
+  assert.equal(rebuiltBefore, before)
+  assert.equal(rebuiltAfter, after)
+  // 改一字只在增行的行内片段里出现一个新增字
+  const changedAdd = lines[2]!.segments.filter((segment) => segment.type === 'add')
+  assert.deepEqual(
+    changedAdd.map((segment) => segment.text),
+    ['日'],
+  )
+
+  // 纯插入行 / 纯删除行不配对，各自整行标记
+  const inserted = diffTextByLines('a\nb', 'a\nx\ny\nb')
+  assert.deepEqual(
+    inserted.map((line) => `${line.type}:${line.text}`),
+    ['same:a', 'add:x', 'add:y', 'same:b'],
+  )
+  const removed = diffTextByLines('a\nx\ny\nb', 'a\nb')
+  assert.deepEqual(
+    removed.map((line) => `${line.type}:${line.text}`),
+    ['same:a', 'del:x', 'del:y', 'same:b'],
+  )
+  // 保留结尾换行对应的空行
+  assert.deepEqual(
+    diffTextByLines('a\n', 'a\n').map((line) => `${line.type}:${line.text}`),
+    ['same:a', 'same:'],
+  )
+
+  // 行数乘积超过 LCS 上限时走 Myers 行级差分，仍保留中间未变行与行内高亮
+  const bigBefore = Array.from({ length: 2500 }, (_, index) => `第 ${index} 行内容保持稳定`)
+  const bigAfter = bigBefore.slice()
+  bigAfter[100] = '第 100 行内容保持稳定（改）'
+  bigAfter[2400] = '第 2400 行内容保持稳定（改）'
+  const bigLines = diffTextByLines(bigBefore.join('\n'), bigAfter.join('\n'))
+  assert.equal(bigLines.filter((line) => line.type === 'same').length, 2498)
+  assert.equal(bigLines.filter((line) => line.type === 'del').length, 2)
+  assert.equal(bigLines.filter((line) => line.type === 'add').length, 2)
+  const bigRebuiltAfter = bigLines
+    .filter((line) => line.type !== 'del')
+    .map((line) =>
+      line.segments
+        .filter((segment) => segment.type !== 'del')
+        .map((segment) => segment.text)
+        .join(''),
+    )
+    .join('\n')
+  assert.equal(bigRebuiltAfter, bigAfter.join('\n'))
+})
+
 function optimizedState(input = '原始提示词'): WorkbenchState {
   let state = createWorkbenchState()
   state = reduceWorkbench(state, { type: 'setInput', input })
@@ -929,6 +1041,99 @@ test('工作台约简器：单链 v6 上限后不可迭代，复制生效文本�
   assert.equal(state.ttftMs, null)
   assert.equal(state.runProvider, '')
   assert.equal(state.runModel, '')
+})
+
+test('Diff 基准：进入微调版切到生成原文、显式原文不被覆盖、重置后回退上一版本、未微调拒绝生成原文', () => {
+  let state = optimizedState()
+  state = iterateFrom(state, '第二版', 200, ['第二版正文'])
+  assert.equal(activeVersion(state)?.version, 2)
+
+  // 回切 v1 并进入微调：默认 previous → generated
+  state = reduceWorkbench(state, { type: 'selectVersion', versionId: 'c1:v1' })
+  state = reduceWorkbench(state, { type: 'saveEdit', versionId: 'c1:v1', text: '第一版·手改', now: 210 })
+  assert.equal(state.diffBase, 'generated')
+  assert.deepEqual(diffTextsFor(state.chain!, activeVersion(state)!, state.diffBase), {
+    before: '第一版',
+    after: '第一版·手改',
+  })
+
+  // 切到未微调的 v2：generated 无意义，回退 previous
+  state = reduceWorkbench(state, { type: 'selectVersion', versionId: 'c1:v2' })
+  assert.equal(state.diffBase, 'previous')
+
+  // 再次进入已微调的 v1：默认 previous → generated
+  state = reduceWorkbench(state, { type: 'selectVersion', versionId: 'c1:v1' })
+  assert.equal(state.diffBase, 'generated')
+
+  // 用户显式选择 original 后再切走切回，不被自动覆盖
+  state = reduceWorkbench(state, { type: 'setDiffBase', base: 'original' })
+  assert.equal(state.diffBase, 'original')
+  state = reduceWorkbench(state, { type: 'selectVersion', versionId: 'c1:v2' })
+  state = reduceWorkbench(state, { type: 'selectVersion', versionId: 'c1:v1' })
+  assert.equal(state.diffBase, 'original')
+
+  // 重置微调读的是重置后的节点：generated 回退到 previous
+  state = reduceWorkbench(state, { type: 'setDiffBase', base: 'generated' })
+  assert.equal(state.diffBase, 'generated')
+  state = reduceWorkbench(state, { type: 'resetEdit', versionId: 'c1:v1', now: 220 })
+  assert.equal(state.diffBase, 'previous')
+  assert.equal(activeVersion(state)?.editedContent, undefined)
+
+  // 未微调版本拒绝切到 generated，只展开 Diff 面板
+  state = reduceWorkbench(state, { type: 'toggleDiff', open: false })
+  state = reduceWorkbench(state, { type: 'setDiffBase', base: 'generated' })
+  assert.equal(state.diffBase, 'previous')
+  assert.equal(state.diffOpen, true)
+
+  // 首版 previous 基准（无上一节点）解析为原文
+  state = reduceWorkbench(state, { type: 'setDiffBase', base: 'previous' })
+  assert.deepEqual(diffTextsFor(state.chain!, activeVersion(state)!, 'previous'), {
+    before: '原始提示词',
+    after: '第一版',
+  })
+})
+
+test('思考过程随版本落位：迭代版本记录本轮 reasoning，回切历史读取节点自身，复制新链不继承思考与指标', () => {
+  let state = createWorkbenchState()
+  state = reduceWorkbench(state, { type: 'setInput', input: '原始提示词' })
+  state = reduceWorkbench(state, { type: 'start', kind: 'optimize', now: 100, chainId: 'c1' })
+  state = reduceWorkbench(state, { type: 'stream', event: { type: 'reasoning', text: '先想清楚' } })
+  state = reduceWorkbench(state, { type: 'stream', event: { type: 'reasoning', text: '再落笔' } })
+  state = runStream(state, ['第一版'])
+  const v1 = activeVersion(state)!
+  assert.equal(v1.reasoning, '先想清楚再落笔')
+
+  state = reduceWorkbench(state, { type: 'setIterationFeedback', feedback: '更正式' })
+  state = reduceWorkbench(state, { type: 'start', kind: 'iterate', now: 200 })
+  state = reduceWorkbench(state, { type: 'stream', event: { type: 'reasoning', text: '第二轮思考' } })
+  state = runStream(state, ['第二版'])
+  const v2 = activeVersion(state)!
+  assert.equal(v2.version, 2)
+  assert.equal(v2.previousId, v1.id)
+  assert.equal(v2.reasoning, '第二轮思考')
+  assert.equal(v2.reasoning.includes('先想清楚'), false)
+
+  // 回切 v1：节点保留自己的思考过程，顶层 reasoning 仍是最近一次运行的
+  state = reduceWorkbench(state, { type: 'selectVersion', versionId: v1.id })
+  assert.equal(activeVersion(state)?.reasoning, '先想清楚再落笔')
+  assert.equal(state.reasoning, '第二轮思考')
+
+  // 复制 v2 为新链：v1 不继承思考过程与指标
+  state = reduceWorkbench(state, { type: 'copyChain', versionId: v2.id, chainId: 'c2', now: 300 })
+  const copy = activeVersion(state)!
+  assert.equal(copy.version, 1)
+  assert.equal(copy.source, 'copy')
+  assert.equal('reasoning' in copy, false)
+  assert.equal(copy.usage, null)
+  assert.equal(copy.durationMs, null)
+  assert.equal(copy.ttftMs, null)
+  assert.equal(state.reasoning, '')
+
+  // 无思考过程的版本不写入空 reasoning 字段
+  state = reduceWorkbench(state, { type: 'start', kind: 'optimize', now: 400, chainId: 'c3' })
+  state = runStream(state, ['没有思考的版本'])
+  const plain = activeVersion(state)!
+  assert.equal('reasoning' in plain, false)
 })
 
 test('定向迭代模板渲染与证据块：feedback 进入 JSON 证据，input 为当前生效文本', () => {

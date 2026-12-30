@@ -24,6 +24,8 @@ export type VersionNode = {
   usage: UsageSummary | null
   durationMs: number | null
   ttftMs: number | null
+  /** 生成该版本时的思考过程；仅模型生成/迭代产出时存在，复制新链不继承。 */
+  reasoning?: string
   /** 仅 source === 'copy' 时存在：记录从哪条链的哪个版本复制而来。 */
   copiedFrom?: { chainId: string; version: number }
 }
@@ -82,6 +84,8 @@ export type AppendVersionInput = {
   usage: UsageSummary | null
   durationMs: number | null
   ttftMs: number | null
+  /** 生成过程中的思考过程；为空时不写入节点。 */
+  reasoning?: string
   provider: string
   model: string
   /** 不传时沿用链尾节点；显式传 null 表示来源为原文。 */
@@ -118,6 +122,7 @@ export function appendVersion(
     usage: input.usage,
     durationMs: input.durationMs,
     ttftMs: input.ttftMs,
+    ...(input.reasoning ? { reasoning: input.reasoning } : {}),
   }
   return {
     chain: { ...chain, versions: [...chain.versions, version], updatedAt: createdAt },
@@ -207,12 +212,12 @@ export function resolveDiffBase(chain: VersionChain, version: VersionNode, base:
   return previous ? { kind: 'previous', previous } : { kind: 'original' }
 }
 
-/** 取当前版本的 Diff 两侧文本；版本不存在时返回 null。 */
+/** 取当前版本的 Diff 两侧文本；generated 基准只对已微调版本有意义（调用方保证）。 */
 export function diffTextsFor(
   chain: VersionChain,
   version: VersionNode,
   base: DiffBase,
-): { before: string; after: string } | null {
+): { before: string; after: string } {
   const resolved = resolveDiffBase(chain, version, base)
   let before: string
   if (resolved.kind === 'original') before = chain.originalPrompt

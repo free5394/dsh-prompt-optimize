@@ -89,6 +89,44 @@ export type WorkbenchAction =
   | { type: 'setDiffBase'; base: DiffBase }
   | { type: 'reset' }
 
+/** 一次运行独占的字段；取消/复制新链/重置时统一回到这份初值，避免 16 个字段在多处重复书写。 */
+const IDLE_RUN_STATE = {
+  output: '',
+  reasoning: '',
+  usage: null,
+  durationMs: null,
+  ttftMs: null,
+  errorCode: null,
+  requestId: null,
+  finishReason: null,
+  streamingKind: null,
+  streamingBaseVersionId: null,
+  startedAt: null,
+  runProvider: '',
+  runModel: '',
+  iterationFeedback: '',
+  emptyStop: false,
+  diffOpen: false,
+} satisfies Pick<
+  WorkbenchState,
+  | 'output'
+  | 'reasoning'
+  | 'usage'
+  | 'durationMs'
+  | 'ttftMs'
+  | 'errorCode'
+  | 'requestId'
+  | 'finishReason'
+  | 'streamingKind'
+  | 'streamingBaseVersionId'
+  | 'startedAt'
+  | 'runProvider'
+  | 'runModel'
+  | 'iterationFeedback'
+  | 'emptyStop'
+  | 'diffOpen'
+>
+
 function retainDeclaredVariables(templateId: string, current: Record<string, string>): Record<string, string> {
   const meta = findTemplateMeta(templateId)
   if (!meta) return {}
@@ -242,6 +280,7 @@ function finishRun(state: WorkbenchState, event: Extract<StreamEvent, { type: 'd
       model: state.runModel || state.model,
       previousId: kind === 'iterate' ? (base ? base.id : null) : null,
       createdAt: state.startedAt ?? undefined,
+      reasoning: state.reasoning,
     })
     if (appended) {
       nextChain = appended.chain
@@ -351,7 +390,7 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
       if (state.phase === 'running' || !state.chain) return state
       const chain = resetVersionEdit(state.chain, action.versionId, action.now)
       if (chain === state.chain) return state
-      return { ...state, chain, diffBase: normalizeDiffBase(state, activeVersion(state)) }
+      return { ...state, chain, diffBase: normalizeDiffBase(state, findVersion(chain, state.activeVersionId)) }
     }
     case 'copyChain': {
       if (state.phase === 'running' || !state.chain) return state
@@ -360,25 +399,10 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
       const first = chain.versions[0]!
       return {
         ...state,
+        ...IDLE_RUN_STATE,
         phase: 'done',
-        output: '',
-        reasoning: '',
-        usage: null,
-        durationMs: null,
-        ttftMs: null,
-        errorCode: null,
-        requestId: null,
-        finishReason: null,
         chain,
         activeVersionId: first.id,
-        streamingKind: null,
-        streamingBaseVersionId: null,
-        startedAt: null,
-        runProvider: '',
-        runModel: '',
-        iterationFeedback: '',
-        emptyStop: false,
-        diffOpen: false,
         diffBase: 'previous',
       }
     }
@@ -386,30 +410,21 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
       return { ...state, iterationFeedback: action.feedback }
     case 'toggleDiff':
       return { ...state, diffOpen: action.open ?? !state.diffOpen }
-    case 'setDiffBase':
+    case 'setDiffBase': {
+      if (action.base === 'generated') {
+        const current = activeVersion(state)
+        // 「生成原文」基准只对已微调版本有意义；未微调版本拒绝切入，仅展开 Diff 面板。
+        if (!current || !isEdited(current)) return { ...state, diffOpen: true }
+      }
       return { ...state, diffBase: action.base, diffOpen: true }
+    }
     case 'reset':
       return {
         ...state,
+        ...IDLE_RUN_STATE,
         phase: 'idle',
-        output: '',
-        reasoning: '',
-        usage: null,
-        durationMs: null,
-        ttftMs: null,
-        errorCode: null,
-        requestId: null,
-        finishReason: null,
         chain: null,
         activeVersionId: ORIGINAL_VERSION_ID,
-        streamingKind: null,
-        streamingBaseVersionId: null,
-        startedAt: null,
-        runProvider: '',
-        runModel: '',
-        iterationFeedback: '',
-        emptyStop: false,
-        diffOpen: false,
         diffBase: 'previous',
       }
   }

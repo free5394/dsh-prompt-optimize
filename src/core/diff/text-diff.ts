@@ -57,10 +57,10 @@ type Anchor = { a: number; b: number }
 type DiffOp = { type: DiffSegmentType; token: string }
 
 /**
- * Myers O(ND) 最短编辑脚本（正向贪心 + 回溯表）；编辑距离超过 maxD 时返回 null。
- * 只用于「乘积超限且没有唯一锚点」的区间：重复 token 为主的大文本里，少量增删仍能得到精确的未变片段。
+ * Myers O(ND) 最短编辑脚本（正向贪心 + 回溯表），按顺序返回逐 token 操作；编辑距离超过 maxD 时返回 null。
+ * 既用于词/字级「乘积超限且没有唯一锚点」的区间，也用于行级超限区间。
  */
-function diffByMyers(a: readonly string[], b: readonly string[], maxD: number): DiffSegment[] | null {
+function myersOps(a: readonly string[], b: readonly string[], maxD: number): DiffOp[] | null {
   const n = a.length
   const m = b.length
   const limit = Math.min(n + m, maxD)
@@ -125,11 +125,18 @@ function diffByMyers(a: readonly string[], b: readonly string[], maxD: number): 
     ops.push({ type: 'add', token: b[y - 1]! })
     y -= 1
   }
+  return ops.toReversed()
+}
+
+/**
+ * 词/字级 Myers 差分：只用于「乘积超限且没有唯一锚点」的区间，
+ * 重复 token 为主的大文本里，少量增删仍能得到精确的未变片段。
+ */
+function diffByMyers(a: readonly string[], b: readonly string[], maxD: number): DiffSegment[] | null {
+  const ops = myersOps(a, b, maxD)
+  if (!ops) return null
   const segments: DiffSegment[] = []
-  for (let index = ops.length - 1; index >= 0; index -= 1) {
-    const op = ops[index]!
-    pushSegment(segments, op.type, op.token)
-  }
+  for (const op of ops) pushSegment(segments, op.type, op.token)
   return segments
 }
 
@@ -267,4 +274,154 @@ export function diffText(before: string, after: string): DiffSegment[] {
   const segments: DiffSegment[] = []
   diffRange(a, 0, a.length, b, 0, b.length, segments)
   return segments.filter((segment) => segment.text.length > 0)
+}
+
+/** 逻辑行差异类型：未变、新增、删除。 */
+export type DiffLineType = DiffSegmentType
+
+/** 一行逻辑行差异；segments 只描述本行内部：same 行仅含 same，删行只含 same/del，增行只含 same/add。 */
+export type DiffLine = {
+  type: DiffLineType
+  /** 该逻辑行的原始文本（不含换行符）。 */
+  text: string
+  segments: DiffSegment[]
+}
+
+type LineOp = { type: DiffLineType; text: string }
+
+function splitLogicalLines(text: string): string[] {
+  return text === '' ? [] : text.split('\n')
+}
+
+function lineOpsByLcs(before: readonly string[], after: readonly string[]): LineOp[] {
+  const n = before.length
+  const m = after.length
+  const width = m + 1
+  const table = new Uint32Array((n + 1) * width)
+  for (let i = n - 1; i >= 0; i -= 1) {
+    for (let j = m - 1; j >= 0; j -= 1) {
+      table[i * width + j] =
+        before[i] === after[j]
+          ? table[(i + 1) * width + j + 1]! + 1
+          : Math.max(table[(i + 1) * width + j]!, table[i * width + j + 1]!)
+    }
+  }
+  const ops: LineOp[] = []
+  let i = 0
+  let j = 0
+  while (i < n && j < m) {
+    if (before[i] === after[j]) {
+      ops.push({ type: 'same', text: before[i]! })
+      i += 1
+      j += 1
+    } else if (table[(i + 1) * width + j]! >= table[i * width + j + 1]!) {
+      ops.push({ type: 'del', text: before[i]! })
+      i += 1
+    } else {
+      ops.push({ type: 'add', text: after[j]! })
+      j += 1
+    }
+  }
+  while (i < n) ops.push({ type: 'del', text: before[i++]! })
+  while (j < m) ops.push({ type: 'add', text: after[j++]! })
+  return ops
+}
+
+/** 行级差分：先剥公共前后缀行；中间区间小走精确 LCS，大区间走 Myers，编辑距离超预算才整块替换。 */
+function diffLineOps(before: readonly string[], after: readonly string[]): LineOp[] {
+  const n = before.length
+  const m = after.length
+  const shortest = Math.min(n, m)
+  let prefix = 0
+  while (prefix < shortest && before[prefix] === after[prefix]) prefix += 1
+  let suffix = 0
+  while (suffix < shortest - prefix && before[n - 1 - suffix] === after[m - 1 - suffix]) suffix += 1
+  const ops: LineOp[] = []
+  for (let i = 0; i < prefix; i += 1) ops.push({ type: 'same', text: before[i]! })
+  const aMid = before.slice(prefix, n - suffix)
+  const bMid = after.slice(prefix, m - suffix)
+  if (aMid.length === 0) {
+    for (const line of bMid) ops.push({ type: 'add', text: line })
+  } else if (bMid.length === 0) {
+    for (const line of aMid) ops.push({ type: 'del', text: line })
+  } else if (aMid.length * bMid.length <= LCS_CELL_LIMIT) {
+    ops.push(...lineOpsByLcs(aMid, bMid))
+  } else {
+    const myers = myersOps(aMid, bMid, MYERS_MAX_D)
+    if (myers) {
+      for (const op of myers) ops.push({ type: op.type, text: op.token })
+    } else {
+      for (const line of aMid) ops.push({ type: 'del', text: line })
+      for (const line of bMid) ops.push({ type: 'add', text: line })
+    }
+  }
+  for (let i = n - suffix; i < n; i += 1) ops.push({ type: 'same', text: before[i]! })
+  return ops
+}
+
+/** 对一对相邻的删/增行复用词/字级差分，并拆成删行侧（same/del）与增行侧（same/add）片段。 */
+function pairLineSegments(delText: string, addText: string): { del: DiffSegment[]; add: DiffSegment[] } {
+  const del: DiffSegment[] = []
+  const add: DiffSegment[] = []
+  for (const segment of diffText(delText, addText)) {
+    if (segment.type === 'same') {
+      pushSegment(del, 'same', segment.text)
+      pushSegment(add, 'same', segment.text)
+    } else if (segment.type === 'del') {
+      pushSegment(del, 'del', segment.text)
+    } else {
+      pushSegment(add, 'add', segment.text)
+    }
+  }
+  return { del, add }
+}
+
+/**
+ * 按逻辑行比对 before → after：整行未变只产出一条 same 行；相邻成对的删/增行再计算行内词/字级片段，
+ * 使「改一个字」只在一行内标出该字，而不是把每个词/字片段拆成独立行。
+ * 行文本不含换行符，用 '\n' 连接即可还原原文；空文本对应空行列表。
+ */
+export function diffTextByLines(before: string, after: string): DiffLine[] {
+  const ops = diffLineOps(splitLogicalLines(before), splitLogicalLines(after))
+  const lines: DiffLine[] = []
+  let index = 0
+  while (index < ops.length) {
+    const op = ops[index]!
+    if (op.type === 'same') {
+      lines.push({ type: 'same', text: op.text, segments: [{ type: 'same', text: op.text }] })
+      index += 1
+      continue
+    }
+    const dels: string[] = []
+    const adds: string[] = []
+    while (index < ops.length && ops[index]!.type !== 'same') {
+      const current = ops[index]!
+      if (current.type === 'del') dels.push(current.text)
+      else adds.push(current.text)
+      index += 1
+    }
+    const paired = Math.min(dels.length, adds.length)
+    for (let k = 0; k < paired; k += 1) {
+      const delText = dels[k]!
+      const addText = adds[k]!
+      const segments = pairLineSegments(delText, addText)
+      lines.push({
+        type: 'del',
+        text: delText,
+        segments: segments.del.length > 0 ? segments.del : [{ type: 'del', text: delText }],
+      })
+      lines.push({
+        type: 'add',
+        text: addText,
+        segments: segments.add.length > 0 ? segments.add : [{ type: 'add', text: addText }],
+      })
+    }
+    for (let k = paired; k < dels.length; k += 1) {
+      lines.push({ type: 'del', text: dels[k]!, segments: [{ type: 'del', text: dels[k]! }] })
+    }
+    for (let k = paired; k < adds.length; k += 1) {
+      lines.push({ type: 'add', text: adds[k]!, segments: [{ type: 'add', text: adds[k]! }] })
+    }
+  }
+  return lines
 }
