@@ -1,14 +1,34 @@
 import {
   DEFAULT_TEMPLATE_BY_MODE,
   INPUT_LIMITS,
+  ITERATION_TEMPLATE_ID,
+  MAX_CHAIN_VERSIONS,
+  isValidIterationFeedback,
   type PromptErrorCode,
   type PromptMode,
   type StreamEvent,
   type UsageSummary,
 } from '../../shared/contract.ts'
 import { findTemplateMeta } from '../../shared/template-meta.ts'
+import {
+  appendVersion,
+  canAppendVersion,
+  copyChainFromVersion,
+  createChain,
+  editVersion,
+  effectiveContent,
+  findVersion,
+  isEdited,
+  resetVersionEdit,
+  type DiffBase,
+  type VersionChain,
+  type VersionNode,
+} from './versions.ts'
 
 export type WorkbenchPhase = 'idle' | 'running' | 'done' | 'stopped' | 'error'
+export type RunKind = 'optimize' | 'iterate'
+
+export const ORIGINAL_VERSION_ID = 'original'
 
 export type WorkbenchState = {
   mode: PromptMode
@@ -29,6 +49,25 @@ export type WorkbenchState = {
   errorCode: PromptErrorCode | null
   requestId: string | null
   finishReason: string | null
+  /** 当前版本链；首次优化开始时创建，清空后回到 null。 */
+  chain: VersionChain | null
+  /** 正在查看的节点：'original' 或某个版本 id。 */
+  activeVersionId: string
+  /** 最近一次运行的种类（optimize / iterate），用于重试与流式提交。 */
+  streamingKind: RunKind | null
+  /** 最近一次定向迭代所基于的版本 id。 */
+  streamingBaseVersionId: string | null
+  /** 当前（或最近一次）运行开始的时间戳，用作新版本的 createdAt。 */
+  startedAt: number | null
+  /** 流式 meta 事件回传的实际 provider / model。 */
+  runProvider: string
+  runModel: string
+  /** 结果区定向迭代输入框内容。 */
+  iterationFeedback: string
+  /** 停止时没有非空正文，未创建版本。 */
+  emptyStop: boolean
+  diffOpen: boolean
+  diffBase: DiffBase
 }
 
 export type WorkbenchAction =
@@ -38,9 +77,16 @@ export type WorkbenchAction =
   | { type: 'setVariable'; name: string; value: string }
   | { type: 'setFocusBrief'; focusBrief: string }
   | { type: 'setModel'; provider: string; model: string; reasoningEffort?: string | null }
-  | { type: 'start' }
+  | { type: 'start'; kind?: RunKind; now?: number; chainId?: string; feedback?: string }
   | { type: 'stream'; event: StreamEvent }
   | { type: 'error'; code: PromptErrorCode }
+  | { type: 'selectVersion'; versionId: string }
+  | { type: 'saveEdit'; versionId: string; text: string; now?: number }
+  | { type: 'resetEdit'; versionId: string; now?: number }
+  | { type: 'copyChain'; versionId: string; chainId: string; now: number }
+  | { type: 'setIterationFeedback'; feedback: string }
+  | { type: 'toggleDiff'; open?: boolean }
+  | { type: 'setDiffBase'; base: DiffBase }
   | { type: 'reset' }
 
 function retainDeclaredVariables(templateId: string, current: Record<string, string>): Record<string, string> {
@@ -82,6 +128,134 @@ export function createWorkbenchState(
     errorCode: null,
     requestId: null,
     finishReason: null,
+    chain: null,
+    activeVersionId: ORIGINAL_VERSION_ID,
+    streamingKind: null,
+    streamingBaseVersionId: null,
+    startedAt: null,
+    runProvider: '',
+    runModel: '',
+    iterationFeedback: '',
+    emptyStop: false,
+    diffOpen: false,
+    diffBase: 'previous',
+  }
+}
+
+function startRun(state: WorkbenchState, action: Extract<WorkbenchAction, { type: 'start' }>): WorkbenchState {
+  const kind: RunKind = action.kind ?? 'optimize'
+  const now = action.now ?? Date.now()
+  if (kind === 'iterate') {
+    const chain = state.chain
+    const base =
+      chain && state.activeVersionId !== ORIGINAL_VERSION_ID ? findVersion(chain, state.activeVersionId) : undefined
+    const feedback = (action.feedback ?? state.iterationFeedback).trim()
+    if (!chain || !base || !canAppendVersion(chain)) return state
+    if (!isValidIterationFeedback(feedback)) return state
+    return beginRun(state, now, {
+      chain: state.chain,
+      streamingKind: 'iterate',
+      streamingBaseVersionId: base.id,
+      iterationFeedback: feedback,
+    })
+  }
+  const chain = createChain({
+    id: action.chainId ?? 'chain',
+    originalPrompt: state.input,
+    mode: state.mode,
+    now,
+  })
+  return beginRun(state, now, {
+    chain,
+    activeVersionId: ORIGINAL_VERSION_ID,
+    streamingKind: 'optimize',
+    streamingBaseVersionId: null,
+    iterationFeedback: '',
+    diffBase: 'previous',
+  })
+}
+
+/** 开始一轮运行：清空上一轮的输出、用量、错误与流式标记，再写入本次运行的专属字段。 */
+function beginRun(
+  state: WorkbenchState,
+  now: number,
+  run: Partial<
+    Pick<
+      WorkbenchState,
+      'chain' | 'activeVersionId' | 'streamingKind' | 'streamingBaseVersionId' | 'iterationFeedback' | 'diffBase'
+    >
+  >,
+): WorkbenchState {
+  return {
+    ...state,
+    phase: 'running',
+    output: '',
+    reasoning: '',
+    usage: null,
+    durationMs: null,
+    ttftMs: null,
+    errorCode: null,
+    requestId: null,
+    finishReason: null,
+    startedAt: now,
+    runProvider: '',
+    runModel: '',
+    emptyStop: false,
+    diffOpen: false,
+    ...run,
+  }
+}
+
+/** 「生成原文」基准只在当前查看节点确实被微调过时保留；否则回落到上一版本基准。 */
+function normalizeDiffBase(state: WorkbenchState, target: VersionNode | undefined): DiffBase {
+  return state.diffBase === 'generated' && (!target || !isEdited(target)) ? 'previous' : state.diffBase
+}
+
+/** 流结束时提交版本：仅非空正文落位；停止且无非空正文时不产生碎片版本。 */
+function finishRun(state: WorkbenchState, event: Extract<StreamEvent, { type: 'done' }>): WorkbenchState {
+  const kind = state.streamingKind
+  const chain = state.chain
+  let nextChain = chain
+  let activeVersionId = state.activeVersionId
+  let iterationFeedback = state.iterationFeedback
+  let emptyStop = false
+  if (kind !== null && chain && state.output.trim().length > 0) {
+    const base =
+      kind === 'iterate' && state.streamingBaseVersionId ? findVersion(chain, state.streamingBaseVersionId) : undefined
+    const appended = appendVersion(chain, {
+      source: kind,
+      templateId: kind === 'iterate' ? ITERATION_TEMPLATE_ID : state.templateId,
+      generatedContent: state.output,
+      aborted: event.stopped,
+      usage: event.usage ?? state.usage,
+      durationMs: event.durationMs,
+      ttftMs: event.ttftMs,
+      provider: state.runProvider || state.provider,
+      model: state.runModel || state.model,
+      previousId: kind === 'iterate' ? (base ? base.id : null) : null,
+      createdAt: state.startedAt ?? undefined,
+    })
+    if (appended) {
+      nextChain = appended.chain
+      activeVersionId = appended.version.id
+      if (kind === 'iterate') iterationFeedback = ''
+    } else if (event.stopped) {
+      emptyStop = true
+    }
+  } else if (event.stopped) {
+    emptyStop = true
+  }
+  return {
+    ...state,
+    phase: event.stopped ? 'stopped' : 'done',
+    usage: event.usage ?? state.usage,
+    durationMs: event.durationMs,
+    ttftMs: event.ttftMs,
+    finishReason: event.finishReason,
+    chain: nextChain,
+    activeVersionId,
+    iterationFeedback,
+    emptyStop,
   }
 }
 
@@ -120,9 +294,60 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
         reasoningEffort: action.reasoningEffort ?? null,
       }
     case 'start':
+      return startRun(state, action)
+    case 'stream': {
+      const event = action.event
+      switch (event.type) {
+        case 'meta':
+          return { ...state, requestId: event.requestId, runProvider: event.provider, runModel: event.model }
+        case 'reasoning':
+          return { ...state, reasoning: state.reasoning + event.text }
+        case 'delta':
+          return { ...state, output: state.output + event.text }
+        case 'usage':
+          return { ...state, usage: event.usage }
+        case 'done':
+          return finishRun(state, event)
+        case 'error':
+          return { ...state, phase: 'error', errorCode: event.code, emptyStop: false }
+      }
+    }
+    case 'error':
+      return { ...state, phase: 'error', errorCode: action.code, emptyStop: false }
+    case 'selectVersion': {
+      if (state.phase === 'running' || !state.chain) return state
+      let target: VersionNode | undefined
+      if (action.versionId !== ORIGINAL_VERSION_ID) {
+        target = findVersion(state.chain, action.versionId)
+        if (!target) return state
+      }
       return {
         ...state,
-        phase: 'running',
+        activeVersionId: target ? target.id : ORIGINAL_VERSION_ID,
+        emptyStop: false,
+        diffBase: normalizeDiffBase(state, target),
+      }
+    }
+    case 'saveEdit': {
+      if (state.phase === 'running' || !state.chain) return state
+      const chain = editVersion(state.chain, action.versionId, action.text, action.now)
+      if (chain === state.chain) return state
+      return { ...state, chain, diffBase: normalizeDiffBase(state, findVersion(chain, state.activeVersionId)) }
+    }
+    case 'resetEdit': {
+      if (state.phase === 'running' || !state.chain) return state
+      const chain = resetVersionEdit(state.chain, action.versionId, action.now)
+      if (chain === state.chain) return state
+      return { ...state, chain, diffBase: normalizeDiffBase(state, activeVersion(state)) }
+    }
+    case 'copyChain': {
+      if (state.phase === 'running' || !state.chain) return state
+      const chain = copyChainFromVersion(state.chain, action.versionId, { chainId: action.chainId, now: action.now })
+      if (!chain) return state
+      const first = chain.versions[0]!
+      return {
+        ...state,
+        phase: 'done',
         output: '',
         reasoning: '',
         usage: null,
@@ -131,33 +356,25 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
         errorCode: null,
         requestId: null,
         finishReason: null,
-      }
-    case 'stream': {
-      const event = action.event
-      switch (event.type) {
-        case 'meta':
-          return { ...state, requestId: event.requestId }
-        case 'reasoning':
-          return { ...state, reasoning: state.reasoning + event.text }
-        case 'delta':
-          return { ...state, output: state.output + event.text }
-        case 'usage':
-          return { ...state, usage: event.usage }
-        case 'done':
-          return {
-            ...state,
-            phase: event.stopped ? 'stopped' : 'done',
-            usage: event.usage ?? state.usage,
-            durationMs: event.durationMs,
-            ttftMs: event.ttftMs,
-            finishReason: event.finishReason,
-          }
-        case 'error':
-          return { ...state, phase: 'error', errorCode: event.code }
+        chain,
+        activeVersionId: first.id,
+        streamingKind: null,
+        streamingBaseVersionId: null,
+        startedAt: null,
+        runProvider: '',
+        runModel: '',
+        iterationFeedback: '',
+        emptyStop: false,
+        diffOpen: false,
+        diffBase: 'previous',
       }
     }
-    case 'error':
-      return { ...state, phase: 'error', errorCode: action.code }
+    case 'setIterationFeedback':
+      return { ...state, iterationFeedback: action.feedback }
+    case 'toggleDiff':
+      return { ...state, diffOpen: action.open ?? !state.diffOpen }
+    case 'setDiffBase':
+      return { ...state, diffBase: action.base, diffOpen: true }
     case 'reset':
       return {
         ...state,
@@ -170,6 +387,17 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
         errorCode: null,
         requestId: null,
         finishReason: null,
+        chain: null,
+        activeVersionId: ORIGINAL_VERSION_ID,
+        streamingKind: null,
+        streamingBaseVersionId: null,
+        startedAt: null,
+        runProvider: '',
+        runModel: '',
+        iterationFeedback: '',
+        emptyStop: false,
+        diffOpen: false,
+        diffBase: 'previous',
       }
   }
 }
@@ -190,6 +418,36 @@ export function isFocusBriefOverLimit(state: WorkbenchState): boolean {
   return state.focusBrief.length > INPUT_LIMITS.maxFocusBriefChars
 }
 
+export function isIterationFeedbackOverLimit(state: WorkbenchState): boolean {
+  return state.iterationFeedback.trim().length > INPUT_LIMITS.maxIterationFeedbackChars
+}
+
 export function isRunning(state: WorkbenchState): boolean {
   return state.phase === 'running'
+}
+
+/** 当前正在查看的版本节点；查看原文时为 undefined。 */
+export function activeVersion(state: WorkbenchState): VersionNode | undefined {
+  if (!state.chain || state.activeVersionId === ORIGINAL_VERSION_ID) return undefined
+  return findVersion(state.chain, state.activeVersionId)
+}
+
+/** 当前生效文本：有链时取当前查看节点（原文或版本生效文本），无链时退回流式缓冲。 */
+export function currentEffectiveText(state: WorkbenchState): string {
+  if (!state.chain) return state.output
+  if (state.activeVersionId === ORIGINAL_VERSION_ID) return state.chain.originalPrompt
+  const version = findVersion(state.chain, state.activeVersionId)
+  return version ? effectiveContent(version) : ''
+}
+
+export function isChainAtCap(state: WorkbenchState): boolean {
+  return !!state.chain && state.chain.versions.length >= MAX_CHAIN_VERSIONS
+}
+
+/** 是否可发起定向迭代：非运行中、当前查看的是某个版本、未达单链上限、反馈非空且未超长。 */
+export function canStartIteration(state: WorkbenchState): boolean {
+  if (state.phase === 'running') return false
+  if (!state.chain || !activeVersion(state)) return false
+  if (!canAppendVersion(state.chain)) return false
+  return isValidIterationFeedback(state.iterationFeedback)
 }

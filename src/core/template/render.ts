@@ -1,10 +1,16 @@
-import { INPUT_LIMITS, RESERVED_VARIABLE_NAMES, VARIABLE_NAME_PATTERN } from '../../shared/contract.ts'
+import {
+  INPUT_LIMITS,
+  RESERVED_VARIABLE_NAMES,
+  VARIABLE_NAME_PATTERN,
+  type TemplatePurpose,
+} from '../../shared/contract.ts'
 import type { LocalizedText } from '../../shared/template-meta.ts'
 import { PromptError } from '../errors.ts'
 
 export type TemplateDefinition = {
   id: string
-  mode: 'user' | 'system'
+  mode: 'user' | 'system' | 'any'
+  purpose: TemplatePurpose
   name: LocalizedText
   description: LocalizedText
   /** 变量名 → 默认值（两种语言各一份）。 */
@@ -91,10 +97,17 @@ export function renderTemplate(
   })
 }
 
-/** 把用户输入与聚焦说明序列化为不可逃逸的数据块，避免内容被当成指令标签。 */
-export function buildEvidenceBlock(input: string, focusBrief: string): string {
-  const payload = JSON.stringify({ input, focusBrief })
-  const escaped = payload.replace(/[<>&]/g, (character) => {
+/**
+ * 把用户输入与聚焦说明（或定向迭代的本轮反馈）序列化为不可逃逸的数据块，
+ * 避免内容被当成指令标签。
+ */
+export function buildEvidenceBlock(payload: { input: string; focusBrief?: string; feedback?: string }): string {
+  const body =
+    payload.feedback === undefined
+      ? { input: payload.input, focusBrief: payload.focusBrief ?? '' }
+      : { input: payload.input, feedback: payload.feedback }
+  const payloadJson = JSON.stringify(body)
+  const escaped = payloadJson.replace(/[<>&]/g, (character) => {
     if (character === '<') return '\\u003c'
     if (character === '>') return '\\u003e'
     return '\\u0026'

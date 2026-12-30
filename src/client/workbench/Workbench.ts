@@ -18,6 +18,7 @@ const ERROR_MESSAGE_KEYS: Record<PromptErrorCode, MessageKey> = {
   INPUT_TOO_LONG: 'errorTooLong',
   TEMPLATE_NOT_FOUND: 'errorTemplate',
   VARIABLE_INVALID: 'errorVariable',
+  ITERATION_FEEDBACK_INVALID: 'errorIterationFeedback',
   MODEL_UNAVAILABLE: 'errorModel',
   PROVIDER_TIMEOUT: 'errorTimeout',
   PROVIDER_ABORTED: 'errorAborted',
@@ -68,6 +69,9 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
     models,
     modelIndex,
     startOptimization,
+    startIteration,
+    retryLastRun,
+    copyChainFromVersion,
     stopOptimization,
     clearAll,
     pasteFromClipboard,
@@ -88,7 +92,9 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
     ? t('errorInternal')
     : errorCode === ERROR_CODES.invalidRequest && focusTooLong
       ? t('focusTooLong', { max: INPUT_LIMITS.maxFocusBriefChars })
-      : t(ERROR_MESSAGE_KEYS[errorCode], errorCode === ERROR_CODES.inputTooLong ? { max: maxInputChars } : undefined)
+      : errorCode === ERROR_CODES.iterationFeedbackInvalid
+        ? t('errorIterationFeedback', { max: INPUT_LIMITS.maxIterationFeedbackChars })
+        : t(ERROR_MESSAGE_KEYS[errorCode], errorCode === ERROR_CODES.inputTooLong ? { max: maxInputChars } : undefined)
 
   const renderSamplePills = (className: string, caption: string): ReactNode =>
     h(
@@ -210,14 +216,23 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
             }),
             h(ResultPane, {
               t,
+              language,
               state,
               running,
               errorCode,
               errorMessage,
               copyState,
               samplePills: renderSamplePills('po-empty-pills', t('sampleCapRight')),
-              onRetry: startOptimization,
+              onRetry: retryLastRun,
               onCopy: handleCopy,
+              onIterate: startIteration,
+              onIterationFeedbackChange: (feedback) => dispatch({ type: 'setIterationFeedback', feedback }),
+              onSelectVersion: (versionId) => dispatch({ type: 'selectVersion', versionId }),
+              onSaveEdit: (versionId, text) => dispatch({ type: 'saveEdit', versionId, text, now: Date.now() }),
+              onResetEdit: (versionId) => dispatch({ type: 'resetEdit', versionId, now: Date.now() }),
+              onCopyChain: copyChainFromVersion,
+              onToggleDiff: (open) => dispatch({ type: 'toggleDiff', open }),
+              onDiffBaseChange: (base) => dispatch({ type: 'setDiffBase', base }),
             }),
           ),
           h('p', { className: 'po-emptyfoot po-privacy' }, t('privacyNote')),

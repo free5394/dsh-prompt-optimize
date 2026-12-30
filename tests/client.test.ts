@@ -326,6 +326,17 @@ async function ensureE2eEnv(): Promise<{ browser: Browser; origin: string }> {
               },
             }
           }
+          // 定向迭代请求返回不同的正文，便于端到端断言版本内容与 Diff。
+          if (lastStreamBody?.templateId === 'builtin-iterate-targeted') {
+            return {
+              async *[Symbol.asyncIterator]() {
+                yield { type: 'reasoning-delta', text: '迭代思考。' }
+                yield { type: 'text-delta', text: '迭代后的第二版结果' }
+                yield { type: 'usage', usage: { inputTokens: 30, outputTokens: 10, totalTokens: 40 } }
+                yield { type: 'finish', reason: { kind: 'stop' } }
+              },
+            }
+          }
           return {
             async *[Symbol.asyncIterator]() {
               yield { type: 'reasoning-delta', text: '原生思考。' }
@@ -557,6 +568,134 @@ test('E2E: 完整流式闭环（思考折叠不被复制强行合上）、超限
     await page.waitForTimeout(100)
     assert.equal(await page.locator('.po-bottomnav').isVisible(), true)
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= 390), true)
+  } finally {
+    await page.close()
+  }
+})
+
+test('E2E: 定向迭代生成 v2、版本回切、手工微调、Diff、v6 上限与复制新链', async () => {
+  const { browser, origin } = await ensureE2eEnv()
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  page.setDefaultTimeout(4000)
+  const nodes = page.locator('.po-verline .po-vnode')
+  try {
+    streamMode = 'normal'
+    streamCalls = 0
+    await page.goto(`${origin}/?scenario=normal`)
+    await page.locator('#po-input').fill('帮我写周报')
+    await page.getByRole('button', { name: /开始优化/ }).click()
+    await page.waitForSelector('.po-verbar')
+    assert.equal((await page.locator('.po-resulttext').textContent())?.trim(), '你好最终改写结果')
+    assert.equal(await nodes.count(), 2)
+    assert.equal((await page.locator('.po-vchainstate').textContent())?.trim(), '已用 1 / 6 个版本')
+
+    // 1. 定向迭代：空反馈禁用按钮；填写后 Enter 发送，基准为当前生效文本
+    const iterInput = page.locator('.po-iterinput')
+    const iterBtn = page.locator('.po-iterline button')
+    assert.equal(await iterBtn.isDisabled(), true)
+    await iterInput.fill('语气更正式，保留全部要点')
+    assert.equal(await iterBtn.isDisabled(), false)
+    await iterInput.press('Enter')
+    await page.waitForFunction(() => document.querySelectorAll('.po-verline .po-vnode').length === 3)
+    assert.equal((await page.locator('.po-resulttext').textContent())?.trim(), '迭代后的第二版结果')
+    assert.equal(lastStreamBody?.templateId, 'builtin-iterate-targeted')
+    assert.equal(lastStreamBody?.input, '你好最终改写结果')
+    assert.equal(lastStreamBody?.feedback, '语气更正式，保留全部要点')
+    assert.equal(await iterInput.inputValue(), '')
+    assert.equal(await nodes.nth(2).getAttribute('aria-label'), 'v2 · 定向迭代')
+    assert.ok((await page.locator('.po-originline').textContent())?.includes('定向迭代'))
+    assert.ok((await page.locator('.po-originline').textContent())?.includes('模板：定向迭代'))
+
+    // 2. 版本回切：v1 显示生成原文，切回 v2 恢复迭代结果，不新增版本
+    await nodes.nth(1).click()
+    assert.equal((await page.locator('.po-resulttext').textContent())?.trim(), '你好最终改写结果')
+    assert.equal(await nodes.nth(1).getAttribute('aria-pressed'), 'true')
+    assert.equal(await nodes.nth(2).getAttribute('aria-pressed'), 'false')
+    await nodes.nth(2).click()
+    assert.equal((await page.locator('.po-resulttext').textContent())?.trim(), '迭代后的第二版结果')
+    assert.equal(await nodes.count(), 3)
+
+    // 3. Diff 面板：默认以上一版本为基准；可切换基准为原文
+    await page.getByRole('button', { name: 'Diff' }).click()
+    await page.waitForSelector('.po-diffpanel')
+    assert.ok((await page.locator('.po-difftitle').textContent())?.includes('Diff · v1 → v2'))
+    const delText = (await page.locator('.po-diffline[data-diff="del"] .po-difftext').allTextContents()).join('')
+    const addText = (await page.locator('.po-diffline[data-diff="add"] .po-difftext').allTextContents()).join('')
+    assert.ok(delText.includes('你好最终改写'))
+    assert.ok(addText.includes('迭代后的第二版'))
+    await page.locator('.po-diffpanel').getByRole('button', { name: '原文', exact: true }).click()
+    assert.ok((await page.locator('.po-difftitle').textContent())?.includes('Diff · 原文 → v2'))
+    const delFromOriginal = (await page.locator('.po-diffline[data-diff="del"] .po-difftext').allTextContents()).join(
+      '',
+    )
+    const addFromOriginal = (await page.locator('.po-diffline[data-diff="add"] .po-difftext').allTextContents()).join(
+      '',
+    )
+    assert.ok(delFromOriginal.includes('帮我写周报'))
+    assert.ok(addFromOriginal.includes('迭代后的第二版结果'))
+    await page.getByRole('button', { name: 'Diff' }).click()
+    assert.equal(await page.locator('.po-diffpanel').count(), 0)
+
+    // 4. 手工微调：空文本拒绝保存；保存后不新增版本号，生效文本与 Diff 基准联动
+    await page.getByRole('button', { name: '编辑微调' }).click()
+    const editArea = page.locator('.po-edittext')
+    assert.equal(await editArea.inputValue(), '迭代后的第二版结果')
+    await editArea.fill('   ')
+    await page.getByRole('button', { name: '保存微调' }).click()
+    assert.ok((await page.locator('.po-editshell').textContent())?.includes('微调文本不能为空'))
+    await editArea.fill('迭代后的第二版结果（手工微调）')
+    await page.getByRole('button', { name: '保存微调' }).click()
+    await page.waitForSelector('.po-editbanner')
+    assert.equal((await page.locator('.po-resulttext').textContent())?.trim(), '迭代后的第二版结果（手工微调）')
+    assert.equal(await nodes.count(), 3)
+    assert.equal(await nodes.nth(2).getAttribute('aria-label'), 'v2 · 定向迭代 · 已微调')
+    assert.ok((await page.locator('.po-originline').textContent())?.includes('已微调'))
+    await page.getByRole('button', { name: 'Diff' }).click()
+    await page.locator('.po-diffpanel').getByRole('button', { name: '生成原文' }).click()
+    assert.ok((await page.locator('.po-difftitle').textContent())?.includes('Diff · 生成原文 → v2 · 已微调'))
+    const editAdd = (await page.locator('.po-diffline[data-diff="add"] .po-difftext').allTextContents()).join('')
+    const editSame = (await page.locator('.po-diffline[data-diff="same"] .po-difftext').allTextContents()).join('')
+    assert.equal(await page.locator('.po-diffline[data-diff="del"]').count(), 0)
+    assert.ok(editSame.includes('迭代后的第二版结果'))
+    assert.ok(editAdd.includes('手工微调'))
+    await page.getByRole('button', { name: 'Diff' }).click()
+    await page.getByRole('button', { name: '重置为生成原文' }).click()
+    assert.equal(await page.locator('.po-editbanner').count(), 0)
+    assert.equal((await page.locator('.po-resulttext').textContent())?.trim(), '迭代后的第二版结果')
+    assert.equal(await nodes.nth(2).getAttribute('aria-label'), 'v2 · 定向迭代')
+
+    // 5. 连续迭代到 v6：上限提示出现、输入与按钮禁用、不能越过 6 版
+    for (let round = 3; round <= 6; round += 1) {
+      await iterInput.fill(`第 ${round} 轮调整`)
+      await iterBtn.click()
+      await page.waitForFunction(
+        (count) => document.querySelectorAll('.po-verline .po-vnode').length === count,
+        round + 1,
+      )
+    }
+    assert.equal(await nodes.count(), 7)
+    assert.ok((await page.locator('.po-vchainstate').textContent())?.includes('已达单链上限'))
+    assert.equal(await iterInput.isDisabled(), true)
+    assert.equal(await iterBtn.isDisabled(), true)
+    await page.waitForSelector('.po-capnote')
+    assert.ok((await page.locator('.po-capnote').textContent())?.includes('已达单链上限（v6）'))
+
+    // 6. 复制 v6 为新链：新链以生效文本为 v1、只含 1 个版本、保留原提示词为原文、可继续迭代
+    await page.locator('.po-capnote button').click()
+    await page.waitForSelector('.po-toast.po-show')
+    assert.ok((await page.locator('.po-toast.po-show').textContent())?.includes('已复制 v6 为新链 v1'))
+    assert.equal(await nodes.count(), 2)
+    assert.equal(await nodes.nth(1).getAttribute('aria-label'), 'v1 · 复制')
+    assert.equal((await page.locator('.po-vchainstate').textContent())?.trim(), '已用 1 / 6 个版本')
+    assert.equal(await iterInput.isDisabled(), false)
+    await nodes.first().click()
+    assert.equal((await page.locator('.po-resulttext').textContent())?.trim(), '帮我写周报')
+    await nodes.nth(1).click()
+    assert.equal((await page.locator('.po-resulttext').textContent())?.trim(), '迭代后的第二版结果')
+    await iterInput.fill('新链上的继续迭代')
+    await iterBtn.click()
+    await page.waitForFunction(() => document.querySelectorAll('.po-verline .po-vnode').length === 3)
+    assert.equal(await nodes.nth(2).getAttribute('aria-label'), 'v2 · 定向迭代')
   } finally {
     await page.close()
   }

@@ -2,6 +2,7 @@ import {
   DEFAULT_TEMPLATE_BY_MODE,
   ERROR_CODES,
   INPUT_LIMITS,
+  isValidIterationFeedback,
   type ErrorResponse,
   type PromptErrorCode,
   type PromptMode,
@@ -20,6 +21,7 @@ export type StreamRequestBody = {
   input?: unknown
   variables?: unknown
   focusBrief?: unknown
+  feedback?: unknown
   provider?: unknown
   model?: unknown
   reasoningEffort?: unknown
@@ -31,6 +33,7 @@ export type ParsedStreamRequest = {
   template: TemplateDefinition
   input: string
   focusBrief: string
+  feedback: string
   variables: Record<string, unknown> | undefined
 }
 
@@ -133,10 +136,13 @@ export function parseStreamRequest(
   let template: TemplateDefinition | undefined
   if (body.templateId === undefined) {
     const configured = findTemplate(config.defaultTemplateId)
-    template = configured && configured.mode === mode ? configured : findTemplate(DEFAULT_TEMPLATE_BY_MODE[mode])
+    template =
+      configured && configured.purpose === 'optimize' && configured.mode === mode
+        ? configured
+        : findTemplate(DEFAULT_TEMPLATE_BY_MODE[mode])
   } else if (typeof body.templateId === 'string') {
     template = findTemplate(body.templateId)
-    if (template && template.mode !== mode) template = undefined
+    if (template && template.purpose === 'optimize' && template.mode !== mode) template = undefined
   } else {
     throw new PromptError(ERROR_CODES.invalidRequest, 400)
   }
@@ -145,13 +151,23 @@ export function parseStreamRequest(
   if (typeof body.input !== 'string') throw new PromptError(ERROR_CODES.invalidRequest, 400)
   const input = body.input
   if (input.trim().length === 0) throw new PromptError(ERROR_CODES.emptyInput, 400)
-  if (input.length > config.maxInputChars) throw new PromptError(ERROR_CODES.inputTooLong, 400)
+  const inputLimit = template.purpose === 'iterate' ? INPUT_LIMITS.maxIterationBaseChars : config.maxInputChars
+  if (input.length > inputLimit) throw new PromptError(ERROR_CODES.inputTooLong, 400)
 
   let focusBrief = ''
   if (body.focusBrief !== undefined) {
     if (typeof body.focusBrief !== 'string') throw new PromptError(ERROR_CODES.invalidRequest, 400)
     focusBrief = body.focusBrief
     if (focusBrief.length > INPUT_LIMITS.maxFocusBriefChars) throw new PromptError(ERROR_CODES.invalidRequest, 400)
+  }
+
+  let feedback = ''
+  if (template.purpose === 'iterate') {
+    if (typeof body.feedback !== 'string') throw new PromptError(ERROR_CODES.iterationFeedbackInvalid, 400)
+    feedback = body.feedback.trim()
+    if (!isValidIterationFeedback(feedback)) throw new PromptError(ERROR_CODES.iterationFeedbackInvalid, 400)
+  } else if (body.feedback !== undefined && typeof body.feedback !== 'string') {
+    throw new PromptError(ERROR_CODES.invalidRequest, 400)
   }
 
   let variables: Record<string, unknown> | undefined
@@ -172,6 +188,7 @@ export function parseStreamRequest(
     template,
     input,
     focusBrief,
+    feedback,
     variables,
   }
 }
@@ -243,7 +260,10 @@ export function createStreamHandler(
         reasoningEffort: body.reasoningEffort,
       })
       renderedTemplate = renderTemplate(parsed.template, parsed.variables, parsed.language)
-      evidence = buildEvidenceBlock(parsed.input, parsed.focusBrief)
+      evidence =
+        parsed.template.purpose === 'iterate'
+          ? buildEvidenceBlock({ input: parsed.input, feedback: parsed.feedback })
+          : buildEvidenceBlock({ input: parsed.input, focusBrief: parsed.focusBrief })
     } catch (error) {
       if (error instanceof PromptError) return jsonError(error.code, error.status)
       deps.logger?.warn?.('prompt-studio: request failed', error)

@@ -160,7 +160,16 @@ const container = `@container po-appframe (max-width: 957px) {
   .po-root *, .po-root *::before, .po-root *::after { animation: none !important; transition: none !important; }
 }`
 
-let css = [base, ...transform(workbench), '', container].join('\n')
+// 原型 15 为冻结设计源；已交付但晚于原型的扩展样式集中在 extra-styles.css，一并生成到工作台样式表。
+const extraPath = from('src/client/workbench/extra-styles.css')
+if (!existsSync(extraPath)) {
+  console.error(
+    '缺少 src/client/workbench/extra-styles.css：工作台扩展样式不可缺失，请恢复该文件后重新运行 pnpm build:styles',
+  )
+  process.exit(1)
+}
+const extra = readFileSync(extraPath, 'utf8').trim()
+let css = [base, ...transform(workbench), '', extra, '', container].join('\n')
 css = css.replace(
   /\.po-topbar \{ display: flex; align-items: center; gap: 16px; padding: 0 20px 0 160px; height: 54px;/,
   '.po-topbar { display: flex; align-items: center; gap: 16px; padding: 0 20px; padding-inline-start: max(20px, var(--dsh-frame-leading-clearance, 0px)); min-height: max(54px, var(--dsh-frame-top-clearance, 0px));',
@@ -173,7 +182,9 @@ const outFile = from('src/client/styles.ts')
 if (process.argv.includes('--check')) {
   const current = existsSync(outFile) ? (await import(pathToFileURL(outFile).href)).styles : undefined
   if (current !== css) {
-    console.error('src/client/styles.ts 与 docs/dev/prototype-15/src/styles.css 不一致，请运行 pnpm build:styles')
+    console.error(
+      'src/client/styles.ts 与 docs/dev/prototype-15/src/styles.css 及 src/client/workbench/extra-styles.css 不一致，请运行 pnpm build:styles',
+    )
     process.exitCode = 1
   } else console.log('styles.ts 与原型一致')
 } else {

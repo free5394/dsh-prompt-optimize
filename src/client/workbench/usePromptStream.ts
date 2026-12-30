@@ -1,18 +1,39 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
-import { CONFIG_DEFAULTS, ERROR_CODES, type CatalogResponse, type PromptMode } from '../../shared/contract.ts'
+import {
+  CONFIG_DEFAULTS,
+  ERROR_CODES,
+  ITERATION_TEMPLATE_ID,
+  isValidIterationFeedback,
+  type CatalogResponse,
+  type PromptMode,
+  type PromptStreamRequest,
+} from '../../shared/contract.ts'
 import { resolveDefaultTemplateId } from '../../shared/template-meta.ts'
 import {
+  activeVersion,
   canStart,
+  canStartIteration,
   createWorkbenchState,
+  currentEffectiveText,
+  isChainAtCap,
   isFocusBriefOverLimit,
+  isIterationFeedbackOverLimit,
   isOverLimit,
   isRunning,
   reduceWorkbench,
+  type WorkbenchAction,
   type WorkbenchState,
 } from '../../core/state/workbench.ts'
+import { effectiveContent } from '../../core/state/versions.ts'
 import { buildStreamRequest, copyText, loadCatalog, runPromptStream, type RpcConnection } from '../api.ts'
 
 export type CopyState = 'idle' | 'copied' | 'failed'
+
+function newChainId(): string {
+  const uuid = globalThis.crypto?.randomUUID?.()
+  if (uuid) return `chain-${uuid}`
+  return `chain-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
 
 export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection | undefined) {
   const [state, dispatch] = useReducer(reduceWorkbench, undefined, () => createWorkbenchState())
@@ -73,30 +94,15 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
     abortRef.current?.abort()
   }
 
-  const startOptimization = (): void => {
-    if (isRunning(state)) return
-    if (isOverLimit(state, maxInputChars)) {
-      dispatch({ type: 'error', code: ERROR_CODES.inputTooLong })
-      return
-    }
-    if (isFocusBriefOverLimit(state)) {
-      dispatch({ type: 'error', code: ERROR_CODES.invalidRequest })
-      return
-    }
-    if (state.input.trim().length === 0) {
-      dispatch({ type: 'error', code: ERROR_CODES.emptyInput })
-      return
-    }
-    if (!canStart(state, maxInputChars)) return
-
+  /** 发起一次流式运行：先派发 start 建立运行态，再把流事件逐一交给 reducer。 */
+  const runRequest = (request: PromptStreamRequest, start: Extract<WorkbenchAction, { type: 'start' }>): void => {
     const controller = new AbortController()
     abortRef.current = controller
-    startedAtRef.current = Date.now()
+    startedAtRef.current = start.now ?? Date.now()
     firstTokenAtRef.current = null
     let receivedTerminal = false
     setCopyState('idle')
-    const request = buildStreamRequest(effectiveState, language)
-    dispatch({ type: 'start' })
+    dispatch(start)
     void runPromptStream(request, {
       signal: controller.signal,
       onEvent: (event) => {
@@ -129,6 +135,65 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
     })
   }
 
+  const startOptimization = (): void => {
+    if (isRunning(state)) return
+    if (isOverLimit(state, maxInputChars)) {
+      dispatch({ type: 'error', code: ERROR_CODES.inputTooLong })
+      return
+    }
+    if (isFocusBriefOverLimit(state)) {
+      dispatch({ type: 'error', code: ERROR_CODES.invalidRequest })
+      return
+    }
+    if (state.input.trim().length === 0) {
+      dispatch({ type: 'error', code: ERROR_CODES.emptyInput })
+      return
+    }
+    if (!canStart(state, maxInputChars)) return
+    const request = buildStreamRequest(effectiveState, language)
+    runRequest(request, { type: 'start', kind: 'optimize', now: Date.now(), chainId: newChainId() })
+  }
+
+  /** 基于当前查看版本的生效文本与反馈，流式生成下一不可变版本。 */
+  const startIteration = (): void => {
+    if (isRunning(state)) return
+    if (isIterationFeedbackOverLimit(state)) {
+      dispatch({ type: 'error', code: ERROR_CODES.iterationFeedbackInvalid })
+      return
+    }
+    const chain = state.chain
+    const base = activeVersion(state)
+    if (!chain || !base || !canStartIteration(state)) return
+    const feedback = state.iterationFeedback.trim()
+    const request = buildStreamRequest(effectiveState, language, {
+      mode: chain.mode,
+      templateId: ITERATION_TEMPLATE_ID,
+      input: effectiveContent(base),
+      feedback,
+    })
+    runRequest(request, { type: 'start', kind: 'iterate', now: Date.now(), feedback })
+  }
+
+  /** 错误卡片的重试：迭代失败只沿用当前版本与反馈重试，不回退为新建优化链；其余回到优化。 */
+  const retryLastRun = (): void => {
+    if (state.streamingKind === 'iterate') {
+      if (isRunning(state) || !activeVersion(state) || isChainAtCap(state)) return
+      if (!isValidIterationFeedback(state.iterationFeedback)) {
+        dispatch({ type: 'error', code: ERROR_CODES.iterationFeedbackInvalid })
+        return
+      }
+      startIteration()
+      return
+    }
+    startOptimization()
+  }
+
+  /** 以指定版本的生效文本作为新链 v1 复制一条新链。 */
+  const copyChainFromVersion = (versionId: string): void => {
+    if (isRunning(state)) return
+    dispatch({ type: 'copyChain', versionId, chainId: newChainId(), now: Date.now() })
+  }
+
   const clearAll = (): void => {
     const controller = abortRef.current
     abortRef.current = null
@@ -152,8 +217,9 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
   }
 
   const handleCopy = (): void => {
-    if (state.output.length === 0) return
-    void copyText(state.output).then((ok) => {
+    const text = currentEffectiveText(state)
+    if (text.length === 0) return
+    void copyText(text).then((ok) => {
       setCopyState(ok ? 'copied' : 'failed')
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
       if (ok) copyTimerRef.current = setTimeout(() => setCopyState('idle'), 2000)
@@ -181,6 +247,9 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
     models,
     modelIndex,
     startOptimization,
+    startIteration,
+    retryLastRun,
+    copyChainFromVersion,
     stopOptimization,
     clearAll,
     pasteFromClipboard,

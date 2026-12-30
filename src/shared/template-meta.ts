@@ -1,4 +1,10 @@
-import { DEFAULT_TEMPLATE_BY_MODE, type PromptMode, type TemplateId } from './contract.ts'
+import {
+  DEFAULT_TEMPLATE_BY_MODE,
+  ITERATION_TEMPLATE_ID,
+  type PromptMode,
+  type TemplateId,
+  type TemplatePurpose,
+} from './contract.ts'
 
 /** 双语文案；服务端渲染用当前语言，客户端按宿主语言切换。 */
 export type LocalizedText = { zh: string; en: string }
@@ -12,7 +18,9 @@ export type TemplateVariableMeta = {
 
 export type TemplateMeta = {
   id: TemplateId
-  mode: PromptMode
+  /** 'any' 表示同时适用于用户提示词与系统提示词（定向迭代模板）。 */
+  mode: PromptMode | 'any'
+  purpose: TemplatePurpose
   name: LocalizedText
   description: LocalizedText
   variables: readonly TemplateVariableMeta[]
@@ -23,6 +31,7 @@ export const TEMPLATE_META: readonly TemplateMeta[] = [
   {
     id: 'builtin-optimize-user',
     mode: 'user',
+    purpose: 'optimize',
     name: { zh: '默认通用优化', en: 'Default general optimizer' },
     description: {
       zh: '按原任务复杂度补齐角色、约束与验收标准，保留原意，缺失信息只留占位符。',
@@ -44,6 +53,7 @@ export const TEMPLATE_META: readonly TemplateMeta[] = [
   {
     id: 'builtin-optimize-user-structured',
     mode: 'user',
+    purpose: 'optimize',
     name: { zh: '结构化任务规格', en: 'Structured task spec' },
     description: {
       zh: '把原始提示词整理成目标、约束、交付格式与验收标准清晰的任务规格。',
@@ -65,6 +75,7 @@ export const TEMPLATE_META: readonly TemplateMeta[] = [
   {
     id: 'builtin-optimize-system',
     mode: 'system',
+    purpose: 'optimize',
     name: { zh: '通用系统提示词', en: 'General system prompt' },
     description: {
       zh: '明确角色、能力边界与输出风格，保持系统提示词紧凑可执行。',
@@ -86,6 +97,7 @@ export const TEMPLATE_META: readonly TemplateMeta[] = [
   {
     id: 'builtin-optimize-system-agent',
     mode: 'system',
+    purpose: 'optimize',
     name: { zh: '工具型 Agent 系统提示词', en: 'Tool-using agent system prompt' },
     description: {
       zh: '为会调用工具的智能体补全工具使用原则、失败处理与停止条件。',
@@ -104,6 +116,17 @@ export const TEMPLATE_META: readonly TemplateMeta[] = [
       },
     ],
   },
+  {
+    id: ITERATION_TEMPLATE_ID,
+    mode: 'any',
+    purpose: 'iterate',
+    name: { zh: '定向迭代修订', en: 'Targeted iteration' },
+    description: {
+      zh: '按本轮自然语言反馈对当前版本做最小而完整的修订，未涉及的段落保持原样。',
+      en: 'Applies this round’s natural-language feedback as the smallest complete revision and leaves untouched sections as they are.',
+    },
+    variables: [],
+  },
 ]
 
 export function findTemplateMeta(id: string): TemplateMeta | undefined {
@@ -117,9 +140,9 @@ export function defaultVariables(meta: TemplateMeta, language: 'zh' | 'en'): Rec
   return variables
 }
 
-/** 按类型列出模板；当前语言的展示顺序与 TEMPLATE_META 一致。 */
+/** 按类型列出优化模板；定向迭代模板不出现在优化模板下拉里。 */
 export function templatesForMode(mode: PromptMode): readonly TemplateMeta[] {
-  return TEMPLATE_META.filter((template) => template.mode === mode)
+  return TEMPLATE_META.filter((template) => template.purpose === 'optimize' && template.mode === mode)
 }
 
 export function localize(text: LocalizedText, language: 'zh' | 'en'): string {
@@ -130,7 +153,7 @@ export function localize(text: LocalizedText, language: 'zh' | 'en'): string {
 export function resolveDefaultTemplateId(mode: PromptMode, configured: unknown): TemplateId {
   if (typeof configured === 'string') {
     const meta = findTemplateMeta(configured)
-    if (meta && meta.mode === mode) return meta.id
+    if (meta && meta.purpose === 'optimize' && meta.mode === mode) return meta.id
   }
   return DEFAULT_TEMPLATE_BY_MODE[mode]
 }

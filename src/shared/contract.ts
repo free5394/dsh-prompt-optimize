@@ -39,14 +39,25 @@ export type PluginConfig = {
 export const PROMPT_MODES = ['user', 'system'] as const
 export type PromptMode = (typeof PROMPT_MODES)[number]
 
-/** 四条内置原创双语模板的稳定 ID；两种语言共用同一 ID。 */
+/** 内置原创双语模板的稳定 ID（四条优化模板 + 一条定向迭代模板）；两种语言共用同一 ID。 */
 export const TEMPLATE_IDS = [
   'builtin-optimize-user',
   'builtin-optimize-user-structured',
   'builtin-optimize-system',
   'builtin-optimize-system-agent',
+  'builtin-iterate-targeted',
 ] as const
 export type TemplateId = (typeof TEMPLATE_IDS)[number]
+
+/** 模板用途：从零优化原始输入，或按反馈对当前版本做定向迭代。 */
+export const TEMPLATE_PURPOSES = ['optimize', 'iterate'] as const
+export type TemplatePurpose = (typeof TEMPLATE_PURPOSES)[number]
+
+/** 定向迭代内置模板的稳定 ID；用户提示词与系统提示词共用同一条。 */
+export const ITERATION_TEMPLATE_ID: TemplateId = 'builtin-iterate-targeted'
+
+/** 单条版本链允许的不可变版本上限；达上限后需复制当前版本为新链继续迭代。 */
+export const MAX_CHAIN_VERSIONS = 6
 
 export const DEFAULT_TEMPLATE_BY_MODE: Readonly<Record<PromptMode, TemplateId>> = {
   user: 'builtin-optimize-user',
@@ -63,8 +74,16 @@ export const RPC_ENDPOINT_CATALOG = 'catalog'
 export const INPUT_LIMITS = {
   maxFocusBriefChars: 4000,
   maxVariableChars: 500,
+  maxIterationFeedbackChars: 4000,
+  maxIterationBaseChars: 200_000,
   maxRequestBodyBytes: 512 * 1024,
 } as const
+
+/** 定向迭代反馈校验：去首尾空白后非空且不超过上限；前后端共用同一条规则。 */
+export function isValidIterationFeedback(text: string): boolean {
+  const trimmed = text.trim()
+  return trimmed.length > 0 && trimmed.length <= INPUT_LIMITS.maxIterationFeedbackChars
+}
 
 /** 模板变量名白名单模式；system/role/evidence/think/input 为保留名，禁止用作变量。 */
 export const VARIABLE_NAME_PATTERN = /^[a-z][a-z0-9_]{0,31}$/
@@ -85,6 +104,7 @@ export const ERROR_CODES = {
   inputTooLong: 'INPUT_TOO_LONG',
   templateNotFound: 'TEMPLATE_NOT_FOUND',
   variableInvalid: 'VARIABLE_INVALID',
+  iterationFeedbackInvalid: 'ITERATION_FEEDBACK_INVALID',
   modelUnavailable: 'MODEL_UNAVAILABLE',
   providerTimeout: 'PROVIDER_TIMEOUT',
   providerAborted: 'PROVIDER_ABORTED',
@@ -111,6 +131,8 @@ export type PromptStreamRequest = {
   input?: string
   variables?: Record<string, string>
   focusBrief?: string
+  /** 定向迭代的本轮修改意见；仅迭代模板需要。 */
+  feedback?: string
   provider?: string
   model?: string
   reasoningEffort?: string

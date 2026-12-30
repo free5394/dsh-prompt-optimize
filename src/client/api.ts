@@ -108,21 +108,40 @@ export async function loadCatalog(
   return catalog
 }
 
-/** 只发送用户真正填写的模板变量；留空字段交给服务端使用默认值。 */
-export function buildStreamRequest(state: WorkbenchState, language: 'zh' | 'en'): PromptStreamRequest {
-  const variables: Record<string, string> = {}
-  for (const [name, value] of Object.entries(state.variables)) {
-    const trimmed = value.trim()
-    if (trimmed.length > 0) variables[name] = trimmed
-  }
+/** 定向迭代时覆盖的请求字段：以当前版本生效文本为 input，附带本轮 feedback。 */
+export type StreamRequestOverrides = {
+  mode?: PromptMode
+  templateId?: string
+  input?: string
+  feedback?: string
+}
+
+/**
+ * 只发送用户真正填写的模板变量；留空字段交给服务端使用默认值。
+ * 定向迭代（提供 feedback）时不带优化模板变量与 focusBrief，只发当前生效文本与反馈。
+ */
+export function buildStreamRequest(
+  state: WorkbenchState,
+  language: 'zh' | 'en',
+  overrides?: StreamRequestOverrides,
+): PromptStreamRequest {
   const request: PromptStreamRequest = {
     language,
-    mode: state.mode,
-    templateId: state.templateId,
-    input: state.input,
-    variables,
+    mode: overrides?.mode ?? state.mode,
+    templateId: overrides?.templateId ?? state.templateId,
+    input: overrides?.input ?? state.input,
   }
-  if (state.focusBrief.trim().length > 0) request.focusBrief = state.focusBrief
+  if (overrides?.feedback !== undefined) {
+    request.feedback = overrides.feedback
+  } else {
+    const variables: Record<string, string> = {}
+    for (const [name, value] of Object.entries(state.variables)) {
+      const trimmed = value.trim()
+      if (trimmed.length > 0) variables[name] = trimmed
+    }
+    request.variables = variables
+    if (state.focusBrief.trim().length > 0) request.focusBrief = state.focusBrief
+  }
   if (state.provider.length > 0 && state.model.length > 0) {
     request.provider = state.provider
     request.model = state.model
