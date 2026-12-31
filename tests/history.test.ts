@@ -289,10 +289,7 @@ test('HistoryService 默认 100 上限精确淘汰最久未活跃链及其关联
     ['conc-7', 'conc-6', 'conc-5'],
   )
   // 被淘汰链的关联评估必须全部清零，不得残留孤儿评估。
-  assert.deepEqual(
-    [...evalMap.keys()].toSorted(),
-    ['eval-5', 'eval-6', 'eval-7'],
-  )
+  assert.deepEqual([...evalMap.keys()].toSorted(), ['eval-5', 'eval-6', 'eval-7'])
   await concurrent.dispose()
 })
 

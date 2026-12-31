@@ -1239,7 +1239,12 @@ test('运行中恢复历史链不死锁并进入只读快照，禁止原地微�
   state = reduceWorkbench(state, { type: 'setIterationFeedback', feedback: '改短一点' })
   assert.equal(canStartIteration(state), false)
   assert.equal(
-    reduceWorkbench(state, { type: 'start', kind: 'iterate', feedback: '直接迭代', baseVersionId: editedChain.versions[0]!.id }),
+    reduceWorkbench(state, {
+      type: 'start',
+      kind: 'iterate',
+      feedback: '直接迭代',
+      baseVersionId: editedChain.versions[0]!.id,
+    }),
     state,
   )
   assert.equal(
@@ -1262,7 +1267,12 @@ test('运行中恢复历史链不死锁并进入只读快照，禁止原地微�
   // 查看原文时携带 baseVersionId 仍可触发迭代重试并进入 running
   const copyVersionId = state.chain!.versions[0]!.id
   state = reduceWorkbench(state, { type: 'selectVersion', versionId: 'original' })
-  state = reduceWorkbench(state, { type: 'start', kind: 'iterate', feedback: '按原版重试', baseVersionId: copyVersionId })
+  state = reduceWorkbench(state, {
+    type: 'start',
+    kind: 'iterate',
+    feedback: '按原版重试',
+    baseVersionId: copyVersionId,
+  })
   assert.equal(state.phase, 'running')
   assert.equal(state.streamingBaseVersionId, copyVersionId)
 })

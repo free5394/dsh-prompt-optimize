@@ -16,7 +16,7 @@ jobs:
       - name: 检出代码
         uses: actions/checkout@v7
         with:
-          # 证据门禁校验证据提交是否为当前分支祖先，浅克隆会误判（tests/evidence.test.ts）
+          # 证据门禁校验树对象与 commit 一致性，浅克隆会误判（tests/evidence.test.ts）
           fetch-depth: 0
       - name: 安装 pnpm
         uses: pnpm/action-setup@v6

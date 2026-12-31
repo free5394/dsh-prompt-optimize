@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { resolvePnpm } from './lib/host-session.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -40,16 +41,6 @@ export function ciEnvironment(source = process.env, start = root) {
     environment[pathKey] = environment[pathKey] ? `${toolBin}${path.delimiter}${environment[pathKey]}` : toolBin
   }
   return environment
-}
-
-function resolvePnpm() {
-  const script = process.env.npm_execpath
-  if (script && existsSync(script)) {
-    return /\.[cm]?js$/i.test(script)
-      ? { command: process.execPath, prefix: [script] }
-      : { command: script, prefix: [] }
-  }
-  return { command: process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm', prefix: [], shell: true }
 }
 
 function runCi() {

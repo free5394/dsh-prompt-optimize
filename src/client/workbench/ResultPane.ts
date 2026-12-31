@@ -375,9 +375,7 @@ export function ResultPane({
           h(
             'span',
             null,
-            version
-              ? t('readonlySnapshotFoot', { version: `v${version.version}` })
-              : t('readonlySnapshotOriginalFoot'),
+            version ? t('readonlySnapshotFoot', { version: `v${version.version}` }) : t('readonlySnapshotOriginalFoot'),
           ),
         ),
       )

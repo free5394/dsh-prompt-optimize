@@ -9,7 +9,13 @@ import { chmod, mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readGitState } from './lib/git-state.mjs'
-import { sidebarEntryExpression, sleep, startIsolatedHost, waitForValue } from './lib/host-session.mjs'
+import {
+  dismissHostOverlays,
+  sidebarEntryExpression,
+  sleep,
+  startIsolatedHost,
+  waitForValue,
+} from './lib/host-session.mjs'
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const outDir = join(repository, 'docs', 'evidence')
@@ -133,31 +139,11 @@ try {
   await session.evaluate(sidebarEntryExpression({ click: true }))
   await waitForValue(() => session.evaluate(`Boolean(document.querySelector('.po-root'))`), Boolean, '工作台挂载')
 
-  const dismissDialogs = `(() => {
-    const norm = (value) => (value ?? '').replace(/\\s+/g, ' ').trim()
-    for (const dialog of [...document.querySelectorAll('[role="dialog"], dialog')]) {
-      const buttons = [...dialog.querySelectorAll('button')]
-      const action = buttons.find((b) => norm(b.textContent) === '继续')
-        ?? buttons.find((b) => (b.getAttribute('aria-label') ?? '').includes('关闭'))
-      if (action) action.click()
-    }
-    return true
-  })()`
-  const clearDialogs = async () => {
-    for (let round = 0; round < 5; round += 1) {
-      const visible = await session.evaluate(
-        `[...document.querySelectorAll('[role="dialog"][aria-modal="true"], dialog[open]')].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 }).length`,
-      )
-      if (!visible) return
-      await session.evaluate(dismissDialogs)
-      await sleep(300)
-    }
-  }
+  const evaluate = (expression) => session.evaluate(expression)
+  const clearDialogs = () => dismissHostOverlays(evaluate)
   await clearDialogs()
   await sleep(1200)
   await clearDialogs()
-
-  const evaluate = (expression) => session.evaluate(expression)
   const nodeCount = () => evaluate(`document.querySelectorAll('.po-verline .po-vnode').length`)
   const waitNodes = (count) => waitForValue(nodeCount, (value) => value === count, `版本节点数 ${count}`, 8000)
 

@@ -114,6 +114,9 @@ const base = `.po-root {
 .po-spacer { flex: 1 1 24px; }
 .po-template-anchor { position: relative; display: inline-flex; max-width: 100%; min-width: 0; }
 .po-template-anchor .po-tpldrop { top: calc(100% + 4px); left: 0; min-width: 240px; width: max-content; max-width: min(340px, calc(100cqi - 24px)); }
+.po-template-anchor .po-tpldrop.po-tpldrop-right { left: auto; right: 0; }
+.po-controlbar .po-opt-template-btn { min-width: 136px; }
+.po-root[lang="en-US"] .po-controlbar .po-opt-template-btn { min-width: 210px; }
 .po-tpldropempty { margin: 4px 0 2px; padding: 6px 8px; font-size: var(--ps-text-xs); color: var(--dsw-alias-label-tertiary); }
 .po-privacy { margin: 12px 0 0; }
 .po-resulttext .po-caret { display: inline-block; width: 7px; height: 16px; vertical-align: -3px; background: var(--dsw-alias-state-business-primary); animation: po-blink 1s step-end infinite; }
@@ -173,6 +176,15 @@ css = css.replace(
 )
 css = css.replace(/animation: spin 1s/g, 'animation: po-spin 1s').replace(/@keyframes spin/g, '@keyframes po-spin')
 css = css.replace(/animation: blink 1s/g, 'animation: po-blink 1s').replace(/@keyframes blink/g, '@keyframes po-blink')
+// 覆写原型中带前缀的桌面模板按钮最小宽度：去前缀后中文 136px、英文 210px 保持紧凑不抖动。
+css = css.replace(
+  /\.po-opt-template-btn \{ min-width: \d+px; \}/g,
+  '.po-controlbar .po-opt-template-btn { min-width: 136px; }',
+)
+css = css.replace(
+  /\.po-root\[lang="en-US"\] \.po-controlbar \.po-opt-template-btn \{ min-width: \d+px; \}/g,
+  '.po-root[lang="en-US"] .po-controlbar .po-opt-template-btn { min-width: 210px; }',
+)
 const ts = `/* GENERATED — 由 scripts/build-styles.mjs 从 docs/dev/prototype-15/src/styles.css 与 src/client/workbench/extra-styles.css 生成，请勿直接编辑。 */\n/** 工作台样式：仅使用宿主导出的 --dsw-alias-* 令牌与本地刻度；所有类名以 po- 前缀隔离。 */\nexport const styles = ${JSON.stringify(css)}\n`
 const outFile = from('src/client/styles.ts')
 // 生成物按仓库 prettier 规则排版：避免 build:styles 刚写完、format --check 就失败。

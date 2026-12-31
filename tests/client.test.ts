@@ -1274,7 +1274,9 @@ test('E2E: 清空保留版本链、设置弹窗目录失败保护与 Tab 焦点�
     await page.waitForFunction(() => document.activeElement?.id === 'po-set-mode')
     await page.keyboard.press('Shift+Tab')
     assert.equal(
-      await page.evaluate(() => Boolean(document.querySelector('.po-settings-dialog')?.contains(document.activeElement))),
+      await page.evaluate(() =>
+        Boolean(document.querySelector('.po-settings-dialog')?.contains(document.activeElement)),
+      ),
       true,
     )
     // 无改动直接点保存：直接关闭弹窗

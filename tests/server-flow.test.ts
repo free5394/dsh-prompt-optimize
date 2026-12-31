@@ -250,7 +250,12 @@ test('模型选择只允许宿主目录内的模型，缺省跟随默认模型',
   // 无推理能力模型（{} 或 efforts: []）传非空 reasoningEffort 必须返 400
   const noReasoningDeps: GatewayDeps = {
     llm: createLlm({
-      models: { deepseek: [{ id: 'plain', name: 'Plain' }, { id: 'empty', name: 'Empty' }] },
+      models: {
+        deepseek: [
+          { id: 'plain', name: 'Plain' },
+          { id: 'empty', name: 'Empty' },
+        ],
+      },
       modelInfo: {
         'deepseek:plain': {},
         'deepseek:empty': { reasoning: { efforts: [] } },

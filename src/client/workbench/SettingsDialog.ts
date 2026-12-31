@@ -241,122 +241,127 @@ export function SettingsDialog({
           )
         : h(
             'form',
-        {
-          className: 'po-settings-form',
-          onSubmit: (event: { preventDefault(): void }) => {
-            event.preventDefault()
-            submit()
-          },
-        },
-        h(
-          'div',
-          { className: 'po-setfield' },
-          h('label', { className: 'po-setlabel', htmlFor: 'po-set-mode' }, t('settingsDefaultMode')),
-          h(
-            'select',
             {
-              id: 'po-set-mode',
-              ref: modeRef,
-              value: draft.defaultMode,
-              disabled: saving,
-              onChange: (event: { currentTarget: { value: string } }) =>
-                changeMode(event.currentTarget.value === 'system' ? 'system' : 'user'),
-            },
-            h('option', { value: 'user' }, t('modeUser')),
-            h('option', { value: 'system' }, t('modeSystem')),
-          ),
-        ),
-        h(
-          'div',
-          { className: 'po-setfield' },
-          h('label', { className: 'po-setlabel', htmlFor: 'po-set-template' }, t('settingsDefaultTemplate')),
-          h(
-            'select',
-            {
-              id: 'po-set-template',
-              value: templateModeMatches
-                ? draft.defaultTemplateId
-                : (templates[0]?.id ?? DEFAULT_TEMPLATE_BY_MODE[draft.defaultMode]),
-              disabled: saving,
-              onChange: (event: { currentTarget: { value: string } }) => {
-                const value = event.currentTarget.value
-                setDirty(true)
-                setDraft((current) => ({ ...current, defaultTemplateId: value }))
+              className: 'po-settings-form',
+              onSubmit: (event: { preventDefault(): void }) => {
+                event.preventDefault()
+                submit()
               },
             },
-            ...templates.map((template) =>
-              h('option', { key: template.id, value: template.id }, localize(template.name, language)),
-            ),
-          ),
-        ),
-        h(
-          'div',
-          { className: 'po-setfield' },
-          h('label', { className: 'po-setlabel', htmlFor: 'po-set-max' }, t('settingsMaxInput')),
-          h('input', {
-            id: 'po-set-max',
-            type: 'number',
-            min: MAX_INPUT_FLOOR,
-            max: MAX_INPUT_CEILING,
-            step: 1,
-            inputMode: 'numeric',
-            value: draft.maxInputText,
-            disabled: saving,
-            'aria-invalid': invalidMax ? 'true' : undefined,
-            'aria-describedby': 'po-set-max-hint',
-            onChange: (event: { currentTarget: { value: string } }) => {
-              const value = event.currentTarget.value
-              setDirty(true)
-              setDraft((current) => ({ ...current, maxInputText: value }))
-            },
-          }),
-          invalidMax
-            ? h(
-                'p',
-                { className: 'po-seterror', id: 'po-set-max-hint', role: 'alert' },
-                t('settingsMaxInputInvalid', { min: MAX_INPUT_FLOOR, max: MAX_INPUT_CEILING }),
-              )
-            : h(
-                'p',
-                { className: 'po-sethint', id: 'po-set-max-hint' },
-                t('settingsMaxInputHint', { min: MAX_INPUT_FLOOR, max: MAX_INPUT_CEILING }),
-              ),
-        ),
-        h(
-          'div',
-          { className: 'po-setfield' },
-          h(
-            'div',
-            { className: 'po-setswitchrow' },
-            h(Switch, {
-              id: 'po-set-persist',
-              checked: draft.persistHistory,
-              disabled: saving,
-              label: t('settingsPersist'),
-              onChange: (next: boolean) => {
-                setDirty(true)
-                setDraft((current) => ({ ...current, persistHistory: next }))
-              },
-            }),
             h(
-              'span',
-              { className: 'po-setstate' },
-              draft.persistHistory ? t('settingsPersistOn') : t('settingsPersistOff'),
+              'div',
+              { className: 'po-setfield' },
+              h('label', { className: 'po-setlabel', htmlFor: 'po-set-mode' }, t('settingsDefaultMode')),
+              h(
+                'select',
+                {
+                  id: 'po-set-mode',
+                  ref: modeRef,
+                  value: draft.defaultMode,
+                  disabled: saving,
+                  onChange: (event: { currentTarget: { value: string } }) =>
+                    changeMode(event.currentTarget.value === 'system' ? 'system' : 'user'),
+                },
+                h('option', { value: 'user' }, t('modeUser')),
+                h('option', { value: 'system' }, t('modeSystem')),
+              ),
+            ),
+            h(
+              'div',
+              { className: 'po-setfield' },
+              h('label', { className: 'po-setlabel', htmlFor: 'po-set-template' }, t('settingsDefaultTemplate')),
+              h(
+                'select',
+                {
+                  id: 'po-set-template',
+                  value: templateModeMatches
+                    ? draft.defaultTemplateId
+                    : (templates[0]?.id ?? DEFAULT_TEMPLATE_BY_MODE[draft.defaultMode]),
+                  disabled: saving,
+                  onChange: (event: { currentTarget: { value: string } }) => {
+                    const value = event.currentTarget.value
+                    setDirty(true)
+                    setDraft((current) => ({ ...current, defaultTemplateId: value }))
+                  },
+                },
+                ...templates.map((template) =>
+                  h('option', { key: template.id, value: template.id }, localize(template.name, language)),
+                ),
+              ),
+            ),
+            h(
+              'div',
+              { className: 'po-setfield' },
+              h('label', { className: 'po-setlabel', htmlFor: 'po-set-max' }, t('settingsMaxInput')),
+              h('input', {
+                id: 'po-set-max',
+                type: 'number',
+                min: MAX_INPUT_FLOOR,
+                max: MAX_INPUT_CEILING,
+                step: 1,
+                inputMode: 'numeric',
+                value: draft.maxInputText,
+                disabled: saving,
+                'aria-invalid': invalidMax ? 'true' : undefined,
+                'aria-describedby': 'po-set-max-hint',
+                onChange: (event: { currentTarget: { value: string } }) => {
+                  const value = event.currentTarget.value
+                  setDirty(true)
+                  setDraft((current) => ({ ...current, maxInputText: value }))
+                },
+              }),
+              invalidMax
+                ? h(
+                    'p',
+                    { className: 'po-seterror', id: 'po-set-max-hint', role: 'alert' },
+                    t('settingsMaxInputInvalid', { min: MAX_INPUT_FLOOR, max: MAX_INPUT_CEILING }),
+                  )
+                : h(
+                    'p',
+                    { className: 'po-sethint', id: 'po-set-max-hint' },
+                    t('settingsMaxInputHint', { min: MAX_INPUT_FLOOR, max: MAX_INPUT_CEILING }),
+                  ),
+            ),
+            h(
+              'div',
+              { className: 'po-setfield' },
+              h(
+                'div',
+                { className: 'po-setswitchrow' },
+                h(Switch, {
+                  id: 'po-set-persist',
+                  checked: draft.persistHistory,
+                  disabled: saving,
+                  label: t('settingsPersist'),
+                  onChange: (next: boolean) => {
+                    setDirty(true)
+                    setDraft((current) => ({ ...current, persistHistory: next }))
+                  },
+                }),
+                h(
+                  'span',
+                  { className: 'po-setstate' },
+                  draft.persistHistory ? t('settingsPersistOn') : t('settingsPersistOff'),
+                ),
+              ),
+              h('p', { className: 'po-sethint' }, t('settingsPersistHint')),
+            ),
+            h(
+              'footer',
+              { className: 'po-settings-foot' },
+              h(Button, { type: 'button', variant: 'ghost', disabled: saving, onClick: onClose }, t('settingsCancel')),
+              h(
+                Button,
+                {
+                  type: 'submit',
+                  variant: 'primary',
+                  disabled: saving || invalidMax,
+                  'aria-busy': saving || undefined,
+                },
+                saving ? t('settingsSaving') : t('settingsSave'),
+              ),
             ),
           ),
-          h('p', { className: 'po-sethint' }, t('settingsPersistHint')),
-        ),
-        h(
-          'footer',
-          { className: 'po-settings-foot' },
-          h(Button, { type: 'button', variant: 'ghost', disabled: saving, onClick: onClose }, t('settingsCancel')),
-          h(
-            Button,
-            { type: 'submit', variant: 'primary', disabled: saving || invalidMax, 'aria-busy': saving || undefined },
-            saving ? t('settingsSaving') : t('settingsSave'),
-          ),
-        ),
-      ),
     ),
   )
 }

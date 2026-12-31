@@ -250,6 +250,65 @@ export class Cdp {
   }
 }
 
+/** 启动无头 Chromium 并建立 CDP 连接；供 startIsolatedHost 与 manual-host 冒烟共用。 */
+export async function launchHeadlessChromium({ executable, profileDir, windowSize = '1280,900', extraArgs = [] } = {}) {
+  const browser = spawn(
+    executable,
+    [
+      '--headless=new',
+      ...sandboxArgs(),
+      '--disable-gpu',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-background-networking',
+      '--disable-component-update',
+      '--disable-extensions',
+      '--disable-sync',
+      '--metrics-recording-only',
+      '--mute-audio',
+      '--lang=zh-CN',
+      `--window-size=${windowSize}`,
+      `--user-data-dir=${profileDir}`,
+      '--remote-debugging-port=0',
+      ...extraArgs,
+      'about:blank',
+    ],
+    { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true },
+  )
+  let browserStderr = ''
+  const browserSocket = await new Promise((resolveSocket, rejectSocket) => {
+    const timer = setTimeout(() => rejectSocket(new Error('等待浏览器调试端口超时')), 20000)
+    browser.stderr.on('data', (chunk) => {
+      browserStderr = (browserStderr + chunk).slice(-20000)
+      const match = browserStderr.match(/DevTools listening on (ws:\/\/[^\s]+)/)
+      if (match) {
+        clearTimeout(timer)
+        resolveSocket(match[1])
+      }
+    })
+    browser.once('exit', () => {
+      clearTimeout(timer)
+      rejectSocket(new Error('浏览器提前退出'))
+    })
+  })
+  const debugPort = new URL(browserSocket).port
+  const target = await waitForValue(
+    async () => {
+      try {
+        const targets = await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json()
+        return targets.find((item) => item.type === 'page' && item.webSocketDebuggerUrl)
+      } catch {
+        return undefined
+      }
+    },
+    Boolean,
+    '浏览器页面 target',
+  )
+  const cdp = new Cdp()
+  await cdp.connect(target.webSocketDebuggerUrl)
+  return { browser, cdp }
+}
+
 /** 生成侧栏入口定位表达式；click 为 true 时点击入口。 */
 export const sidebarEntryExpression = ({ click = false } = {}) => `(() => {
   const wanted = '提示词工坊'
@@ -357,59 +416,11 @@ export async function startIsolatedHost({
     const origin = new URL(entry).origin
 
     const executable = browserPath()
-    browser = spawn(
+    ;({ browser, cdp } = await launchHeadlessChromium({
       executable,
-      [
-        '--headless=new',
-        ...sandboxArgs(),
-        '--disable-gpu',
-        '--no-first-run',
-        '--no-default-browser-check',
-        '--disable-background-networking',
-        '--disable-component-update',
-        '--disable-extensions',
-        '--disable-sync',
-        '--metrics-recording-only',
-        '--mute-audio',
-        '--lang=zh-CN',
-        '--window-size=1280,900',
-        `--user-data-dir=${browserProfile}`,
-        '--remote-debugging-port=0',
-        'about:blank',
-      ],
-      { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true },
-    )
-    let browserStderr = ''
-    const browserSocket = await new Promise((resolveSocket, rejectSocket) => {
-      const timer = setTimeout(() => rejectSocket(new Error('等待浏览器调试端口超时')), 20000)
-      browser.stderr.on('data', (chunk) => {
-        browserStderr = (browserStderr + chunk).slice(-20000)
-        const match = browserStderr.match(/DevTools listening on (ws:\/\/[^\s]+)/)
-        if (match) {
-          clearTimeout(timer)
-          resolveSocket(match[1])
-        }
-      })
-      browser.once('exit', () => {
-        clearTimeout(timer)
-        rejectSocket(new Error('浏览器提前退出'))
-      })
-    })
-    const debugPort = new URL(browserSocket).port
-    const target = await waitForValue(
-      async () => {
-        try {
-          const targets = await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json()
-          return targets.find((item) => item.type === 'page' && item.webSocketDebuggerUrl)
-        } catch {
-          return undefined
-        }
-      },
-      Boolean,
-      '浏览器页面 target',
-    )
-    cdp = new Cdp()
-    await cdp.connect(target.webSocketDebuggerUrl)
+      profileDir: browserProfile,
+      windowSize: '1280,900',
+    }))
     if (captureConsole) {
       cdp.on('Runtime.consoleAPICalled', (params) => {
         consoleEvents.push({

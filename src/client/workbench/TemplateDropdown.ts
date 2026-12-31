@@ -41,8 +41,10 @@ export function TemplateDropdown({
 }: TemplateDropdownProps): ReactNode {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [alignRight, setAlignRight] = useState(false)
   const anchorRef = useRef<HTMLDivElement | null>(null)
   const buttonRef = useRef<HTMLButtonElement | null>(null)
+  const dropRef = useRef<HTMLDivElement | null>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
   const prevModeRef = useRef(mode)
 
@@ -54,11 +56,22 @@ export function TemplateDropdown({
   }, [mode])
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      setAlignRight(false)
+      return
+    }
+    const anchor = anchorRef.current
+    const drop = dropRef.current
+    const container = anchor?.closest('.po-root') ?? document.documentElement
+    if (anchor && drop && container) {
+      const containerRect = container.getBoundingClientRect()
+      const dropRect = drop.getBoundingClientRect()
+      if (dropRect.right > containerRect.right - 8) setAlignRight(true)
+    }
     searchRef.current?.focus()
     const onPointerDown = (event: MouseEvent): void => {
-      const anchor = anchorRef.current
-      if (anchor && event.target instanceof Node && !anchor.contains(event.target)) {
+      const currentAnchor = anchorRef.current
+      if (currentAnchor && event.target instanceof Node && !currentAnchor.contains(event.target)) {
         setOpen(false)
       }
     }
@@ -135,7 +148,7 @@ export function TemplateDropdown({
     open
       ? h(
           'div',
-          { className: 'po-tpldrop' },
+          { ref: dropRef, className: alignRight ? 'po-tpldrop po-tpldrop-right' : 'po-tpldrop' },
           h(
             'div',
             { className: 'po-tpldropsearch' },
