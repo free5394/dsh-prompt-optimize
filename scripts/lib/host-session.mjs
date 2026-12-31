@@ -336,6 +336,8 @@ export async function startIsolatedHost({
   prefix = 'po-host-',
   buildFirst = false,
   captureConsole = false,
+  extraEnv = {},
+  configureProfile,
 }) {
   const { binPath, pkgPath } = requireDshPackagePath()
   const dshPackage = JSON.parse(await readFile(pkgPath, 'utf8'))
@@ -347,7 +349,7 @@ export async function startIsolatedHost({
   const home = join(scratch, 'home')
   const tarball = join(scratch, 'dsh-prompt-optimize.tgz')
   const browserProfile = join(scratch, 'browser')
-  const env = { ...process.env, DSH_HOME: home, XDG_RUNTIME_DIR: runtimeDir }
+  const env = { ...process.env, DSH_HOME: home, XDG_RUNTIME_DIR: runtimeDir, ...extraEnv }
   env.pnpm_config_pm_on_fail ??= 'ignore'
   for (const name of ['GIT_DIR', 'GIT_WORK_TREE']) delete env[name]
   const runPnpm = (args) => run(pnpm.command, [...pnpm.prefix, ...args], { cwd: repository, env, shell: pnpm.shell })
@@ -393,7 +395,11 @@ export async function startIsolatedHost({
       env,
     })
     if (add.status !== 0) throw new Error(`安装临时插件失败：${redact(add.stderr).slice(-500)}`)
-    const profilePackage = JSON.parse(await readFile(join(home, 'profiles', profile, 'package.json'), 'utf8'))
+    const profileDir = join(home, 'profiles', profile)
+    if (configureProfile) {
+      await configureProfile({ home, profile, profileDir, patchPath: join(profileDir, 'cordis.patch.yml') })
+    }
+    const profilePackage = JSON.parse(await readFile(join(profileDir, 'package.json'), 'utf8'))
 
     server = spawn(process.execPath, [binPath, '--profile', profile, '--port', '0', '--no-open'], {
       cwd: repository,
@@ -474,4 +480,60 @@ export async function startIsolatedHost({
     }
     throw new Error(redact(String(error)), { cause: error })
   }
+}
+
+/** 宿主入口 HTTP 健康检查：等待入口返回 2xx/3xx；失败时给出最后状态，便于区分启动失败与页面问题。 */
+export async function checkHostHealth(session, { timeout = 10000 } = {}) {
+  const deadline = Date.now() + timeout
+  let lastStatus = null
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(session.entry, {
+        redirect: 'manual',
+        signal: AbortSignal.timeout(Math.max(1000, Math.min(5000, timeout))),
+      })
+      lastStatus = response.status
+      if (response.status >= 200 && response.status < 400) return response.status
+    } catch (error) {
+      lastStatus = error instanceof Error ? error.message : String(error)
+    }
+    await sleep(250)
+  }
+  throw new Error(`宿主健康检查失败：GET ${redact(session.entry)} 未就绪（最后状态 ${lastStatus}）`)
+}
+
+/**
+ * 启动隔离宿主并在回调结束后自动关闭；健康检查失败或回调抛错时附带宿主日志尾部。
+ * 回调返回对象时会把清理结果写到该对象的 cleanup 字段，供证据脚本记录。
+ */
+export async function withIsolatedHost(options, callback) {
+  let session
+  let result
+  let failure
+  try {
+    session = await startIsolatedHost(options)
+    await checkHostHealth(session)
+    result = await callback(session)
+  } catch (error) {
+    const base = error instanceof Error ? error.message : String(error)
+    const logs = session?.getServerLogs?.()
+    const tail = redact(`${logs?.stderr ?? ''}\n${logs?.stdout ?? ''}`.trim()).slice(-1200)
+    failure = new Error(tail ? `${base}\n宿主日志尾部：\n${tail}` : base, { cause: error })
+  } finally {
+    if (session) {
+      let cleanup
+      try {
+        cleanup = await session.close()
+      } catch (error) {
+        cleanup = `failed: ${error instanceof Error ? error.name : 'unknown'}`
+      }
+      if (result && typeof result === 'object') result.cleanup = cleanup
+      if (failure) {
+        failure.cleanup = cleanup
+        failure.message = `${failure.message}\n宿主清理：${cleanup}`
+      }
+    }
+  }
+  if (failure) throw failure
+  return result
 }

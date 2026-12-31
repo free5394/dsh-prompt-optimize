@@ -103,6 +103,7 @@ export function InputPane({
         { className: overLimit ? 'po-textarea-shell po-is-over' : 'po-textarea-shell' },
         h('textarea', {
           id: 'po-input',
+          'data-testid': 'input-textarea',
           value: state.input,
           rows: 8,
           spellCheck: false,
@@ -183,7 +184,7 @@ export function InputPane({
             )
           : null,
       ),
-      h(PrecheckRow, { t, precheck }),
+      h(PrecheckRow, { t, precheck, testId: 'input-precheck' }),
       h(
         'div',
         { className: 'po-actionrow' },
@@ -195,6 +196,7 @@ export function InputPane({
             size: running ? 'default' : 'lg',
             onClick: running ? onStop : onStart,
             disabled: !running && !startable,
+            testId: running ? 'input-stop' : 'input-start',
           },
           running ? t('stop') : t('submit'),
           running ? null : h('span', { className: 'po-kbd' }, 'Ctrl ↵'),
@@ -203,7 +205,12 @@ export function InputPane({
           ? null
           : h(
               Button,
-              { variant: 'ghost', onClick: onEvaluateOnly, disabled: state.input.trim().length === 0 },
+              {
+                variant: 'ghost',
+                onClick: onEvaluateOnly,
+                disabled: state.input.trim().length === 0,
+                testId: 'input-evaluate',
+              },
               t('evaluateOnly'),
             ),
         h('span', { className: 'po-hint' }, runHint),

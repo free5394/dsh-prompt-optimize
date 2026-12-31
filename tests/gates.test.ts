@@ -9,7 +9,7 @@ import { checkHostDeps } from '../scripts/lib/host-deps.mjs'
 import { checkLocaleKeys } from '../scripts/check-locale-keys.mjs'
 import { browserPath } from '../scripts/lib/chromium.mjs'
 import { redact, requireDshPackagePath } from '../scripts/lib/host-session.mjs'
-import { CI_STEPS, ciEnvironment } from '../scripts/ci.mjs'
+import { CI_FAST_STEPS, CI_STEPS, ciEnvironment } from '../scripts/ci.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const metadata = (language: string) => ({
@@ -242,4 +242,12 @@ test('九项门禁脚本名为 check，不与 pnpm 内建 ci 重名', async () =
   const manifest = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
   assert.equal(manifest.scripts.check, 'node scripts/ci.mjs')
   assert.equal(manifest.scripts.ci, undefined, '脚本名 ci 会被 pnpm 内建 ci（按锁文件重装依赖）遮蔽')
+})
+
+test('快速门禁只跑格式化、静态检查、类型检查与单元测试，并注册 capture:eval', async () => {
+  assert.deepEqual(CI_FAST_STEPS, ['format', 'lint', 'typecheck', 'test'])
+  assert.ok(CI_FAST_STEPS.every((step) => CI_STEPS.includes(step)))
+  const manifest = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
+  assert.equal(manifest.scripts['check:fast'], 'node scripts/ci.mjs --fast')
+  assert.equal(manifest.scripts['capture:eval'], 'node scripts/capture-eval.mjs')
 })

@@ -462,6 +462,7 @@ export function ResultPane({
           label: t('tabOptimize'),
           selected: activeTab === 'optimize',
           controls: 'po-result-panel',
+          testId: 'tab-optimize',
           onSelect: () => onSelectTab('optimize'),
         },
         {
@@ -470,6 +471,7 @@ export function ResultPane({
           label: t('tabEvaluate'),
           selected: activeTab === 'evaluate',
           controls: 'po-result-panel',
+          testId: 'tab-evaluate',
           onSelect: () => onSelectTab('evaluate'),
         },
         {
@@ -480,6 +482,7 @@ export function ResultPane({
           disabled: true,
           planned: true,
           title: t('plannedHint'),
+          testId: 'tab-compare',
         },
       ],
     }),

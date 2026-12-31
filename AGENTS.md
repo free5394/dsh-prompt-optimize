@@ -21,3 +21,9 @@ Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/d
 5. 宿主令牌由 `pnpm export:tokens` 刷新；不手改自动生成区，新增/删除配置与能力名同步可验证契约。
 6. 新增或移动任意 `.md` 前先对 `tests/docs-sync.test.ts` 的文档白名单：只放行 `AGENTS.md`、活文档（`README.md`、`DESIGN.md`、`GLOSSARY.md`、`docs/architecture.md`、`docs/DETAIL.md`、`docs/DETAIL.zh.md`）、`docs/adr/0001-config-privacy-version.md`、`docs/adr/0002-dual-transport-streaming.md`、`docs/agents/domain.md`、`docs/agents/issue-tracker.md`、`docs/agents/triage-labels.md`，以及 `docs/dev/**`；其余会被判为野生说明文档；临时稿放 `.tmp/`（已忽略）。
 7. `src/client/styles.ts` 是 `pnpm build:styles` 的生成物：评审与验收看 `src/client/workbench/extra-styles.css` 与 `docs/dev/prototype-15/src/styles.css` 的 diff，一致性交给 `pnpm check:styles`。
+
+## 验证与证据习惯
+
+1. 改代码后先跑 `pnpm check:fast` 做快速反馈（格式化、静态检查、类型检查、单测）；提交前跑完整 `pnpm check`。
+2. 改工作台或评估界面后，先提交代码，再跑 `pnpm capture:host` / `pnpm capture:eval`（或 `pnpm run capture:host:chain`）重拍 `docs/evidence/` 截图与证据 JSON，并单独提交证据；证据必须来自已提交代码树（`worktreeDirty: false`）。
+3. 新增或重命名交互控件时保留稳定 `data-testid`（`tab-*`、`input-*`、`eval-*`），同步截图脚本与验收断言；证据工作流与未验边界见 `README.md`「证据与复核」。

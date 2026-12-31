@@ -9,6 +9,7 @@ export type TabItem = {
   disabled?: boolean
   planned?: boolean
   title?: string
+  testId?: string
   onSelect?: () => void
 }
 
@@ -39,6 +40,7 @@ export function Tabs({ label, items, className }: TabsProps): ReactNode {
           disabled: item.disabled,
           title: item.title,
           className: tabClasses.join(' '),
+          'data-testid': item.testId,
           onClick: item.onSelect,
         },
         item.indexLabel ? h('span', { className: 'po-tabnum' }, item.indexLabel) : null,

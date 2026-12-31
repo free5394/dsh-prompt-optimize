@@ -7,10 +7,11 @@ export type PrecheckRowProps = {
   t: Translate
   precheck: StaticCheckResult
   className?: string
+  testId?: string
 }
 
 /** Layer 1 静态预检徽标行：输入区与评估页共用，实时反映未绑定变量、超限、结构与注入风险。 */
-export function PrecheckRow({ t, precheck, className }: PrecheckRowProps): ReactNode {
+export function PrecheckRow({ t, precheck, className, testId }: PrecheckRowProps): ReactNode {
   const badges: ReactNode[] = []
   if (precheck.chars === 0 || precheck.issues.some((issue) => issue.code === 'empty')) {
     badges.push(h(Badge, { key: 'idle', tone: 'ghost' }, t('precheckIdle')))
@@ -45,7 +46,7 @@ export function PrecheckRow({ t, precheck, className }: PrecheckRowProps): React
 
   return h(
     'div',
-    { className: className ? `po-precheck ${className}` : 'po-precheck', 'aria-live': 'polite' },
+    { className: className ? `po-precheck ${className}` : 'po-precheck', 'aria-live': 'polite', 'data-testid': testId },
     h('span', { className: 'po-precheck-cap' }, t('precheckCap')),
     badges,
   )

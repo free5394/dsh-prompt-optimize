@@ -165,6 +165,7 @@ async function fixture(): Promise<string> {
     path.join(directory, 'src/client/workbench/extra-styles.css'),
   )
   await cp(path.join(root, 'scripts/build-styles.mjs'), path.join(directory, 'scripts/build-styles.mjs'))
+  await cp(path.join(root, 'scripts/capture-eval.mjs'), path.join(directory, 'scripts/capture-eval.mjs'))
   await cp(path.join(root, 'docs/preview.svg'), path.join(directory, 'docs/preview.svg'))
   return directory
 }

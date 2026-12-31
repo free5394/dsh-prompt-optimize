@@ -194,6 +194,7 @@ export function EvaluationPane({
           {
             className: 'po-evalselect',
             'aria-label': t('evalJudgeModel'),
+            'data-testid': 'eval-judge-override',
             value: judge.override ? 'override' : 'follow',
             onChange: (event: ChangeEvent<HTMLSelectElement>) =>
               changeOverride(event.currentTarget.value === 'override'),
@@ -208,6 +209,7 @@ export function EvaluationPane({
             {
               className: 'po-evalselect',
               'aria-label': t('evalJudgeSelectAria'),
+              'data-testid': 'eval-judge-model',
               value: selectedModelKey,
               onChange: (event: ChangeEvent<HTMLSelectElement>) => changeModel(event.currentTarget.value),
             },
@@ -230,6 +232,7 @@ export function EvaluationPane({
           { value: 'result' as const, label: t('evalModeResult') },
         ],
         onChange: (value: string) => onModeChange(value as EvaluationMode),
+        testId: 'eval-mode',
       }),
       h(
         'span',
@@ -243,12 +246,13 @@ export function EvaluationPane({
     children.push(
       h(
         'div',
-        { key: 'result-inputs', className: 'po-evalinputs' },
+        { key: 'result-inputs', className: 'po-evalinputs', 'data-testid': 'eval-result-inputs' },
         h(
           'label',
           { className: 'po-evalfield' },
           h('span', null, t('evalTestInputLabel')),
           h('textarea', {
+            'data-testid': 'eval-test-input',
             value: testInput,
             rows: 3,
             placeholder: t('evalTestInputPlaceholder'),
@@ -260,6 +264,7 @@ export function EvaluationPane({
           { className: 'po-evalfield' },
           h('span', null, t('evalModelOutputLabel')),
           h('textarea', {
+            'data-testid': 'eval-model-output',
             value: modelOutput,
             rows: 4,
             placeholder: t('evalModelOutputPlaceholder'),
@@ -273,12 +278,17 @@ export function EvaluationPane({
   children.push(
     h(
       'div',
-      { key: 'evalactions', className: 'po-evalactions' },
+      { key: 'evalactions', className: 'po-evalactions', 'data-testid': 'eval-actions' },
       evaluating
-        ? h(Button, { variant: 'danger', onClick: onStop }, t('evalStop'))
+        ? h(Button, { variant: 'danger', onClick: onStop, testId: 'eval-stop' }, t('evalStop'))
         : h(
             Button,
-            { variant: 'primary', onClick: onRun, disabled: target.text.trim().length === 0 },
+            {
+              variant: 'primary',
+              onClick: onRun,
+              disabled: target.text.trim().length === 0,
+              testId: 'eval-run',
+            },
             evaluation ? t('evalReRun') : t('runEvaluation'),
           ),
       h(
@@ -296,7 +306,7 @@ export function EvaluationPane({
     children.push(
       h(
         Banner,
-        { key: 'stale', tone: 'warn', role: 'status', className: 'po-evalbanner' },
+        { key: 'stale', tone: 'warn', role: 'status', className: 'po-evalbanner', testId: 'eval-stale-banner' },
         h('span', null, t('evalStaleBanner')),
         ' ',
         h('button', { type: 'button', className: 'po-linkbtn', onClick: onRun, disabled: evaluating }, t('evalReRun')),
@@ -308,7 +318,13 @@ export function EvaluationPane({
     children.push(
       h(
         Banner,
-        { key: 'degraded', tone: 'warn', role: 'status', className: 'po-evalbanner' },
+        {
+          key: 'degraded',
+          tone: 'warn',
+          role: 'status',
+          className: 'po-evalbanner',
+          testId: 'eval-degraded-banner',
+        },
         h(
           'span',
           null,
@@ -324,7 +340,7 @@ export function EvaluationPane({
   }
 
   if (error) {
-    children.push(h(Banner, { key: 'error', tone: 'error', role: 'alert' }, error))
+    children.push(h(Banner, { key: 'error', tone: 'error', role: 'alert', testId: 'eval-error-banner' }, error))
   }
 
   if (evaluating) {
@@ -345,7 +361,7 @@ export function EvaluationPane({
     children.push(
       h(
         'div',
-        { key: 'eval-empty', className: 'po-evalempty' },
+        { key: 'eval-empty', className: 'po-evalempty', 'data-testid': 'eval-empty' },
         h('p', { className: 'po-evalemptytitle' }, t('evalEmptyTitle')),
         h('p', { className: 'po-evalemptysub' }, t('evalEmptySub')),
       ),
@@ -362,7 +378,7 @@ export function EvaluationPane({
     children.push(
       h(
         'div',
-        { key: 'scorecard', className: 'po-scorecard' },
+        { key: 'scorecard', className: 'po-scorecard', 'data-testid': 'eval-scorecard' },
         h(
           'div',
           { className: score === null ? 'po-score-ring po-is-partial' : 'po-score-ring', style: ringStyle },
@@ -417,7 +433,7 @@ export function EvaluationPane({
         h('span', { className: 'po-dimval' }, pending ? t('evalPending') : `${level}/5`),
       )
     })
-    children.push(h('div', { key: 'dims', className: 'po-dims' }, dimRows))
+    children.push(h('div', { key: 'dims', className: 'po-dims', 'data-testid': 'eval-dims' }, dimRows))
 
     if (dimensions.length > 0) {
       children.push(
@@ -451,7 +467,7 @@ export function EvaluationPane({
     children.push(
       h(
         'div',
-        { key: 'advice', className: 'po-advice' },
+        { key: 'advice', className: 'po-advice', 'data-testid': 'eval-advice' },
         h('div', { className: 'po-advicehead' }, t('evalAdviceHead', { count: advice.length })),
         advice.length > 0
           ? h(
@@ -499,11 +515,18 @@ export function EvaluationPane({
           time: formatTime(evaluation.createdAt),
         })
     children.push(
-      h('div', { key: 'evalfoot', className: 'po-panefoot' }, h('span', null, footLeft), h('span', null, footRight)),
+      h(
+        'div',
+        { key: 'evalfoot', className: 'po-panefoot', 'data-testid': 'eval-footer' },
+        h('span', null, footLeft),
+        h('span', null, footRight),
+      ),
     )
   }
 
-  children.push(h(PrecheckRow, { key: 'precheck', t, precheck, className: 'po-precheck-eval' }))
+  children.push(
+    h(PrecheckRow, { key: 'precheck', t, precheck, className: 'po-precheck-eval', testId: 'eval-precheck' }),
+  )
 
-  return h('div', { className: 'po-pane po-evalpane' }, children)
+  return h('div', { className: 'po-pane po-evalpane', 'data-testid': 'eval-pane' }, children)
 }
