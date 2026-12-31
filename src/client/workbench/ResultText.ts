@@ -1,6 +1,6 @@
 import {
   createElement as h,
-  useEffect,
+  useLayoutEffect,
   useReducer,
   useRef,
   type ClipboardEvent,
@@ -88,8 +88,8 @@ export function ResultText({ t, version, onSaveEdit }: ResultTextProps): ReactNo
   const edited = isEdited(version)
   const segments = edited ? splitEdits(version.generatedContent, content) : null
 
-  // 失焦态由 React 逻辑驱动重建文本节点；聚焦态跳过，避免打断光标与输入法组合。
-  useEffect(() => {
+  // 失焦态由 React 逻辑驱动同步重建文本节点，避免首帧出现空白 div.po-resulttext；聚焦态跳过以免打断光标与输入法组合。
+  useLayoutEffect(() => {
     const el = textRef.current
     if (!el || focusedRef.current) return
     if (segments) {

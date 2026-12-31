@@ -612,7 +612,11 @@ test('E2E: 完整流式闭环（思考折叠不被复制强行合上）、超限
     await page.goto(`${origin}/?scenario=tiny-limit`)
     await page.locator('#po-input').fill('把需求写清楚')
     await page.getByRole('button', { name: /开始优化/ }).click()
-    await page.waitForSelector('.po-panefoot')
+    await page.waitForFunction(
+      () =>
+        Boolean(document.querySelector('.po-verline')) &&
+        (document.querySelector('.po-panefoot')?.textContent ?? '').includes('Token'),
+    )
     const output = await page.locator('.po-resulttext').textContent()
     assert.equal(output?.trim(), '你好最终改写结果')
     assert.equal(lastStreamBody?.input, '把需求写清楚')
@@ -674,7 +678,11 @@ test('E2E: 完整流式闭环（思考折叠不被复制强行合上）、超限
     assert.ok(banner?.includes('prompt-studio/catalog-failed'))
     await page.locator('#po-input').fill('降级仍可优化')
     await page.getByRole('button', { name: /开始优化/ }).click()
-    await page.waitForSelector('.po-panefoot')
+    await page.waitForFunction(
+      () =>
+        Boolean(document.querySelector('.po-verline')) &&
+        (document.querySelector('.po-resulttext')?.textContent ?? '').includes('最终改写结果'),
+    )
     assert.ok((await page.locator('.po-resulttext').textContent())?.includes('最终改写结果'))
 
     // 6. 晚到目录加载不覆盖用户已手动切换的提示词类型
@@ -980,7 +988,7 @@ test('E2E: 版本链自动保存进历史，历史页可搜索、查看详情、
     await page.goto(`${origin}/?scenario=normal`)
     await page.locator('#po-input').fill('帮我把周报需求写给团队')
     await page.getByRole('button', { name: /开始优化/ }).click()
-    await page.waitForSelector('.po-panefoot')
+    await page.waitForSelector('.po-verline')
     await page.waitForFunction(() => ((window as any).studioProbe?.historyStore?.length ?? 0) === 1)
     const saved = await page.evaluate(() => (window as any).studioProbe.historyStore[0])
     assert.equal(saved.originalPrompt, '帮我把周报需求写给团队')
@@ -1111,7 +1119,7 @@ test('E2E: 删除最后一条历史后焦点回到历史列表容器，不落回
     await page.goto(`${origin}/?scenario=normal`)
     await page.locator('#po-input').fill('删除最后一条历史后的焦点')
     await page.getByRole('button', { name: /开始优化/ }).click()
-    await page.waitForSelector('.po-panefoot')
+    await page.waitForSelector('.po-verline')
     await page.waitForFunction(() => ((window as any).studioProbe?.historyStore?.length ?? 0) === 1)
     await page.locator('.po-topnav .po-navlink').nth(1).click()
     await page.waitForSelector('.po-histcard')
