@@ -178,16 +178,20 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
-/* ---------- 迭代模板选择行（原型 .iter-tplrow，位于迭代输入框上方） ---------- */
-.po-iter-tplrow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 10px;
+/* ---------- 按钮语义扩展变体：软强调（如历史「使用」）与无底色危险文字 ---------- */
+.po-btn-soft {
+  background: var(--dsw-alias-state-business-tertiary);
+  color: var(--dsw-alias-state-business-primary);
+  border-color: transparent;
 }
-.po-iter-tplrow .po-opt-template-btn {
-  min-width: 0;
+.po-btn-soft:hover:not(:disabled) {
+  filter: brightness(0.97);
+}
+.po-btn-danger-text {
+  color: var(--dsw-alias-state-error-primary);
+}
+.po-btn-danger-text:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover-danger);
 }
 
 /* ---------- 通用页面标题与徽标补充（原型「快捷键 / 边界一览」区块，位于生成切片之外） ---------- */
@@ -200,18 +204,11 @@
   letter-spacing: -0.02em;
 }
 .po-countpill {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 7px;
-  border-radius: 99px;
   background: var(--dsw-alias-interactive-bg-active);
   color: var(--dsw-alias-label-secondary);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.6;
-  vertical-align: middle;
 }
 .po-badge-dim {
+  border: 0;
   background: var(--dsw-alias-bg-layer-3);
   color: var(--dsw-alias-label-secondary);
 }
@@ -536,49 +533,10 @@
   gap: 6px;
   flex: none;
 }
-.po-histdelete,
-.po-histclose {
-  border: 0;
-  background: transparent;
-  font: inherit;
-  font-size: var(--ps-text-xs);
-  line-height: 1.5;
-  padding: 4px 8px;
-  border-radius: 6px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.po-histdelete {
-  color: var(--dsw-alias-state-error-primary);
-}
-.po-histdelete:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-.po-histclose {
-  color: var(--dsw-alias-label-secondary);
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
 .po-histclose span {
   font-size: 16px;
   line-height: 1;
   color: var(--dsw-alias-label-tertiary);
-}
-.po-histclose:hover {
-  color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-.po-histdelete:focus-visible,
-.po-histclose:focus-visible,
-.po-histuse:focus-visible,
-.po-histcopy:focus-visible {
-  outline: 2px solid var(--dsw-alias-border-selected);
-  outline-offset: 1px;
-}
-.po-histdelete:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
 }
 .po-histdbody {
   flex: 1 1 auto;
@@ -670,39 +628,6 @@
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-}
-.po-histcopy {
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 6px;
-  padding: 4px 10px;
-  background: var(--dsw-alias-bg-layer-2);
-  color: var(--dsw-alias-label-secondary);
-  font: inherit;
-  font-size: var(--ps-text-xs);
-  font-weight: 500;
-  line-height: 1.4;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.po-histcopy:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
-}
-.po-histuse {
-  border: 0;
-  border-radius: 6px;
-  padding: 5px 12px;
-  background: var(--dsw-alias-state-business-tertiary);
-  color: var(--dsw-alias-state-business-primary);
-  font: inherit;
-  font-size: var(--ps-text-xs);
-  font-weight: 600;
-  line-height: 1.4;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.po-histuse:hover {
-  filter: brightness(0.97);
 }
 .po-histnote {
   margin: 0 0 10px;

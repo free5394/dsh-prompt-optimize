@@ -113,6 +113,7 @@ export function ResultText({ t, version, onSaveEdit }: ResultTextProps): ReactNo
 
   const handleFocus = (): void => {
     focusedRef.current = true
+    composingRef.current = false
   }
 
   const handleInput = (event: FormEvent<HTMLDivElement>): void => {
@@ -130,6 +131,7 @@ export function ResultText({ t, version, onSaveEdit }: ResultTextProps): ReactNo
   }
 
   const handleBlur = (event: FocusEvent<HTMLDivElement>): void => {
+    composingRef.current = false
     commit(event.currentTarget.innerText ?? '')
     focusedRef.current = false
     // 即使文本没有变化，也重建一次，把上次聚焦期间的任意残留还原成声明式视图。

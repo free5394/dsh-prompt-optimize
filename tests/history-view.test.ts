@@ -120,9 +120,9 @@ test('时间格式同年省略年份并补齐两位，跨年显示完整年份',
   const now = new Date(2026, 11, 31, 10, 0, 0).getTime()
   const sameYear = new Date(2026, 11, 30, 9, 5).getTime()
   const otherYear = new Date(2025, 0, 2, 3, 4).getTime()
-  assert.equal(formatHistoryTime(sameYear, 'zh', now), '12-30 09:05')
-  assert.equal(formatHistoryTime(sameYear, 'en', now), '12-30 09:05')
-  assert.equal(formatHistoryTime(otherYear, 'zh', now), '2025-01-02 03:04')
+  assert.equal(formatHistoryTime(sameYear, now), '12-30 09:05')
+  assert.equal(formatHistoryTime(sameYear, now, { includeSeconds: true }), '12-30 09:05:00')
+  assert.equal(formatHistoryTime(otherYear, now), '2025-01-02 03:04')
 })
 
 test('来源与模板本地化标签：模型生成 / 迭代 / 复制新链与未知模板回退', () => {

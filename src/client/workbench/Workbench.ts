@@ -76,6 +76,7 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
     state,
     dispatch,
     catalog,
+    catalogLoading,
     catalogErrorReason,
     copyState,
     maxInputChars,
@@ -93,10 +94,12 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
     selectTemplate,
     selectIterationTemplate,
     selectModel,
+    markUserTouchedMode,
     restoreHistoryChain,
     copyHistoryVersion,
     saveConfig,
     refreshCatalog,
+    flushPendingSave,
     waitForPendingSaves,
     historySaveError,
   } = usePromptStream(language, connection, t)
@@ -335,7 +338,10 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                   startable,
                   samplePills: renderSamplePills('po-sample-row', t('sampleCapLeft')),
                   onInputChange: (input) => dispatch({ type: 'setInput', input }),
-                  onVariableChange: (name, value) => dispatch({ type: 'setVariable', name, value }),
+                  onVariableChange: (name, value) => {
+                    markUserTouchedMode()
+                    dispatch({ type: 'setVariable', name, value })
+                  },
                   onFocusBriefChange: (focusBrief) => dispatch({ type: 'setFocusBrief', focusBrief }),
                   onPaste: () => {
                     void pasteFromClipboard().then((status) => {
@@ -365,13 +371,16 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                   samplePills: renderSamplePills('po-empty-pills', t('sampleCapRight')),
                   onRetry: retryLastRun,
                   onCopy: handleCopy,
-                  onIterate: startIteration,
+                  onIterate: () => startIteration(),
                   onIterationFeedbackChange: (feedback) => dispatch({ type: 'setIterationFeedback', feedback }),
                   iterationTemplates,
                   iterationTemplateId: state.iterationTemplateId,
                   iterationTemplateMeta: iterationMeta,
                   onSelectIterationTemplate: selectIterationTemplate,
-                  onSelectVersion: (versionId) => dispatch({ type: 'selectVersion', versionId }),
+                  onSelectVersion: (versionId) => {
+                    flushPendingSave()
+                    dispatch({ type: 'selectVersion', versionId })
+                  },
                   onSaveEdit: (versionId, text) => dispatch({ type: 'saveEdit', versionId, text, now: Date.now() }),
                   onResetEdit: (versionId) => dispatch({ type: 'resetEdit', versionId, now: Date.now() }),
                   onCopyChain: copyChainFromVersion,
@@ -390,6 +399,10 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
       language,
       open: settingsOpen,
       config: settingsConfig,
+      catalogReady: catalog !== null,
+      catalogLoading,
+      catalogError: catalogErrorReason,
+      onRetryCatalog: () => refreshCatalog(true),
       onClose: () => setSettingsOpen(false),
       onSave: saveConfig,
       onNotify: notify,

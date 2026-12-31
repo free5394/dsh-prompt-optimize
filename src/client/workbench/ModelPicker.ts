@@ -110,7 +110,7 @@ export function ModelPicker({
       items[(index + 1) % items.length]!.focus()
     } else if (event.key === 'ArrowUp') {
       event.preventDefault()
-      items[(index - 1 + items.length) % items.length]!.focus()
+      items[index <= 0 ? items.length - 1 : index - 1]!.focus()
     } else if (event.key === 'Home') {
       event.preventDefault()
       items[0]!.focus()

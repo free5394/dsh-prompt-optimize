@@ -55,6 +55,7 @@ const FOCUS_REFRESH_THROTTLE_MS = 1500
 export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection | undefined, t: Translate) {
   const [state, dispatch] = useReducer(reduceWorkbench, undefined, () => createWorkbenchState())
   const [catalog, setCatalog] = useState<CatalogResponse | null>(null)
+  const [catalogLoading, setCatalogLoading] = useState(false)
   const [catalogErrorReason, setCatalogErrorReason] = useState<string | null>(null)
   const [copyState, setCopyState] = useState<CopyState>('idle')
   const abortRef = useRef<AbortController | null>(null)
@@ -63,6 +64,9 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const userTouchedModeRef = useRef(false)
   const userTouchedModelRef = useRef(false)
+  const lastServerDefaultsRef = useRef<{ defaultMode: PromptMode; defaultTemplateId: string } | null>(null)
+  const stateRef = useRef(state)
+  stateRef.current = state
   const lastSavedChainRef = useRef<VersionChain | null>(null)
   const pendingRestoredChainRef = useRef<VersionChain | null>(null)
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve())
@@ -104,6 +108,8 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
     pendingEditChainRef.current = null
     if (pending) enqueueSave(pending)
   }, [enqueueSave])
+  const flushPendingSaveRef = useRef(flushPendingSave)
+  flushPendingSaveRef.current = flushPendingSave
 
   const waitForPendingSaves = useCallback(async (): Promise<void> => {
     flushPendingSave()
@@ -119,10 +125,12 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
       catalogAbortRef.current?.abort()
       const controller = new AbortController()
       catalogAbortRef.current = controller
+      setCatalogLoading(true)
       loadCatalog(connection, controller.signal)
         .then((loaded) => {
           if (!mountedRef.current || catalogAbortRef.current !== controller) return
           setCatalog(loaded)
+          setCatalogLoading(false)
           setCatalogErrorReason(null)
           if (!userTouchedModelRef.current && loaded.defaultSelection) {
             dispatch({
@@ -132,13 +140,24 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
               reasoningEffort: loaded.defaultSelection.reasoningEffort ?? null,
             })
           }
-          if (!userTouchedModeRef.current) {
-            const defaultTemplateId = resolveDefaultTemplateId(loaded.defaultMode, loaded.defaultTemplateId)
-            dispatch({ type: 'setMode', mode: loaded.defaultMode, templateId: defaultTemplateId, variables: {} })
+          const defaultTemplateId = resolveDefaultTemplateId(loaded.defaultMode, loaded.defaultTemplateId)
+          const previousDefaults = lastServerDefaultsRef.current
+          const defaultsChanged =
+            previousDefaults === null ||
+            previousDefaults.defaultMode !== loaded.defaultMode ||
+            previousDefaults.defaultTemplateId !== defaultTemplateId
+          lastServerDefaultsRef.current = { defaultMode: loaded.defaultMode, defaultTemplateId }
+          const currentState = stateRef.current
+          const isBlank =
+            (currentState.chain === null || currentState.chain.versions.length === 0) &&
+            currentState.phase !== 'running'
+          if (defaultsChanged && isBlank && !userTouchedModeRef.current) {
+            dispatch({ type: 'setMode', mode: loaded.defaultMode, templateId: defaultTemplateId })
           }
         })
         .catch((error: unknown) => {
           if (!mountedRef.current || catalogAbortRef.current !== controller || controller.signal.aborted) return
+          setCatalogLoading(false)
           setCatalogErrorReason(formatClientApiError(error, tRef.current).slice(0, 80))
         })
     },
@@ -161,13 +180,13 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
 
   useEffect(
     () => () => {
-      flushPendingSave()
+      flushPendingSaveRef.current()
       const controller = abortRef.current
       abortRef.current = null
       controller?.abort()
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
     },
-    [flushPendingSave],
+    [],
   )
 
   // 版本链每次变化（优化完成、迭代、微调、复制）都按序保存到宿主；只读快照或恢复已有链不重复落库。
@@ -268,6 +287,7 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
       return
     }
     if (!canStart(state, maxInputChars)) return
+    flushPendingSave()
     const request = buildStreamRequest(effectiveState, language)
     runRequest(request, { type: 'start', kind: 'optimize', now: Date.now(), chainId: newChainId() })
   }
@@ -297,7 +317,7 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
       input: effectiveContent(base),
       feedback,
     })
-    runRequest(request, { type: 'start', kind: 'iterate', now: Date.now(), feedback })
+    runRequest(request, { type: 'start', kind: 'iterate', now: Date.now(), feedback, baseVersionId: base.id })
   }
 
   /** 错误卡片的重试：迭代失败只沿用当前版本与反馈重试，不回退为新建优化链；其余回到优化。 */
@@ -319,19 +339,6 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
   /** 左栏底栏「清空」：仅清空输入文本，不销毁右侧已有版本链。 */
   const clearInputOnly = (): void => {
     dispatch({ type: 'clearInput' })
-    if (!state.chain || state.chain.versions.length === 0) userTouchedModeRef.current = false
-  }
-
-  const clearAll = (): void => {
-    flushPendingSave()
-    const controller = abortRef.current
-    abortRef.current = null
-    controller?.abort()
-    setCopyState('idle')
-    dispatch({ type: 'reset' })
-    dispatch({ type: 'setInput', input: '' })
-    dispatch({ type: 'setFocusBrief', focusBrief: '' })
-    dispatch({ type: 'setTemplate', templateId: state.templateId, variables: {} })
   }
 
   /** 读取系统剪贴板；不支持或没有权限时返回 unavailable，交由调用方给出可操作提示。 */
@@ -370,6 +377,7 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
     if (!chain || chain.versions.length === 0) return false
     flushPendingSave()
     stopActiveRun()
+    userTouchedModeRef.current = true
     pendingRestoredChainRef.current = chain
     dispatch({ type: 'restoreChain', chain, versionId, readonly: true })
     return true
@@ -381,6 +389,7 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
     if (!copied) return false
     flushPendingSave()
     stopActiveRun()
+    userTouchedModeRef.current = true
     dispatch({ type: 'restoreChain', chain: copied, versionId: copied.versions[0]?.id, readonly: false })
     return true
   }
@@ -389,7 +398,15 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
   const saveConfig = async (patch: RuntimeConfigPatch): Promise<{ ok: boolean; error?: string }> => {
     try {
       const next = await updateConfig(connection, patch)
-      setCatalog((previous) => (previous ? { ...previous, ...next } : previous))
+      lastServerDefaultsRef.current = {
+        defaultMode: next.defaultMode,
+        defaultTemplateId: resolveDefaultTemplateId(next.defaultMode, next.defaultTemplateId),
+      }
+      if (catalog === null) {
+        refreshCatalog(true)
+      } else {
+        setCatalog((previous) => (previous ? { ...previous, ...next } : previous))
+      }
       // 空白且用户未手动切换过时，让新的默认类型与默认模板立即反映到工作台。
       if (
         !userTouchedModeRef.current &&
@@ -403,6 +420,10 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
     } catch (error: unknown) {
       return { ok: false, error: formatClientApiError(error, tRef.current).slice(0, 120) }
     }
+  }
+
+  const markUserTouchedMode = (): void => {
+    userTouchedModeRef.current = true
   }
 
   const selectMode = (mode: PromptMode): void => {
@@ -429,6 +450,7 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
     state,
     dispatch,
     catalog,
+    catalogLoading,
     catalogErrorReason,
     copyState,
     maxInputChars,
@@ -440,13 +462,13 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
     copyChainFromVersion,
     stopOptimization,
     clearInputOnly,
-    clearAll,
     pasteFromClipboard,
     handleCopy,
     selectMode,
     selectTemplate,
     selectIterationTemplate,
     selectModel,
+    markUserTouchedMode,
     restoreHistoryChain,
     copyHistoryVersion,
     saveConfig,

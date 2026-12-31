@@ -246,10 +246,12 @@ async function ensureE2eEnv(): Promise<{ browser: Browser; origin: string }> {
     document.head.append(styleEl)
 
     function App() {
-      const scenario = new URLSearchParams(location.search).get('scenario') || 'normal'
+      const params = new URLSearchParams(location.search)
+      const scenario = params.get('scenario') || 'normal'
+      const lang = params.get('lang') === 'en' ? 'en' : 'zh'
       const [checked, setChecked] = useState(false)
       const [disabledChecked, setDisabledChecked] = useState(false)
-      const t = createTranslate('zh')
+      const t = createTranslate(lang)
       const runtime = {
         defaultMode: 'user',
         defaultTemplateId: 'builtin-optimize-user',
@@ -342,7 +344,7 @@ async function ensureE2eEnv(): Promise<{ browser: Browser; origin: string }> {
           React.createElement(Switch, { id: 'sw2', checked: disabledChecked, onChange: setDisabledChecked, label: '已禁用', disabled: true }),
         )
       }
-      return React.createElement(PromptStudioPage, { t, connection, initialLanguage: 'zh' })
+      return React.createElement(PromptStudioPage, { t, connection, initialLanguage: lang })
     }
 
     createRoot(document.getElementById('root')).render(React.createElement(App))
@@ -1247,6 +1249,53 @@ test('E2E: 设置弹窗读写配置、校验输入上限、隐私模式提示与
     assert.equal(await page.evaluate(() => (window as any).studioProbe.runtime.persistHistory), true)
     await page.locator('.po-settings-close').click()
     await page.waitForFunction(() => document.querySelector('.po-settings-dialog') === null)
+  } finally {
+    await page.close()
+  }
+})
+
+test('E2E: 清空保留版本链、设置弹窗目录失败保护与 Tab 焦点陷阱、英文报错零中文', async () => {
+  const { browser, origin } = await ensureE2eEnv()
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  page.setDefaultTimeout(4000)
+  try {
+    // 1. 左栏「清空」仅清输入文本，不销毁右侧已有版本链
+    await page.goto(`${origin}/?scenario=normal`)
+    await page.locator('#po-input').fill('帮我写周报')
+    await page.getByRole('button', { name: /开始优化/ }).click()
+    await page.waitForSelector('.po-verline')
+    await page.locator('.po-panel-input').getByRole('button', { name: '清空', exact: true }).click()
+    assert.equal(await page.locator('#po-input').inputValue(), '')
+    assert.equal(await page.locator('.po-verline').count(), 1)
+
+    // 2. 设置弹窗 Tab/Shift+Tab 焦点陷阱留在对话框内
+    await page.locator('.po-settings-trigger').click()
+    await page.waitForSelector('.po-settings-dialog')
+    await page.waitForFunction(() => document.activeElement?.id === 'po-set-mode')
+    await page.keyboard.press('Shift+Tab')
+    assert.equal(
+      await page.evaluate(() => Boolean(document.querySelector('.po-settings-dialog')?.contains(document.activeElement))),
+      true,
+    )
+    // 无改动直接点保存：直接关闭弹窗
+    await page.getByRole('button', { name: '保存', exact: true }).click()
+    await page.waitForFunction(() => document.querySelector('.po-settings-dialog') === null)
+
+    // 3. 目录加载失败时打开设置弹窗：禁止拿默认配置盲写回，展示重试按钮
+    await page.goto(`${origin}/?scenario=catalog-error`)
+    await page.waitForSelector('.po-banner-warn')
+    await page.locator('.po-settings-trigger').click()
+    await page.waitForSelector('.po-settings-dialog')
+    assert.equal(await page.locator('#po-set-mode').count(), 0)
+    assert.equal(await page.locator('.po-settings-dialog').getByRole('button', { name: '重试' }).count(), 1)
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => document.querySelector('.po-settings-dialog') === null)
+
+    // 4. 英文视图报错提示零中文残留
+    await page.goto(`${origin}/?scenario=catalog-error&lang=en`)
+    await page.waitForSelector('.po-banner-warn')
+    const enBanner = (await page.locator('.po-banner-warn').textContent()) ?? ''
+    assert.equal(/[\u4e00-\u9fff]/.test(enBanner), false, `英文目录报错不应含中文: ${enBanner}`)
   } finally {
     await page.close()
   }

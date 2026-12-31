@@ -2,7 +2,7 @@ import { createElement as h, useEffect, useState, type ReactNode } from 'react'
 import { MAX_CHAIN_VERSIONS, type PromptErrorCode } from '../../shared/contract.ts'
 import type { TemplateMeta } from '../../shared/template-meta.ts'
 import { activeVersion, canStartIteration, isChainAtCap, type WorkbenchState } from '../../core/state/workbench.ts'
-import { isEdited, type DiffBase, type VersionNode } from '../../core/state/versions.ts'
+import { effectiveContent, isEdited, type DiffBase, type VersionNode } from '../../core/state/versions.ts'
 import type { Translate } from '../locales.ts'
 import { Banner, Collapsible, ErrorCard, Tabs } from '../primitives/index.ts'
 import { DiffPanel } from './DiffPanel.ts'
@@ -320,7 +320,7 @@ export function ResultPane({
             'aria-label': t('resultAria'),
             'aria-readonly': true,
           },
-          version.editedContent !== undefined ? version.editedContent : version.generatedContent,
+          effectiveContent(version),
         ),
       )
     } else if (version) {
@@ -331,7 +331,7 @@ export function ResultPane({
           'div',
           {
             key: 'output-original',
-            className: 'po-resulttext',
+            className: readonlySnapshot ? 'po-resulttext po-resulttext-readonly' : 'po-resulttext',
             role: 'textbox',
             'aria-multiline': true,
             'aria-label': t('resultAria'),
@@ -367,12 +367,18 @@ export function ResultPane({
     // ---------- 指标页脚：运行态/只读快照/常规版本各自显示 ----------
     if (running) {
       children.push(h('div', { key: 'foot-running', className: 'po-panefoot' }, h('span', null, t('runningFoot'))))
-    } else if (readonlySnapshot && version) {
+    } else if (readonlySnapshot) {
       children.push(
         h(
           'div',
           { key: 'foot-readonly', className: 'po-panefoot' },
-          h('span', null, t('readonlySnapshotFoot', { version: `v${version.version}` })),
+          h(
+            'span',
+            null,
+            version
+              ? t('readonlySnapshotFoot', { version: `v${version.version}` })
+              : t('readonlySnapshotOriginalFoot'),
+          ),
         ),
       )
     } else {

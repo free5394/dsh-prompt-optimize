@@ -127,7 +127,12 @@ export function HistoryPage({
     }
   }, [connection])
 
-  useEffect(() => reload(), [reload])
+  useEffect(() => {
+    setSelectedId(null)
+    setSnapshot(null)
+    setActionError(null)
+    return reload()
+  }, [reload, persistHistory])
 
   const closeDetail = useCallback(() => {
     setSelectedId((current) => {
@@ -298,7 +303,7 @@ export function HistoryPage({
               h(
                 'time',
                 { className: 'po-histtime', dateTime: new Date(chain.updatedAt).toISOString() },
-                formatHistoryTime(chain.updatedAt, language, Date.now()),
+                formatHistoryTime(chain.updatedAt, Date.now()),
               ),
             ),
             h('span', { className: 'po-histpreview' }, chain.originalPrompt.replace(/\s+/g, ' ').trim()),
@@ -349,7 +354,7 @@ export function HistoryPage({
           h(
             'div',
             { className: 'po-histdmeta' },
-            h('span', null, `${t('histCreatedPrefix')}${formatHistoryTime(chain.createdAt, language, Date.now())}`),
+            h('span', null, `${t('histCreatedPrefix')}${formatHistoryTime(chain.createdAt, Date.now())}`),
             h('span', { className: 'po-histdot' }, '·'),
             h(
               'span',
@@ -364,9 +369,9 @@ export function HistoryPage({
           h(
             Button,
             {
-              variant: 'danger',
+              variant: 'ghost',
               size: 'xs',
-              className: 'po-histdelete',
+              className: 'po-btn-danger-text po-histdelete',
               disabled: busy,
               onClick: () => removeChain(chain.id),
             },
@@ -418,7 +423,7 @@ export function HistoryPage({
                   h(
                     'time',
                     { className: 'po-histvtime', dateTime: new Date(version.createdAt).toISOString() },
-                    formatHistoryTime(version.createdAt, language, Date.now(), { includeSeconds: true }),
+                    formatHistoryTime(version.createdAt, Date.now(), { includeSeconds: true }),
                   ),
                 ),
                 h(
@@ -437,7 +442,7 @@ export function HistoryPage({
                   h(
                     Button,
                     {
-                      variant: 'primary',
+                      variant: 'soft',
                       size: 'xs',
                       className: 'po-histuse',
                       onClick: () => restoreVersion(chain, version.id),

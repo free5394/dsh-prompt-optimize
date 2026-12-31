@@ -72,7 +72,7 @@ export function InputPane({
       ? t('runHintError')
       : currentVersion && isEdited(currentVersion)
         ? t('runHintEdited')
-        : state.phase === 'stopped' || currentVersion?.aborted
+        : currentVersion?.aborted
           ? t('runHintStopped')
           : hasResult
             ? t('runHintResult')

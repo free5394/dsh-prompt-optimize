@@ -1,7 +1,7 @@
 import { createElement as h, useEffect, useRef, useState, type ReactNode } from 'react'
 import { DEFAULT_TEMPLATE_BY_MODE, MAX_INPUT_CEILING, MAX_INPUT_FLOOR, type PromptMode } from '../../shared/contract.ts'
 import { findTemplateMeta, localize, resolveDefaultTemplateId, templatesForMode } from '../../shared/template-meta.ts'
-import type { RuntimeConfig, RuntimeConfigPatch } from '../api.ts'
+import { formatClientApiError, type RuntimeConfig, type RuntimeConfigPatch } from '../api.ts'
 import type { Translate } from '../locales.ts'
 import { Banner, Button, Switch } from '../primitives/index.ts'
 
@@ -10,6 +10,11 @@ export type SettingsDialogProps = {
   language: 'zh' | 'en'
   open: boolean
   config: RuntimeConfig
+  /** 宿主目录是否已成功加载；未就绪时禁止拿默认配置盲写回宿主。 */
+  catalogReady?: boolean
+  catalogLoading?: boolean
+  catalogError?: string | null
+  onRetryCatalog?: () => void
   onClose: () => void
   onSave: (patch: RuntimeConfigPatch) => Promise<{ ok: boolean; error?: string }>
   onNotify: (message: string) => void
@@ -48,29 +53,47 @@ export function SettingsDialog({
   language,
   open,
   config,
+  catalogReady = true,
+  catalogLoading = false,
+  catalogError = null,
+  onRetryCatalog,
   onClose,
   onSave,
   onNotify,
 }: SettingsDialogProps): ReactNode {
   const [draft, setDraft] = useState<Draft>(() => draftFrom(config))
+  const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const dialogRef = useRef<HTMLDivElement | null>(null)
   const modeRef = useRef<HTMLSelectElement | null>(null)
+  const baselineRef = useRef<RuntimeConfig>(config)
   const configRef = useRef(config)
   configRef.current = config
 
   useEffect(() => {
     if (!open) return
+    baselineRef.current = configRef.current
     setDraft(draftFrom(configRef.current))
+    setDirty(false)
     setError(null)
     const previous = document.activeElement as HTMLElement | null
-    const timer = window.setTimeout(() => modeRef.current?.focus(), 0)
+    const timer = window.setTimeout(() => {
+      if (modeRef.current) modeRef.current.focus()
+      else dialogRef.current?.focus()
+    }, 0)
     return () => {
       window.clearTimeout(timer)
       if (previous && typeof previous.focus === 'function' && previous.isConnected) previous.focus()
     }
   }, [open])
+
+  // 弹窗打开且用户尚未编辑时，随异步刷新到达的最新宿主配置同步草稿与差量基准。
+  useEffect(() => {
+    if (!open || !catalogReady || dirty || saving) return
+    baselineRef.current = config
+    setDraft(draftFrom(config))
+  }, [open, catalogReady, dirty, saving, config])
 
   useEffect(() => {
     if (!open) return
@@ -86,7 +109,10 @@ export function SettingsDialog({
             'button:not([disabled]), select:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
           ),
         ]
-        if (focusables.length === 0) return
+        if (focusables.length === 0) {
+          event.preventDefault()
+          return
+        }
         const first = focusables[0]!
         const last = focusables[focusables.length - 1]!
         const active = document.activeElement
@@ -114,6 +140,7 @@ export function SettingsDialog({
   const templates = templatesForMode(draft.defaultMode)
 
   const changeMode = (mode: PromptMode): void => {
+    setDirty(true)
     setDraft((current) => {
       if (current.defaultMode === mode) return current
       const currentMeta = findTemplateMeta(current.defaultTemplateId)
@@ -126,13 +153,14 @@ export function SettingsDialog({
   }
 
   const submit = (): void => {
-    if (saving || parsedMax === null) return
+    if (!catalogReady || saving || parsedMax === null) return
+    const baseline = baselineRef.current
     const nextTemplateId = resolveDefaultTemplateId(draft.defaultMode, draft.defaultTemplateId)
     const patch: RuntimeConfigPatch = {}
-    if (draft.defaultMode !== config.defaultMode) patch.defaultMode = draft.defaultMode
-    if (nextTemplateId !== config.defaultTemplateId) patch.defaultTemplateId = nextTemplateId
-    if (parsedMax !== config.maxInputChars) patch.maxInputChars = parsedMax
-    if (draft.persistHistory !== config.persistHistory) patch.persistHistory = draft.persistHistory
+    if (draft.defaultMode !== baseline.defaultMode) patch.defaultMode = draft.defaultMode
+    if (nextTemplateId !== baseline.defaultTemplateId) patch.defaultTemplateId = nextTemplateId
+    if (parsedMax !== baseline.maxInputChars) patch.maxInputChars = parsedMax
+    if (draft.persistHistory !== baseline.persistHistory) patch.persistHistory = draft.persistHistory
     // 全部未改时直接关闭，不发无谓写回。
     if (Object.keys(patch).length === 0) {
       onClose()
@@ -150,7 +178,7 @@ export function SettingsDialog({
         }
       })
       .catch((reason: unknown) => {
-        setError(reason instanceof Error && reason.message.trim() ? reason.message.trim() : t('errorInternal'))
+        setError(formatClientApiError(reason, t))
       })
       .finally(() => setSaving(false))
   }
@@ -191,8 +219,28 @@ export function SettingsDialog({
       ),
       h('p', { className: 'po-settings-desc' }, t('settingsDesc')),
       error ? h(Banner, { tone: 'error', role: 'alert' }, t('settingsSaveError', { reason: error })) : null,
-      h(
-        'form',
+      !catalogReady
+        ? h(
+            'div',
+            { className: 'po-settings-form' },
+            catalogLoading
+              ? h('p', { className: 'po-sethint', role: 'status' }, t('settingsSyncing'))
+              : h(
+                  Banner,
+                  { tone: 'error', role: 'alert' },
+                  t('settingsCatalogFailed', { reason: catalogError ?? t('errorInternal') }),
+                ),
+            h(
+              'footer',
+              { className: 'po-settings-foot' },
+              h(Button, { type: 'button', variant: 'ghost', onClick: onClose }, t('settingsCancel')),
+              !catalogLoading && onRetryCatalog
+                ? h(Button, { type: 'button', variant: 'primary', onClick: onRetryCatalog }, t('retry'))
+                : null,
+            ),
+          )
+        : h(
+            'form',
         {
           className: 'po-settings-form',
           onSubmit: (event: { preventDefault(): void }) => {
@@ -232,6 +280,7 @@ export function SettingsDialog({
               disabled: saving,
               onChange: (event: { currentTarget: { value: string } }) => {
                 const value = event.currentTarget.value
+                setDirty(true)
                 setDraft((current) => ({ ...current, defaultTemplateId: value }))
               },
             },
@@ -257,6 +306,7 @@ export function SettingsDialog({
             'aria-describedby': 'po-set-max-hint',
             onChange: (event: { currentTarget: { value: string } }) => {
               const value = event.currentTarget.value
+              setDirty(true)
               setDraft((current) => ({ ...current, maxInputText: value }))
             },
           }),
@@ -283,7 +333,10 @@ export function SettingsDialog({
               checked: draft.persistHistory,
               disabled: saving,
               label: t('settingsPersist'),
-              onChange: (next: boolean) => setDraft((current) => ({ ...current, persistHistory: next })),
+              onChange: (next: boolean) => {
+                setDirty(true)
+                setDraft((current) => ({ ...current, persistHistory: next }))
+              },
             }),
             h(
               'span',
