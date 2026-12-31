@@ -81,9 +81,11 @@ export function SettingsDialog({
         return
       }
       if (event.key === 'Tab' && dialogRef.current) {
-        const focusables = [...dialogRef.current.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), select:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        )]
+        const focusables = [
+          ...dialogRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), select:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          ),
+        ]
         if (focusables.length === 0) return
         const first = focusables[0]!
         const last = focusables[focusables.length - 1]!

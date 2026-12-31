@@ -176,7 +176,9 @@ export function parseHistorySnapshot(value: unknown): HistorySnapshot | null {
     if (parsed.success) evaluations.push(parsed.data)
   }
   const skippedCorrupted =
-    typeof value.skippedCorrupted === 'number' && Number.isInteger(value.skippedCorrupted) && value.skippedCorrupted >= 0
+    typeof value.skippedCorrupted === 'number' &&
+    Number.isInteger(value.skippedCorrupted) &&
+    value.skippedCorrupted >= 0
       ? value.skippedCorrupted
       : 0
   return { chains, evaluations, skippedCorrupted }

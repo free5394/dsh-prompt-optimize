@@ -99,7 +99,9 @@ export function ModelPicker({
       return
     }
     const items = [
-      ...(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled]), [role="menuitemradio"]:not([disabled])') ?? []),
+      ...(menuRef.current?.querySelectorAll<HTMLElement>(
+        '[role="menuitem"]:not([disabled]), [role="menuitemradio"]:not([disabled])',
+      ) ?? []),
     ]
     if (items.length === 0) return
     const index = items.indexOf(document.activeElement as HTMLElement)

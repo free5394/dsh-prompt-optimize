@@ -234,9 +234,7 @@ export function ResultPane({
 
     // ---------- 历史只读快照提示：禁用原地编辑与迭代 ----------
     if (readonlySnapshot && !running) {
-      children.push(
-        h(Banner, { key: 'readonly', tone: 'info', role: 'status' }, t('readonlySnapshotBanner')),
-      )
+      children.push(h(Banner, { key: 'readonly', tone: 'info', role: 'status' }, t('readonlySnapshotBanner')))
     }
 
     // ---------- 已微调横幅：只提示当前版本，非只读态可一键重置回生成原文 ----------
@@ -246,13 +244,7 @@ export function ResultPane({
           Banner,
           { key: 'editbanner', tone: 'info', role: 'status', className: 'po-editbanner' },
           h('span', null, t('editedBanner')),
-          readonlySnapshot
-            ? null
-            : h(
-                'span',
-                { key: 'sep', className: 'po-editsep', 'aria-hidden': true },
-                ' · ',
-              ),
+          readonlySnapshot ? null : h('span', { key: 'sep', className: 'po-editsep', 'aria-hidden': true }, ' · '),
           readonlySnapshot
             ? null
             : h(
@@ -374,9 +366,7 @@ export function ResultPane({
 
     // ---------- 指标页脚：运行态/只读快照/常规版本各自显示 ----------
     if (running) {
-      children.push(
-        h('div', { key: 'foot-running', className: 'po-panefoot' }, h('span', null, t('runningFoot'))),
-      )
+      children.push(h('div', { key: 'foot-running', className: 'po-panefoot' }, h('span', null, t('runningFoot'))))
     } else if (readonlySnapshot && version) {
       children.push(
         h(

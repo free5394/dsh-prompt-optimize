@@ -253,7 +253,8 @@ test('loadCatalog 走宿主 RPC 并区分不可用、拒绝与畸形响应', asy
 
   await assert.rejects(
     () => loadCatalog({ rpc: { call: async () => ({ ok: false, error: { code: 'prompt-studio/forbidden' } }) } }),
-    (error: unknown) => error instanceof ClientApiError && error.kind === 'rpcError' && error.code === 'prompt-studio/forbidden',
+    (error: unknown) =>
+      error instanceof ClientApiError && error.kind === 'rpcError' && error.code === 'prompt-studio/forbidden',
   )
   await assert.rejects(
     () => loadCatalog({ rpc: { call: async () => ({ ok: false }) } }),

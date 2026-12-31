@@ -77,7 +77,13 @@ export function InputPane({
           : hasResult
             ? t('runHintResult')
             : t('defaultPathHint')
-  const focusMeta = state.focusBrief.trim().length > 0 ? t('inputHint', { count: state.focusBrief.length.toLocaleString('en-US'), max: INPUT_LIMITS.maxFocusBriefChars.toLocaleString('en-US') }) : t('focusMeta')
+  const focusMeta =
+    state.focusBrief.trim().length > 0
+      ? t('inputHint', {
+          count: state.focusBrief.length.toLocaleString('en-US'),
+          max: INPUT_LIMITS.maxFocusBriefChars.toLocaleString('en-US'),
+        })
+      : t('focusMeta')
 
   return h(
     'div',

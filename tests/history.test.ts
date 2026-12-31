@@ -240,7 +240,6 @@ test('HistoryService 默认 100 上限精确淘汰最久未活跃链及其关联
 
   // 并发延迟存储测试：上限 3，并发写 8 条链，最终计数精确 <= 3 且无孤儿评估。
   const delayedTables: MemoryTables = new Map()
-  const jitter = () => new Promise((resolve) => setTimeout(resolve, Math.floor(Math.random() * 8)))
   const delayedStorage = {
     async open(): Promise<HostStorageDomain> {
       return {
@@ -255,11 +254,11 @@ test('HistoryService 默认 100 上限精确淘汰最久未活跃链及其关联
             get: (key) => table.get(key) as never,
             entries: () => table.entries() as never,
             put: async (key, value) => {
-              await jitter()
+              await new Promise((resolve) => setTimeout(resolve, Math.floor(Math.random() * 8)))
               table.set(key, value)
             },
             delete: async (key) => {
-              await jitter()
+              await new Promise((resolve) => setTimeout(resolve, Math.floor(Math.random() * 8)))
               return table.delete(key)
             },
           }

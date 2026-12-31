@@ -363,7 +363,13 @@ export function HistoryPage({
           { className: 'po-histdacts' },
           h(
             Button,
-            { variant: 'danger', size: 'xs', className: 'po-histdelete', disabled: busy, onClick: () => removeChain(chain.id) },
+            {
+              variant: 'danger',
+              size: 'xs',
+              className: 'po-histdelete',
+              disabled: busy,
+              onClick: () => removeChain(chain.id),
+            },
             t('histDelete'),
           ),
           h(
@@ -420,12 +426,22 @@ export function HistoryPage({
                   { className: 'po-histvacts' },
                   h(
                     Button,
-                    { variant: 'default', size: 'xs', className: 'po-histcopy', onClick: () => copyVersion(chain, version.id) },
+                    {
+                      variant: 'default',
+                      size: 'xs',
+                      className: 'po-histcopy',
+                      onClick: () => copyVersion(chain, version.id),
+                    },
                     t('histCopyNewChain'),
                   ),
                   h(
                     Button,
-                    { variant: 'primary', size: 'xs', className: 'po-histuse', onClick: () => restoreVersion(chain, version.id) },
+                    {
+                      variant: 'primary',
+                      size: 'xs',
+                      className: 'po-histuse',
+                      onClick: () => restoreVersion(chain, version.id),
+                    },
                     t('histUse'),
                   ),
                 ),

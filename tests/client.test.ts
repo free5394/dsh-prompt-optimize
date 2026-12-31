@@ -1040,7 +1040,13 @@ test('E2E: 版本链自动保存进历史，历史页可搜索、查看详情、
 
     // 使用该版本：回到工作台并恢复为只读快照
     await page.locator('.po-histcard').first().click()
-    assert.equal(await page.locator('.po-histcard').first().evaluate((el) => el.classList.contains('po-is-selected')), true)
+    assert.equal(
+      await page
+        .locator('.po-histcard')
+        .first()
+        .evaluate((el) => el.classList.contains('po-is-selected')),
+      true,
+    )
     await page.locator('.po-histuse').click()
     await page.waitForSelector('#po-input')
     assert.equal(await page.locator('#po-input').inputValue(), '帮我把周报需求写给团队')

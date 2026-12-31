@@ -1,4 +1,9 @@
-import { DEFAULT_TEMPLATE_BY_MODE, MAX_CHAIN_VERSIONS, type PromptMode, type UsageSummary } from '../../shared/contract.ts'
+import {
+  DEFAULT_TEMPLATE_BY_MODE,
+  MAX_CHAIN_VERSIONS,
+  type PromptMode,
+  type UsageSummary,
+} from '../../shared/contract.ts'
 import { findTemplateMeta } from '../../shared/template-meta.ts'
 import type { DiffBase, VersionChain, VersionNode, VersionSource } from '../../shared/versions.ts'
 
