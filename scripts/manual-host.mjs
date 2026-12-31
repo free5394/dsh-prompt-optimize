@@ -4,7 +4,7 @@
 //       node scripts/manual-host.mjs stop
 //       node scripts/manual-host.mjs smoke [--shot <file>]
 import { spawn, spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -73,8 +73,8 @@ function readState() {
 
 function writeState(state) {
   mkdirSync(dirname(statePath), { recursive: true })
-  writeFileSync(statePath, JSON.stringify(state, null, 2), 'utf8')
-  writeFileSync(join(state.scratch, 'state.json'), JSON.stringify(state, null, 2), 'utf8')
+  writeFileSync(statePath, JSON.stringify(state, null, 2), { encoding: 'utf8', mode: 0o600 })
+  writeFileSync(join(state.scratch, 'state.json'), JSON.stringify(state, null, 2), { encoding: 'utf8', mode: 0o600 })
 }
 
 function alive(pid) {
@@ -142,6 +142,11 @@ async function start(flags) {
   const { binPath } = requireDshPackagePath()
   const pnpm = resolvePnpm()
   const scratch = mkdtempSync(join(tmpdir(), 'po-accept-'))
+  try {
+    chmodSync(scratch, 0o700)
+  } catch {
+    // Windows 上 chmod 可能无效，不影响使用。
+  }
   const runtimeDir = join(scratch, 'runtime')
   mkdirSync(runtimeDir, { recursive: true })
   try {
@@ -183,6 +188,7 @@ async function start(flags) {
         ],
         { cwd: repository, detached: true, stdio: ['ignore', mockLog, mockLog], windowsHide: true },
       )
+      closeSync(mockLog)
       mock.unref()
       const portFile = join(scratch, 'mock-port.json')
       const info = await waitForValue(
@@ -225,6 +231,7 @@ async function start(flags) {
       stdio: ['ignore', logFd, logFd],
       windowsHide: true,
     })
+    closeSync(logFd)
     host.unref()
     let log = ''
     let entry
@@ -249,7 +256,7 @@ async function start(flags) {
       startedAt: new Date().toISOString(),
     }
     writeState(state)
-    writeFileSync(join(scratch, 'entry.txt'), entry, 'utf8')
+    writeFileSync(join(scratch, 'entry.txt'), entry, { encoding: 'utf8', mode: 0o600 })
     console.log(`入口: ${entry}`)
     console.log(`监听: ${bindHost}（局域网内可直接打开上面的入口）`)
     console.log(`宿主 pid: ${host.pid} · profile: ${profile}`)

@@ -16,9 +16,8 @@ if (startIdx === -1 || endIdx === -1 || startIdx >= endIdx) {
 const rawWorkbench = src.slice(startIdx, endIdx)
 
 // 裁剪当前未交付功能的死 CSS 规则，保持样式表紧凑。
-// 版本链、来源徽标、内联微调、流式正文与迭代区已按冻结原型对齐，对应规则不再裁剪；
-// 未交付的模板行（iter-tplrow）仍裁剪，避免死 CSS 进入产物。
-const deadSelectorPattern = /\.(?:fieldrow|fieldlabel|fieldhint|countpill|textbtn|microline|precheck|iter-tplrow)\b/
+// 版本链、来源徽标、内联微调、流式正文、迭代模板行与计数徽标已按冻结原型对齐，对应规则不再裁剪。
+const deadSelectorPattern = /\.(?:fieldrow|fieldlabel|fieldhint|textbtn|microline|precheck)\b/
 const workbench = rawWorkbench.filter((line) => {
   const idx = line.indexOf('{')
   if (idx === -1) return true
@@ -98,8 +97,6 @@ const base = `.po-root {
   font-family: var(--ps-font);
   font-size: var(--ps-text-base);
   line-height: var(--ps-leading-normal);
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-xl);
 }
 .po-root *, .po-root *::before, .po-root *::after { box-sizing: border-box; }
 .po-root [hidden] { display: none !important; }
@@ -112,12 +109,11 @@ const base = `.po-root {
 .po-scroll-body { min-height: 100%; }
 .po-toast { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%) translateY(8px); z-index: 90; padding: 6px 12px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-toast-bg); color: var(--dsw-alias-toast-label); font-size: var(--ps-text-sm); opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s; max-width: calc(100% - 24px); text-align: center; }
 .po-toast.po-show { opacity: 1; transform: translateX(-50%) translateY(0); }
-.po-modelselect { height: 26px; max-width: 180px; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-1); padding: 0 6px; font-size: var(--ps-text-sm); color: var(--dsw-alias-label-primary); }
 .po-opt-template-btn { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
 .po-opt-template-btn .po-opt-template-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .po-spacer { flex: 1 1 24px; }
 .po-template-anchor { position: relative; display: inline-flex; max-width: 100%; min-width: 0; }
-.po-template-anchor .po-tpldrop { top: calc(100% + 4px); left: 0; min-width: 240px; width: max-content; max-width: min(340px, calc(100vw - 24px)); }
+.po-template-anchor .po-tpldrop { top: calc(100% + 4px); left: 0; min-width: 240px; width: max-content; max-width: min(340px, calc(100cqi - 24px)); }
 .po-tpldropempty { margin: 4px 0 2px; padding: 6px 8px; font-size: var(--ps-text-xs); color: var(--dsw-alias-label-tertiary); }
 .po-privacy { margin: 12px 0 0; }
 .po-resulttext .po-caret { display: inline-block; width: 7px; height: 16px; vertical-align: -3px; background: var(--dsw-alias-state-business-primary); animation: po-blink 1s step-end infinite; }
@@ -153,9 +149,8 @@ const container = `@container po-appframe (max-width: 957px) {
   .po-pane-empty { min-height: 340px; }
   .po-resulttext { padding: 11px 12px; }
   .po-result-actions { flex-wrap: wrap; }
-  .po-opt-template-btn { min-width: 0; }
-  .po-modelselect { max-width: 130px; }
-  .po-tpldrop { max-width: calc(100vw - 24px); }
+  .po-root .po-controlbar .po-opt-template-btn, .po-root[lang="en-US"] .po-controlbar .po-opt-template-btn { min-width: 0; }
+  .po-tpldrop { max-width: calc(100cqi - 24px); }
   .po-topbar .po-ghostsmall { padding: 4px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -178,7 +173,6 @@ css = css.replace(
 )
 css = css.replace(/animation: spin 1s/g, 'animation: po-spin 1s').replace(/@keyframes spin/g, '@keyframes po-spin')
 css = css.replace(/animation: blink 1s/g, 'animation: po-blink 1s').replace(/@keyframes blink/g, '@keyframes po-blink')
-css = css.replace('  .po-opt-template-btn { min-width: 0; }', '  .po-controlbar .po-opt-template-btn { min-width: 0; }')
 const ts = `/* GENERATED — 由 scripts/build-styles.mjs 从 docs/dev/prototype-15/src/styles.css 与 src/client/workbench/extra-styles.css 生成，请勿直接编辑。 */\n/** 工作台样式：仅使用宿主导出的 --dsw-alias-* 令牌与本地刻度；所有类名以 po- 前缀隔离。 */\nexport const styles = ${JSON.stringify(css)}\n`
 const outFile = from('src/client/styles.ts')
 // 生成物按仓库 prettier 规则排版：避免 build:styles 刚写完、format --check 就失败。

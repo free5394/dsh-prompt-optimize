@@ -4,7 +4,7 @@
  * 全程不联网；上游归档来源与校验和记录在证据 JSON 中，供他人重新下载同一份归档复核。
  */
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
@@ -62,7 +62,10 @@ export function scanAgpl(upstreamDir) {
     }
   })
   const corpusAll = corpus.join('\n\u0001\n')
-  const sources = walk(join(root, 'src')).filter((file) => file.endsWith('.ts'))
+  const sources = [
+    ...walk(join(root, 'src')).filter((file) => file.endsWith('.ts') || file.endsWith('messages.json')),
+    ...(existsSync(join(root, 'locale')) ? walk(join(root, 'locale')).filter((file) => file.endsWith('.json')) : []),
+  ]
   const literals = []
   for (const file of sources) {
     const text = readFileSync(file, 'utf8')

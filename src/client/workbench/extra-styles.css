@@ -2,17 +2,10 @@
    正文、微调横幅、迭代输入框与操作行；这里只补切片之外、已交付能力真正需要的规则。
    所有类名以 po- 前缀隔离，颜色 / 圆角只引用宿主导出令牌与本地刻度。 */
 
-/* ---------- 版本链：按钮禁用态与已中断徽标 ---------- */
+/* ---------- 版本链：按钮禁用态 ---------- */
 .po-vnode:disabled {
   opacity: 0.55;
   cursor: not-allowed;
-}
-.po-histaborted {
-  border-radius: 6px;
-  font-size: 11px;
-  line-height: 1.45;
-  font-weight: 600;
-  white-space: nowrap;
 }
 
 /* ---------- 动态版本链提示与复制新链按钮（原型「动态版本链提示」区块位于切片之外） ---------- */
@@ -40,12 +33,42 @@
   gap: 4px 6px;
 }
 
-/* ---------- 内联微调正文：可编辑态的焦点与输入法友好样式 ---------- */
+/* ---------- 内联微调正文：可编辑态的焦点与只读历史快照 ---------- */
 .po-resulttext[contenteditable='true'] {
   cursor: text;
 }
 .po-resulttext[contenteditable='true']:focus-visible {
   border-color: var(--dsw-alias-border-selected);
+}
+.po-resulttext-readonly {
+  background: var(--dsw-alias-bg-layer-3);
+  cursor: default;
+}
+
+/* ---------- 运行态进度条动画与计时 ---------- */
+.po-runelapsed {
+  font-size: var(--ps-text-xs);
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.po-progressbar {
+  margin-bottom: 8px;
+}
+.po-progressbar > i {
+  display: block;
+  width: 38%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--dsw-alias-state-business-primary);
+  animation: po-indeterminate 1.4s ease-in-out infinite;
+}
+@keyframes po-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
 }
 
 /* ---------- 文本 Diff 面板（原型「评估报告」之后的规则，按 po- 前缀落位） ---------- */
@@ -181,7 +204,7 @@
   align-items: center;
   padding: 1px 7px;
   border-radius: 99px;
-  background: var(--dsw-alias-bg-layer-3);
+  background: var(--dsw-alias-interactive-bg-active);
   color: var(--dsw-alias-label-secondary);
   font-size: 11px;
   font-weight: 600;
@@ -422,13 +445,13 @@
   cursor: not-allowed;
 }
 /* 桌面打开详情：左侧列表固定约 312px，两列各自滚动 */
-.po-histlayout.is-open {
+.po-histlayout.po-is-open {
   display: grid;
   grid-template-columns: 312px minmax(0, 1fr);
   gap: 16px;
   align-items: start;
 }
-.po-histlayout.is-open .po-histcol {
+.po-histlayout.po-is-open .po-histcol {
   height: clamp(420px, calc(100vh - 300px), 760px);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -436,12 +459,12 @@
   border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-bg-layer-2);
 }
-.po-histlayout.is-open .po-histcol .po-histlist {
+.po-histlayout.po-is-open .po-histcol .po-histlist {
   border: 0;
   border-radius: 0;
   background: transparent;
 }
-.po-histlayout.is-open .po-histcol .po-histempty {
+.po-histlayout.po-is-open .po-histcol .po-histempty {
   border: 0;
   background: transparent;
   min-height: 100%;
@@ -462,18 +485,17 @@
   outline: 2px solid var(--dsw-alias-border-selected);
   outline-offset: 1px;
 }
-.po-histlayout.is-open .po-histdetail {
+.po-histlayout.po-is-open .po-histdetail {
   height: clamp(420px, calc(100vh - 300px), 760px);
 }
 .po-histdhead {
-  position: relative;
   flex: none;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 10px 14px;
-  flex-wrap: nowrap;
-  padding: 14px 124px 14px 16px;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
   border-bottom: 1px solid var(--dsw-alias-border-l1);
 }
 .po-histdmain {
@@ -504,17 +526,14 @@
 .po-histevalsum {
   color: var(--dsw-alias-label-secondary);
 }
-.po-histevalsum.is-none {
+.po-histevalsum.po-is-none {
   color: var(--dsw-alias-label-tertiary);
 }
 .po-histdacts {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  z-index: 2;
+  margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   flex: none;
 }
 .po-histdelete,
@@ -638,18 +657,6 @@
 .po-histsrc-copy {
   background: var(--dsw-alias-state-business-tertiary);
   color: var(--dsw-alias-state-business-primary);
-}
-.po-histaborted {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 7px;
-  border-radius: 6px;
-  font-size: 11px;
-  line-height: 1.45;
-  font-weight: 600;
-  white-space: nowrap;
-  background: var(--dsw-alias-state-warn-tertiary);
-  color: var(--dsw-alias-state-warn-label);
 }
 .po-histvtime {
   font-size: 11px;
@@ -844,13 +851,13 @@
 
 @container po-appframe (max-width: 957px) {
   /* 窄屏打开历史详情时让详情占满整行，返回靠详情头的「关闭」 */
-  .po-histlayout.is-open {
+  .po-histlayout.po-is-open {
     grid-template-columns: minmax(0, 1fr);
   }
-  .po-histlayout.is-open .po-histcol {
+  .po-histlayout.po-is-open .po-histcol {
     display: none;
   }
-  .po-histlayout.is-open .po-histdetail {
+  .po-histlayout.po-is-open .po-histdetail {
     height: auto;
   }
   .po-histdbody {
@@ -862,7 +869,7 @@
     padding: 14px 12px 24px;
   }
   .po-histdhead {
-    padding: 12px 116px 12px 12px;
+    padding: 12px;
   }
   .po-histdbody {
     padding: 12px;
@@ -873,6 +880,13 @@
   }
   .po-histuse {
     padding: 5px 10px;
+  }
+  .po-settings-overlay {
+    padding: 12px;
+  }
+  .po-settings-dialog {
+    max-height: 92%;
+    padding: 14px;
   }
 }
 
@@ -915,7 +929,7 @@
   top: calc(100% + 4px);
   right: 0;
   z-index: 78;
-  width: min(320px, calc(100vw - 24px));
+  width: min(320px, calc(100cqi - 24px));
   padding: 6px;
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-md);
