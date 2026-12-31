@@ -192,7 +192,10 @@
     "settingsPersistHint": "Turning this off enters privacy mode: new work stays in memory and is never written to host storage, while existing history is kept. Turning it back on resumes persistence.",
     "settingsPersistOn": "Persistent",
     "settingsPersistOff": "Privacy mode",
-    "histOpenedToast": "History entry opened"
+    "histOpenedToast": "History entry opened",
+    "apiErrorConnectionUnavailable": "Host connection is not ready.",
+    "apiErrorRpc": "Request failed ({code}).",
+    "apiErrorInvalidPayload": "Invalid response payload."
   },
   "zh": {
     "panelTitle": "提示词工坊",
@@ -387,6 +390,9 @@
     "settingsPersistHint": "关闭后进入隐私模式：新操作只留在内存中，不写入宿主存储，已有历史不会被自动删除；重新开启后恢复落盘。",
     "settingsPersistOn": "持久保存",
     "settingsPersistOff": "隐私模式",
-    "histOpenedToast": "已打开历史记录"
+    "histOpenedToast": "已打开历史记录",
+    "apiErrorConnectionUnavailable": "宿主连接层未就绪",
+    "apiErrorRpc": "接口返回 {code}",
+    "apiErrorInvalidPayload": "接口返回格式无效"
   }
 }

@@ -81,6 +81,7 @@ function insertPlainText(el: HTMLElement, text: string): void {
 export function ResultText({ t, version, onSaveEdit }: ResultTextProps): ReactNode {
   const textRef = useRef<HTMLDivElement | null>(null)
   const focusedRef = useRef(false)
+  const composingRef = useRef(false)
   const [tick, forceRender] = useReducer((value: number) => value + 1, 0)
 
   const content = effectiveContent(version)
@@ -115,6 +116,16 @@ export function ResultText({ t, version, onSaveEdit }: ResultTextProps): ReactNo
   }
 
   const handleInput = (event: FormEvent<HTMLDivElement>): void => {
+    if (composingRef.current || (event.nativeEvent as InputEvent | undefined)?.isComposing) return
+    commit(event.currentTarget.innerText ?? '')
+  }
+
+  const handleCompositionStart = (): void => {
+    composingRef.current = true
+  }
+
+  const handleCompositionEnd = (event: { currentTarget: HTMLDivElement }): void => {
+    composingRef.current = false
     commit(event.currentTarget.innerText ?? '')
   }
 
@@ -148,6 +159,8 @@ export function ResultText({ t, version, onSaveEdit }: ResultTextProps): ReactNo
     onFocus: handleFocus,
     onBlur: handleBlur,
     onInput: handleInput,
+    onCompositionStart: handleCompositionStart,
+    onCompositionEnd: handleCompositionEnd,
     onPaste: handlePaste,
   })
 }

@@ -3,8 +3,10 @@ import { test } from 'node:test'
 import {
   buildStreamRequest,
   clearHistory,
+  ClientApiError,
   copyText,
   deleteHistoryChain,
+  formatClientApiError,
   loadCatalog,
   loadHistory,
   parseCatalog,
@@ -14,6 +16,7 @@ import {
   type RpcCallResult,
   updateConfig,
 } from '../src/client/api.ts'
+import { createTranslate } from '../src/client/locales.ts'
 import { createSseParser, parseStreamEvent, readSseStream } from '../src/client/sse.ts'
 import { appendVersion, createChain, type VersionChain } from '../src/core/state/versions.ts'
 import { createWorkbenchState } from '../src/core/state/workbench.ts'
@@ -221,7 +224,10 @@ test('parseCatalog 只保留结构完整的推理等级，坏等级整块丢弃'
 })
 
 test('loadCatalog 走宿主 RPC 并区分不可用、拒绝与畸形响应', async () => {
-  await assert.rejects(() => loadCatalog(undefined), /宿主连接层未就绪/)
+  await assert.rejects(
+    () => loadCatalog(undefined),
+    (error: unknown) => error instanceof ClientApiError && error.kind === 'connectionUnavailable',
+  )
   const calls: unknown[][] = []
   const connection = {
     rpc: {
@@ -247,13 +253,27 @@ test('loadCatalog 走宿主 RPC 并区分不可用、拒绝与畸形响应', asy
 
   await assert.rejects(
     () => loadCatalog({ rpc: { call: async () => ({ ok: false, error: { code: 'prompt-studio/forbidden' } }) } }),
-    /接口返回 prompt-studio\/forbidden/,
+    (error: unknown) => error instanceof ClientApiError && error.kind === 'rpcError' && error.code === 'prompt-studio/forbidden',
   )
-  await assert.rejects(() => loadCatalog({ rpc: { call: async () => ({ ok: false }) } }), /接口返回 catalog-failed/)
+  await assert.rejects(
+    () => loadCatalog({ rpc: { call: async () => ({ ok: false }) } }),
+    (error: unknown) =>
+      error instanceof ClientApiError && error.kind === 'rpcError' && error.code === 'prompt-studio/catalog-failed',
+  )
   await assert.rejects(
     () => loadCatalog({ rpc: { call: async () => ({ ok: true, value: null }) } }),
-    /模型目录格式无效/,
+    (error: unknown) => error instanceof ClientApiError && error.kind === 'invalidPayload',
   )
+  // 英文翻译下零中文残留
+  const enT = createTranslate('en')
+  for (const err of [
+    new ClientApiError('connectionUnavailable'),
+    new ClientApiError('rpcError', 'prompt-studio/catalog-failed'),
+    new ClientApiError('invalidPayload'),
+  ]) {
+    const formatted = formatClientApiError(err, enT)
+    assert.equal(/[\u4e00-\u9fff]/.test(formatted), false, `英文错误不应含中文: ${formatted}`)
+  }
 })
 
 test('buildStreamRequest 只发送有效变量、聚焦说明与成对模型选择', () => {
@@ -287,6 +307,8 @@ test('buildStreamRequest 只发送有效变量、聚焦说明与成对模型选�
   assert.equal('model' in defaults, false)
   assert.equal('reasoningEffort' in defaults, false)
   assert.deepEqual(defaults.variables, { audience: '研发' })
+  const explicitDefaultEffort = buildStreamRequest({ ...state, reasoningEffort: null }, 'zh')
+  assert.equal(explicitDefaultEffort.reasoningEffort, null)
 })
 
 test('runPromptStream 解析 SSE 并回传事件，成功结束返回 done', async () => {
@@ -455,10 +477,13 @@ test('parseHistorySnapshot 跳过坏记录并保留合法版本链与评估', ()
   const snapshot = parseHistorySnapshot({
     chains: [validChain, { id: 'bad', versions: 'oops' }, null],
     evaluations: [{ id: 'e1', chainId: 'chain-1', createdAt: 1500 }],
+    skippedCorrupted: 2,
   })
   assert.equal(snapshot?.chains.length, 1)
   assert.equal(snapshot?.chains[0]?.id, 'chain-1')
   assert.equal(snapshot?.evaluations.length, 1)
+  assert.equal(snapshot?.skippedCorrupted, 2)
+  assert.equal(parseHistorySnapshot({ chains: [], evaluations: [] })?.skippedCorrupted, 0)
   assert.equal(parseHistorySnapshot({ chains: [], evaluations: [] })?.chains.length, 0)
   assert.equal(parseHistorySnapshot(null), null)
 })

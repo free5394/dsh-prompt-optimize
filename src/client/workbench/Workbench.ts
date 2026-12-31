@@ -97,7 +97,7 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
     copyHistoryVersion,
     saveConfig,
     historySaveError,
-  } = usePromptStream(language, connection)
+  } = usePromptStream(language, connection, t)
 
   const [page, setPage] = useState<WorkbenchPage>('workbench')
   const [settingsOpen, setSettingsOpen] = useState(false)

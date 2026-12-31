@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import {
   CONFIG_DEFAULTS,
   ERROR_CODES,
@@ -25,11 +25,13 @@ import {
 import {
   copyChainFromVersion as copyVersionToChain,
   effectiveContent,
+  findVersion,
   type VersionChain,
 } from '../../core/state/versions.ts'
 import {
   buildStreamRequest,
   copyText,
+  formatClientApiError,
   loadCatalog,
   runPromptStream,
   saveHistoryChain,
@@ -37,6 +39,7 @@ import {
   type RpcConnection,
   type RuntimeConfigPatch,
 } from '../api.ts'
+import type { Translate } from '../locales.ts'
 
 export type CopyState = 'idle' | 'copied' | 'failed'
 
@@ -46,7 +49,10 @@ function newChainId(): string {
   return `chain-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 }
 
-export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection | undefined) {
+const EDIT_SAVE_DEBOUNCE_MS = 500
+const FOCUS_REFRESH_THROTTLE_MS = 1500
+
+export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection | undefined, t: Translate) {
   const [state, dispatch] = useReducer(reduceWorkbench, undefined, () => createWorkbenchState())
   const [catalog, setCatalog] = useState<CatalogResponse | null>(null)
   const [catalogErrorReason, setCatalogErrorReason] = useState<string | null>(null)
@@ -60,76 +66,138 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
   const lastSavedChainRef = useRef<VersionChain | null>(null)
   const pendingRestoredChainRef = useRef<VersionChain | null>(null)
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve())
+  const saveDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pendingEditChainRef = useRef<VersionChain | null>(null)
+  const mountedRef = useRef(true)
+  const lastCatalogRefreshRef = useRef(0)
+  const catalogAbortRef = useRef<AbortController | null>(null)
+  const tRef = useRef(t)
+  tRef.current = t
   const [historySaveError, setHistorySaveError] = useState<string | null>(null)
 
-  useEffect(() => {
-    if (!connection?.rpc?.call) return
-    const controller = new AbortController()
-    let alive = true
-    loadCatalog(connection, controller.signal)
-      .then((loaded) => {
-        if (!alive) return
-        setCatalog(loaded)
-        setCatalogErrorReason(null)
-        if (!userTouchedModelRef.current && loaded.defaultSelection) {
-          dispatch({
-            type: 'setModel',
-            provider: loaded.defaultSelection.provider,
-            model: loaded.defaultSelection.model,
-            reasoningEffort: loaded.defaultSelection.reasoningEffort ?? null,
-          })
-        }
-        if (!userTouchedModeRef.current) {
-          const defaultTemplateId = resolveDefaultTemplateId(loaded.defaultMode, loaded.defaultTemplateId)
-          dispatch({ type: 'setMode', mode: loaded.defaultMode, templateId: defaultTemplateId, variables: {} })
+  const enqueueSave = useCallback(
+    (chain: VersionChain): void => {
+      const call = connection?.rpc?.call
+      if (!call) return
+      lastSavedChainRef.current = chain
+      saveQueueRef.current = saveQueueRef.current.then(async () => {
+        try {
+          await saveHistoryChain(connection, chain)
+          if (mountedRef.current && lastSavedChainRef.current === chain) setHistorySaveError(null)
+        } catch (error: unknown) {
+          if (lastSavedChainRef.current === chain) lastSavedChainRef.current = null
+          if (mountedRef.current) {
+            setHistorySaveError(formatClientApiError(error, tRef.current).slice(0, 120))
+          }
         }
       })
-      .catch((error: unknown) => {
-        if (!alive) return
-        const reason = error instanceof Error && error.message.trim() ? error.message.trim() : '目录请求失败'
-        setCatalogErrorReason(reason.slice(0, 80))
-      })
-    return () => {
-      alive = false
-      controller.abort()
+    },
+    [connection],
+  )
+
+  const flushPendingSave = useCallback((): void => {
+    if (saveDebounceRef.current) {
+      clearTimeout(saveDebounceRef.current)
+      saveDebounceRef.current = null
     }
-  }, [connection])
+    const pending = pendingEditChainRef.current
+    pendingEditChainRef.current = null
+    if (pending) enqueueSave(pending)
+  }, [enqueueSave])
+
+  const waitForPendingSaves = useCallback(async (): Promise<void> => {
+    flushPendingSave()
+    await saveQueueRef.current
+  }, [flushPendingSave])
+
+  const refreshCatalog = useCallback(
+    (force = false): void => {
+      if (!connection?.rpc?.call) return
+      const now = Date.now()
+      if (!force && now - lastCatalogRefreshRef.current < FOCUS_REFRESH_THROTTLE_MS) return
+      lastCatalogRefreshRef.current = now
+      catalogAbortRef.current?.abort()
+      const controller = new AbortController()
+      catalogAbortRef.current = controller
+      loadCatalog(connection, controller.signal)
+        .then((loaded) => {
+          if (!mountedRef.current || catalogAbortRef.current !== controller) return
+          setCatalog(loaded)
+          setCatalogErrorReason(null)
+          if (!userTouchedModelRef.current && loaded.defaultSelection) {
+            dispatch({
+              type: 'setModel',
+              provider: loaded.defaultSelection.provider,
+              model: loaded.defaultSelection.model,
+              reasoningEffort: loaded.defaultSelection.reasoningEffort ?? null,
+            })
+          }
+          if (!userTouchedModeRef.current) {
+            const defaultTemplateId = resolveDefaultTemplateId(loaded.defaultMode, loaded.defaultTemplateId)
+            dispatch({ type: 'setMode', mode: loaded.defaultMode, templateId: defaultTemplateId, variables: {} })
+          }
+        })
+        .catch((error: unknown) => {
+          if (!mountedRef.current || catalogAbortRef.current !== controller || controller.signal.aborted) return
+          setCatalogErrorReason(formatClientApiError(error, tRef.current).slice(0, 80))
+        })
+    },
+    [connection],
+  )
+
+  useEffect(() => {
+    mountedRef.current = true
+    refreshCatalog(true)
+    const onFocus = (): void => {
+      refreshCatalog(false)
+    }
+    if (typeof window !== 'undefined') window.addEventListener('focus', onFocus)
+    return () => {
+      mountedRef.current = false
+      catalogAbortRef.current?.abort()
+      if (typeof window !== 'undefined') window.removeEventListener('focus', onFocus)
+    }
+  }, [refreshCatalog])
 
   useEffect(
     () => () => {
+      flushPendingSave()
       const controller = abortRef.current
       abortRef.current = null
       controller?.abort()
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
     },
-    [],
+    [flushPendingSave],
   )
 
-  // 版本链每次变化（优化完成、迭代、微调、复制或恢复后的新链）都按序保存到宿主；恢复已有链不重复落库。
+  // 版本链每次变化（优化完成、迭代、微调、复制）都按序保存到宿主；只读快照或恢复已有链不重复落库。
   useEffect(() => {
     const chain = state.chain
-    if (!chain || chain.versions.length === 0 || state.phase === 'running') return
+    if (!chain || chain.versions.length === 0 || state.phase === 'running' || state.readonlySnapshot) return
     if (pendingRestoredChainRef.current === chain) {
       pendingRestoredChainRef.current = null
       lastSavedChainRef.current = chain
       return
     }
     if (lastSavedChainRef.current === chain) return
-    lastSavedChainRef.current = chain
-    const call = connection?.rpc?.call
-    if (!call) return
-    const saved = chain
-    saveQueueRef.current = saveQueueRef.current.then(async () => {
-      try {
-        await saveHistoryChain(connection, saved)
-        if (lastSavedChainRef.current === saved) setHistorySaveError(null)
-      } catch (error: unknown) {
-        if (lastSavedChainRef.current === saved) lastSavedChainRef.current = null
-        const reason = error instanceof Error && error.message.trim() ? error.message.trim() : '历史保存失败'
-        setHistorySaveError(reason.slice(0, 120))
-      }
-    })
-  }, [state.chain, state.phase, connection])
+    const previous = lastSavedChainRef.current
+    // 同链同版本数变化属于手工微调/重置，做 500ms 防抖以免逐字高频写盘；其余（新链/新版本）立即落盘。
+    const isInPlaceEdit =
+      previous !== null && previous.id === chain.id && previous.versions.length === chain.versions.length
+    if (isInPlaceEdit) {
+      pendingEditChainRef.current = chain
+      if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current)
+      saveDebounceRef.current = setTimeout(() => {
+        saveDebounceRef.current = null
+        const latest = pendingEditChainRef.current
+        pendingEditChainRef.current = null
+        if (latest) enqueueSave(latest)
+      }, EDIT_SAVE_DEBOUNCE_MS)
+      return
+    }
+    flushPendingSave()
+    enqueueSave(chain)
+  }, [state.chain, state.phase, state.readonlySnapshot, enqueueSave, flushPendingSave])
 
   const maxInputChars = catalog?.maxInputChars ?? CONFIG_DEFAULTS.maxInputChars
   const models = catalog?.models ?? []
@@ -205,19 +273,23 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
   }
 
   /** 基于当前查看版本的生效文本与反馈，流式生成下一不可变版本。 */
-  const startIteration = (): void => {
-    if (isRunning(state)) return
+  const startIteration = (overrideBaseVersionId?: string): void => {
+    if (isRunning(state) || state.readonlySnapshot) return
     if (isIterationFeedbackOverLimit(state)) {
       dispatch({ type: 'error', code: ERROR_CODES.iterationFeedbackInvalid })
       return
     }
     const chain = state.chain
-    const base = activeVersion(state)
+    const baseId = typeof overrideBaseVersionId === 'string' ? overrideBaseVersionId : undefined
+    const base = baseId
+      ? findVersion(chain, baseId)
+      : (activeVersion(state) ?? findVersion(chain, state.streamingBaseVersionId ?? ''))
     if (!chain || !base || isChainAtCap(state)) return
     if (!isValidIterationFeedback(state.iterationFeedback)) {
       dispatch({ type: 'error', code: ERROR_CODES.iterationFeedbackInvalid })
       return
     }
+    flushPendingSave()
     const feedback = state.iterationFeedback.trim()
     const request = buildStreamRequest(effectiveState, language, {
       mode: chain.mode,
@@ -231,7 +303,7 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
   /** 错误卡片的重试：迭代失败只沿用当前版本与反馈重试，不回退为新建优化链；其余回到优化。 */
   const retryLastRun = (): void => {
     if (state.streamingKind === 'iterate') {
-      startIteration()
+      startIteration(activeVersion(state)?.id ?? state.streamingBaseVersionId ?? undefined)
       return
     }
     startOptimization()
@@ -240,10 +312,18 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
   /** 以指定版本的生效文本作为新链 v1 复制一条新链。 */
   const copyChainFromVersion = (versionId: string): void => {
     if (isRunning(state)) return
+    flushPendingSave()
     dispatch({ type: 'copyChain', versionId, chainId: newChainId(), now: Date.now() })
   }
 
+  /** 左栏底栏「清空」：仅清空输入文本，不销毁右侧已有版本链。 */
+  const clearInputOnly = (): void => {
+    dispatch({ type: 'clearInput' })
+    if (!state.chain || state.chain.versions.length === 0) userTouchedModeRef.current = false
+  }
+
   const clearAll = (): void => {
+    flushPendingSave()
     const controller = abortRef.current
     abortRef.current = null
     controller?.abort()
@@ -285,19 +365,23 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
     setCopyState('idle')
   }
 
-  /** 从历史记录恢复版本链到工作台；恢复本身不刷新记录的活跃时间。 */
-  const restoreHistoryChain = (chain: VersionChain, versionId?: string): void => {
+  /** 从历史记录恢复版本链到工作台（只读快照）；恢复本身不刷新记录的活跃时间。 */
+  const restoreHistoryChain = (chain: VersionChain, versionId?: string): boolean => {
+    if (!chain || chain.versions.length === 0) return false
+    flushPendingSave()
     stopActiveRun()
     pendingRestoredChainRef.current = chain
-    dispatch({ type: 'restoreChain', chain, versionId })
+    dispatch({ type: 'restoreChain', chain, versionId, readonly: true })
+    return true
   }
 
   /** 以历史版本的生效文本新建一条复制链并载入工作台，后续改动按新链保存。 */
   const copyHistoryVersion = (chain: VersionChain, versionId: string): boolean => {
     const copied = copyVersionToChain(chain, versionId, { chainId: newChainId(), now: Date.now() })
     if (!copied) return false
+    flushPendingSave()
     stopActiveRun()
-    dispatch({ type: 'restoreChain', chain: copied, versionId: copied.versions[0]?.id })
+    dispatch({ type: 'restoreChain', chain: copied, versionId: copied.versions[0]?.id, readonly: false })
     return true
   }
 
@@ -317,8 +401,7 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
       }
       return { ok: true }
     } catch (error: unknown) {
-      const reason = error instanceof Error && error.message.trim() ? error.message.trim() : '配置保存失败'
-      return { ok: false, error: reason.slice(0, 120) }
+      return { ok: false, error: formatClientApiError(error, tRef.current).slice(0, 120) }
     }
   }
 
@@ -356,6 +439,7 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
     retryLastRun,
     copyChainFromVersion,
     stopOptimization,
+    clearInputOnly,
     clearAll,
     pasteFromClipboard,
     handleCopy,
@@ -366,6 +450,9 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
     restoreHistoryChain,
     copyHistoryVersion,
     saveConfig,
+    refreshCatalog,
+    flushPendingSave,
+    waitForPendingSaves,
     historySaveError,
   }
 }

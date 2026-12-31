@@ -30,7 +30,34 @@ import {
 import { resolveDefaultTemplateId } from '../shared/template-meta.ts'
 import type { WorkbenchState } from '../core/state/workbench.ts'
 import type { VersionChain } from '../core/state/versions.ts'
+import type { Translate } from './locales.ts'
 import { readSseStream } from './sse.ts'
+
+export type ClientApiErrorKind = 'connectionUnavailable' | 'rpcError' | 'invalidPayload'
+
+/** 结构化客户端 API 错误：只携带脱敏 kind 与可选错误码，由界面按当前语言格式化。 */
+export class ClientApiError extends Error {
+  readonly kind: ClientApiErrorKind
+  readonly code?: string
+
+  constructor(kind: ClientApiErrorKind, code?: string) {
+    super(code ? `${kind}:${code}` : kind)
+    this.name = 'ClientApiError'
+    this.kind = kind
+    if (code) this.code = code
+  }
+}
+
+/** 按当前语言把客户端 API 错误格式化为用户可读提示；普通错误退回 message。 */
+export function formatClientApiError(error: unknown, t: Translate): string {
+  if (error instanceof ClientApiError) {
+    if (error.kind === 'connectionUnavailable') return t('apiErrorConnectionUnavailable')
+    if (error.kind === 'rpcError') return t('apiErrorRpc', { code: error.code ?? 'unknown' })
+    return t('apiErrorInvalidPayload')
+  }
+  if (error instanceof Error && error.message.trim().length > 0) return error.message.trim()
+  return t('errorInternal')
+}
 
 export type RpcCallResult = { ok: true; value: unknown } | { ok: false; error?: { code?: string; message?: string } }
 
@@ -161,11 +188,11 @@ export async function loadHistory(
   signal?: AbortSignal,
 ): Promise<HistorySnapshot> {
   const call = connection?.rpc?.call
-  if (!call) throw new Error('宿主连接层未就绪')
+  if (!call) throw new ClientApiError('connectionUnavailable')
   const result = await call(RPC_CHANNEL, RPC_ENDPOINT_HISTORY_LIST, null, signal)
-  if (!result.ok) throw new Error(`接口返回 ${rpcErrorCode(result, 'prompt-studio/history-failed')}`)
+  if (!result.ok) throw new ClientApiError('rpcError', rpcErrorCode(result, 'prompt-studio/history-failed'))
   const snapshot = parseHistorySnapshot(result.value)
-  if (!snapshot) throw new Error('历史记录格式无效')
+  if (!snapshot) throw new ClientApiError('invalidPayload')
   return snapshot
 }
 
@@ -175,28 +202,28 @@ export async function saveHistoryChain(
   chain: VersionChain,
 ): Promise<VersionChain> {
   const call = connection?.rpc?.call
-  if (!call) throw new Error('宿主连接层未就绪')
+  if (!call) throw new ClientApiError('connectionUnavailable')
   const result = await call(RPC_CHANNEL, RPC_ENDPOINT_HISTORY_SAVE, { chain })
-  if (!result.ok) throw new Error(`接口返回 ${rpcErrorCode(result, 'prompt-studio/history-failed')}`)
+  if (!result.ok) throw new ClientApiError('rpcError', rpcErrorCode(result, 'prompt-studio/history-failed'))
   const parsed = chainRecordSchema.safeParse(isRecord(result.value) ? result.value.chain : result.value)
-  if (!parsed.success) throw new Error('历史记录格式无效')
+  if (!parsed.success) throw new ClientApiError('invalidPayload')
   return parsed.data
 }
 
 /** 删除单条历史版本链（宿主同时清理其关联评估）。 */
 export async function deleteHistoryChain(connection: RpcConnection | undefined, id: string): Promise<void> {
   const call = connection?.rpc?.call
-  if (!call) throw new Error('宿主连接层未就绪')
+  if (!call) throw new ClientApiError('connectionUnavailable')
   const result = await call(RPC_CHANNEL, RPC_ENDPOINT_HISTORY_DELETE, { id })
-  if (!result.ok) throw new Error(`接口返回 ${rpcErrorCode(result, 'prompt-studio/history-failed')}`)
+  if (!result.ok) throw new ClientApiError('rpcError', rpcErrorCode(result, 'prompt-studio/history-failed'))
 }
 
 /** 清空全部历史记录。 */
 export async function clearHistory(connection: RpcConnection | undefined): Promise<void> {
   const call = connection?.rpc?.call
-  if (!call) throw new Error('宿主连接层未就绪')
+  if (!call) throw new ClientApiError('connectionUnavailable')
   const result = await call(RPC_CHANNEL, RPC_ENDPOINT_HISTORY_CLEAR, null)
-  if (!result.ok) throw new Error(`接口返回 ${rpcErrorCode(result, 'prompt-studio/history-failed')}`)
+  if (!result.ok) throw new ClientApiError('rpcError', rpcErrorCode(result, 'prompt-studio/history-failed'))
 }
 
 /** 可经设置界面写回的四项运行配置（与 catalog 返回的同名）。 */
@@ -213,11 +240,11 @@ export async function updateConfig(
   patch: RuntimeConfigPatch,
 ): Promise<RuntimeConfig> {
   const call = connection?.rpc?.call
-  if (!call) throw new Error('宿主连接层未就绪')
+  if (!call) throw new ClientApiError('connectionUnavailable')
   const result = await call(RPC_CHANNEL, RPC_ENDPOINT_CONFIG_UPDATE, patch)
-  if (!result.ok) throw new Error(`接口返回 ${rpcErrorCode(result, 'prompt-studio/config-failed')}`)
+  if (!result.ok) throw new ClientApiError('rpcError', rpcErrorCode(result, 'prompt-studio/config-failed'))
   const config = isRecord(result.value) && isRecord(result.value.config) ? result.value.config : null
-  if (!config) throw new Error('配置返回格式无效')
+  if (!config) throw new ClientApiError('invalidPayload')
   const mode = config.defaultMode === 'system' ? 'system' : 'user'
   return {
     defaultMode: mode,
@@ -227,23 +254,17 @@ export async function updateConfig(
   }
 }
 
-/** 通过宿主连接层读取模型目录；失败时抛出脱敏中文原因，由界面降级展示。 */
+/** 通过宿主连接层读取模型目录；失败时抛出脱敏结构化错误，由界面按语言格式化。 */
 export async function loadCatalog(
   connection: RpcConnection | undefined,
   signal?: AbortSignal,
 ): Promise<CatalogResponse> {
   const call = connection?.rpc?.call
-  if (!call) throw new Error('宿主连接层未就绪')
+  if (!call) throw new ClientApiError('connectionUnavailable')
   const result = await call(RPC_CHANNEL, RPC_ENDPOINT_CATALOG, null, signal)
-  if (!result.ok) {
-    const code =
-      typeof result.error?.code === 'string' && /^[a-z0-9/_-]+$/i.test(result.error.code)
-        ? result.error.code
-        : 'catalog-failed'
-    throw new Error(`接口返回 ${code}`)
-  }
+  if (!result.ok) throw new ClientApiError('rpcError', rpcErrorCode(result, 'prompt-studio/catalog-failed'))
   const catalog = parseCatalog(result.value)
-  if (!catalog) throw new Error('模型目录格式无效')
+  if (!catalog) throw new ClientApiError('invalidPayload')
   return catalog
 }
 
@@ -284,7 +305,8 @@ export function buildStreamRequest(
   if (state.provider.length > 0 && state.model.length > 0) {
     request.provider = state.provider
     request.model = state.model
-    if (state.reasoningEffort) request.reasoningEffort = state.reasoningEffort
+    // 显式选择「模型默认」时发送 null，防止服务端回填宿主默认推理强度。
+    request.reasoningEffort = state.reasoningEffort ?? null
   }
   return request
 }
