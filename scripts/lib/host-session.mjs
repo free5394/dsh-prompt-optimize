@@ -527,7 +527,12 @@ export async function withIsolatedHost(options, callback) {
       } catch (error) {
         cleanup = `failed: ${error instanceof Error ? error.name : 'unknown'}`
       }
-      if (result && typeof result === 'object') result.cleanup = cleanup
+      const cleanupFailed = typeof cleanup === 'string' && cleanup.startsWith('failed')
+      if (result && typeof result === 'object') {
+        result.cleanup = cleanup
+      } else if (cleanupFailed && !failure) {
+        failure = new Error(`宿主清理失败：${cleanup}`)
+      }
       if (failure) {
         failure.cleanup = cleanup
         failure.message = `${failure.message}\n宿主清理：${cleanup}`

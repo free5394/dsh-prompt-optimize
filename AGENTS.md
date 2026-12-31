@@ -27,3 +27,4 @@ Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/d
 1. 改代码后先跑 `pnpm check:fast` 做快速反馈（格式化、静态检查、类型检查、单测）；提交前跑完整 `pnpm check`。
 2. 改工作台或评估界面后，先提交代码，再跑 `pnpm capture:host` / `pnpm capture:eval`（或 `pnpm run capture:host:chain`）重拍 `docs/evidence/` 截图与证据 JSON，并单独提交证据；证据必须来自已提交代码树（`worktreeDirty: false`）。
 3. 新增或重命名交互控件时保留稳定 `data-testid`（`tab-*`、`input-*`、`eval-*`），同步截图脚本与验收断言；证据工作流与未验边界见 `README.md`「证据与复核」。
+4. 改到可能涉及上游代码的实现时，按 `README.md`「证据与复核」运行 `pnpm run check:agpl -- --archive <tar.gz>` 离线查重并更新 `docs/evidence/agpl-dedup.json`。

@@ -3,10 +3,10 @@
  * 打开提示词工坊工作台，按亮/暗与 1280/390 视口截取空态截图到 docs/evidence/。
  * 390px 视口启用整页截取，完整包含左栏输入区、右栏 Tab 1 与底部导航。
  */
-import { chmod, mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { redact, sidebarEntryExpression, sleep, waitForValue, withIsolatedHost } from './lib/host-session.mjs'
+import { createCapture, openWorkbench } from './lib/capture.mjs'
+import { redact, sleep, withIsolatedHost } from './lib/host-session.mjs'
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const outDir = join(repository, 'docs', 'evidence')
@@ -17,22 +17,7 @@ try {
   await withIsolatedHost(
     { repository, prefix: 'po-shot-', buildFirst: false, captureConsole: false },
     async (session) => {
-      await mkdir(outDir, { recursive: true })
-
-      await session.cdp.send('Page.navigate', { url: session.entry })
-      await waitForValue(
-        () => session.evaluate('document.readyState'),
-        (value) => value === 'complete',
-        '页面加载',
-      )
-      await waitForValue(
-        () => session.evaluate(sidebarEntryExpression()),
-        (value) => value.found,
-        '侧栏入口出现',
-      )
-      await session.evaluate(sidebarEntryExpression({ click: true }))
-      await waitForValue(() => session.evaluate(`Boolean(document.querySelector('.po-root'))`), Boolean, '工作台挂载')
-      await sleep(700)
+      await openWorkbench(session, { dismissOverlays: false, settleMs: 0 })
 
       // 关闭宿主首次运行的「预览版说明」「开始使用」等弹窗并等待工作区 Toast 自动消失，避免遮挡工作台。
       const dismissModals = `(() => {
@@ -84,6 +69,7 @@ try {
       await sleep(1500)
       await clearDialogs(6)
 
+      const { capture } = await createCapture({ session, outDir, beforeShot: () => clearDialogs(6) })
       const shots = [
         { name: 'workbench-light-1280.png', width: 1280, height: 900, dark: false, fullPage: false },
         { name: 'workbench-dark-1280.png', width: 1280, height: 900, dark: true, fullPage: false },
@@ -91,50 +77,7 @@ try {
         { name: 'workbench-dark-390.png', width: 390, height: 844, dark: true, fullPage: true },
       ]
       for (const shot of shots) {
-        await session.cdp.send('Emulation.setDeviceMetricsOverride', {
-          width: shot.width,
-          height: shot.height,
-          deviceScaleFactor: 1,
-          mobile: shot.width < 600,
-        })
-        await session.evaluate(
-          shot.dark
-            ? `document.body.setAttribute('data-ds-dark-theme', '')`
-            : `document.body.removeAttribute('data-ds-dark-theme')`,
-        )
-        await sleep(350)
-        let params = { format: 'png', captureBeyondViewport: false }
-        if (shot.fullPage) {
-          const overflow = await session.evaluate(`document.documentElement.scrollWidth > ${shot.width}`)
-          if (overflow) console.warn(`警告：${shot.name} 存在横向溢出`)
-          const fullHeight = await session.evaluate(`(() => {
-        const topbar = document.querySelector('.po-topbar')?.getBoundingClientRect().height ?? 44
-        const scroll = document.querySelector('.po-scroll')
-        const scrollH = scroll ? scroll.scrollHeight : 844
-        const bottom = document.querySelector('.po-bottomnav')?.getBoundingClientRect().height ?? 48
-        const rootRect = document.querySelector('.po-root')?.getBoundingClientRect()
-        const hostChrome = rootRect ? Math.max(0, window.innerHeight - rootRect.height) : 0
-        return Math.max(844, Math.ceil(topbar + scrollH + bottom + hostChrome + 16))
-      })()`)
-          await session.cdp.send('Emulation.setDeviceMetricsOverride', {
-            width: shot.width,
-            height: fullHeight,
-            deviceScaleFactor: 1,
-            mobile: true,
-          })
-          await sleep(350)
-          params = {
-            format: 'png',
-            captureBeyondViewport: true,
-            clip: { x: 0, y: 0, width: shot.width, height: fullHeight, scale: 1 },
-          }
-        }
-        await clearDialogs(6)
-        const { data } = await session.cdp.send('Page.captureScreenshot', params)
-        const target = join(outDir, shot.name)
-        await writeFile(target, Buffer.from(data, 'base64'))
-        await chmod(target, 0o644)
-        console.log(`saved ${shot.name}`)
+        await capture(shot.name, shot)
       }
     },
   )

@@ -5,31 +5,17 @@
  * 运行：pnpm run capture:host:chain（需 DSH_PACKAGE_PATH）。
  */
 import { createServer } from 'node:http'
-import { chmod, mkdir, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createCapture, openWorkbench, setNativeValue } from './lib/capture.mjs'
 import { readGitState } from './lib/git-state.mjs'
-import {
-  dismissHostOverlays,
-  sidebarEntryExpression,
-  sleep,
-  waitForValue,
-  withIsolatedHost,
-} from './lib/host-session.mjs'
+import { dismissHostOverlays, sleep, waitForValue, withIsolatedHost } from './lib/host-session.mjs'
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const outDir = join(repository, 'docs', 'evidence')
 const evidencePath = join(repository, 'docs', 'evidence', 'host-full-chain.json')
 const STREAM_PATH = '/api/prompt-studio/stream'
-
-const setNativeValue = (selector, value) => `(() => {
-  const el = document.querySelector(${JSON.stringify(selector)})
-  if (!el) throw new Error('未找到 ${selector}')
-  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
-  Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, ${JSON.stringify(value)})
-  el.dispatchEvent(new Event('input', { bubbles: true }))
-  return true
-})()`
 
 const clickByText = (text, scope = 'document') => `(() => {
   const norm = (v) => (v ?? '').replace(/\\s+/g, ' ').trim()
@@ -108,8 +94,6 @@ try {
   await withIsolatedHost(
     { repository, prefix: 'po-full-', buildFirst: false, captureConsole: true },
     async (session) => {
-      await mkdir(outDir, { recursive: true })
-
       // 把插件发往宿主流路由的请求改写到本地 mock SSE 后端（保留方法、请求体与流式语义）。
       await session.cdp.send('Fetch.enable', {
         patterns: [{ urlPattern: `*${STREAM_PATH}*`, requestStage: 'Request' }],
@@ -126,82 +110,16 @@ try {
         }
       })
 
-      await session.cdp.send('Page.navigate', { url: session.entry })
-      await waitForValue(
-        () => session.evaluate('document.readyState'),
-        (value) => value === 'complete',
-        '页面加载',
-      )
-      await waitForValue(
-        () => session.evaluate(sidebarEntryExpression()),
-        (value) => value.found,
-        '侧栏入口出现',
-      )
-      await session.evaluate(sidebarEntryExpression({ click: true }))
-      await waitForValue(() => session.evaluate(`Boolean(document.querySelector('.po-root'))`), Boolean, '工作台挂载')
-
-      const evaluate = (expression) => session.evaluate(expression)
+      await openWorkbench(session)
       const clearDialogs = () => dismissHostOverlays(evaluate)
-      await clearDialogs()
-      await sleep(1200)
-      await clearDialogs()
+      const { evaluate, viewport, theme, capture, resetViewport } = await createCapture({
+        session,
+        outDir,
+        screenshots: shots,
+        beforeShot: clearDialogs,
+      })
       const nodeCount = () => evaluate(`document.querySelectorAll('.po-verline .po-vnode').length`)
       const waitNodes = (count) => waitForValue(nodeCount, (value) => value === count, `版本节点数 ${count}`, 8000)
-
-      const viewport = async (width, height) => {
-        await session.cdp.send('Emulation.setDeviceMetricsOverride', {
-          width,
-          height,
-          deviceScaleFactor: 1,
-          mobile: width < 600,
-        })
-        await sleep(250)
-      }
-      const theme = async (dark) => {
-        await evaluate(
-          dark
-            ? `document.body.setAttribute('data-ds-dark-theme', '')`
-            : `document.body.removeAttribute('data-ds-dark-theme')`,
-        )
-        await sleep(250)
-      }
-      const capture = async (name, { dark = false, width = 1280, height = 900, fullPage = false } = {}) => {
-        await viewport(width, height)
-        await theme(dark)
-        await clearDialogs()
-        let params = { format: 'png', captureBeyondViewport: false }
-        if (fullPage) {
-          const fullHeight = await evaluate(`(() => {
-        const scroll = document.querySelector('.po-scroll')
-        const top = document.querySelector('.po-topbar')?.getBoundingClientRect().height ?? 44
-        const bottom = document.querySelector('.po-bottomnav')?.getBoundingClientRect().height ?? 48
-        return Math.max(${height}, Math.ceil(top + (scroll ? scroll.scrollHeight : 844) + bottom + 24))
-      })()`)
-          await session.cdp.send('Emulation.setDeviceMetricsOverride', {
-            width,
-            height: fullHeight,
-            deviceScaleFactor: 1,
-            mobile: true,
-          })
-          await sleep(250)
-          params = {
-            format: 'png',
-            captureBeyondViewport: true,
-            clip: { x: 0, y: 0, width, height: fullHeight, scale: 1 },
-          }
-        }
-        const { data } = await session.cdp.send('Page.captureScreenshot', params)
-        const target = join(outDir, name)
-        await writeFile(target, Buffer.from(data, 'base64'))
-        await chmod(target, 0o644)
-        const overflow = await evaluate(`document.documentElement.scrollWidth > ${width}`)
-        shots.push({ name, width, height, dark, fullPage, horizontalOverflow: overflow })
-        console.log(`saved ${name}${overflow && width < 600 ? '（横向溢出）' : ''}`)
-      }
-      const resetViewport = async () => {
-        await viewport(1280, 900)
-        await theme(false)
-      }
 
       // 1. 结果态（亮 / 暗，1280）
       mockState.mode = 'normal'

@@ -309,7 +309,17 @@ export function EvaluationPane({
         { key: 'stale', tone: 'warn', role: 'status', className: 'po-evalbanner', testId: 'eval-stale-banner' },
         h('span', null, t('evalStaleBanner')),
         ' ',
-        h('button', { type: 'button', className: 'po-linkbtn', onClick: onRun, disabled: evaluating }, t('evalReRun')),
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'po-linkbtn',
+            'data-testid': 'eval-stale-rerun',
+            onClick: onRun,
+            disabled: evaluating,
+          },
+          t('evalReRun'),
+        ),
       ),
     )
   }
@@ -334,7 +344,17 @@ export function EvaluationPane({
           }),
         ),
         ' ',
-        h('button', { type: 'button', className: 'po-linkbtn', onClick: onRun, disabled: evaluating }, t('retry')),
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'po-linkbtn',
+            'data-testid': 'eval-degraded-retry',
+            onClick: onRun,
+            disabled: evaluating,
+          },
+          t('retry'),
+        ),
       ),
     )
   }
@@ -496,7 +516,11 @@ export function EvaluationPane({
         h(
           'div',
           { key: 'diag-actions', className: 'po-evaldiagactions' },
-          h(Button, { variant: 'default', size: 'xs', onClick: copyDiagnostic }, t('evalCopyDiagnostic')),
+          h(
+            Button,
+            { variant: 'default', size: 'xs', testId: 'eval-copy-diagnostic', onClick: copyDiagnostic },
+            t('evalCopyDiagnostic'),
+          ),
         ),
       )
     }
