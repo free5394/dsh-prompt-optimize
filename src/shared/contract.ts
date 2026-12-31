@@ -74,6 +74,7 @@ export const RPC_ENDPOINT_HISTORY_SAVE = 'history/save'
 export const RPC_ENDPOINT_HISTORY_DELETE = 'history/delete'
 export const RPC_ENDPOINT_HISTORY_CLEAR = 'history/clear'
 export const RPC_ENDPOINT_CONFIG_UPDATE = 'config/update'
+export const RPC_ENDPOINT_EVALUATE = 'evaluate'
 
 /** 输入与模板变量的硬限制；默认输入上限仍由配置项 maxInputChars 提供。 */
 export const INPUT_LIMITS = {

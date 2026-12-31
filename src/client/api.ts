@@ -5,6 +5,7 @@ import {
   RPC_CHANNEL,
   RPC_ENDPOINT_CATALOG,
   RPC_ENDPOINT_CONFIG_UPDATE,
+  RPC_ENDPOINT_EVALUATE,
   RPC_ENDPOINT_HISTORY_CLEAR,
   RPC_ENDPOINT_HISTORY_DELETE,
   RPC_ENDPOINT_HISTORY_LIST,
@@ -27,6 +28,7 @@ import {
   type EvaluationRecord,
   type HistorySnapshot,
 } from '../shared/history.ts'
+import type { EvaluatePromptPayload, EvaluatePromptResult } from '../shared/evaluation.ts'
 import { resolveDefaultTemplateId } from '../shared/template-meta.ts'
 import type { WorkbenchState } from '../core/state/workbench.ts'
 import type { VersionChain } from '../core/state/versions.ts'
@@ -226,6 +228,35 @@ export async function clearHistory(connection: RpcConnection | undefined): Promi
   if (!call) throw new ClientApiError('connectionUnavailable')
   const result = await call(RPC_CHANNEL, RPC_ENDPOINT_HISTORY_CLEAR, null)
   if (!result.ok) throw new ClientApiError('rpcError', rpcErrorCode(result, 'prompt-studio/history-failed'))
+}
+
+/**
+ * 发起一次评估：把用户填写的裁判模型覆写与目标文本交给宿主评估 RPC。
+ * 返回的评估记录经 schema 校验后才交给界面，避免畸形载荷污染报告。
+ */
+export async function evaluatePrompt(
+  connection: RpcConnection | undefined,
+  payload: EvaluatePromptPayload,
+  signal?: AbortSignal,
+): Promise<EvaluatePromptResult> {
+  const call = connection?.rpc?.call
+  if (!call) throw new ClientApiError('connectionUnavailable')
+  const result = await call(RPC_CHANNEL, RPC_ENDPOINT_EVALUATE, payload, signal)
+  if (!result.ok) throw new ClientApiError('rpcError', rpcErrorCode(result, 'prompt-studio/evaluate-failed'))
+  if (!isRecord(result.value)) throw new ClientApiError('invalidPayload')
+  const parsed = evaluationRecordSchema.safeParse(result.value.evaluation)
+  if (!parsed.success) throw new ClientApiError('invalidPayload')
+  const retryCount =
+    typeof result.value.retryCount === 'number' &&
+    Number.isInteger(result.value.retryCount) &&
+    result.value.retryCount >= 0
+      ? result.value.retryCount
+      : 0
+  return {
+    evaluation: parsed.data,
+    retryCount,
+    persisted: result.value.persisted === true,
+  }
 }
 
 /** 可经设置界面写回的四项运行配置（与 catalog 返回的同名）。 */

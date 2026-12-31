@@ -1,4 +1,10 @@
 import { MAX_CHAIN_VERSIONS, PROMPT_MODES, type PromptMode, type UsageSummary } from './contract.ts'
+import {
+  isValidEvaluationMode,
+  isValidEvaluationStatus,
+  isValidEvaluationTarget,
+  type EvaluationRecord,
+} from './evaluation.ts'
 import type { VersionChain, VersionNode, VersionSource } from './versions.ts'
 
 /** 历史版本链条数上限；超过后按 updatedAt 淘汰最旧记录。 */
@@ -16,12 +22,7 @@ export const HISTORY_TABLE_TEMPLATES = 'templates'
 
 export const VERSION_SOURCES: readonly VersionSource[] = ['optimize', 'iterate', 'copy']
 
-/** 评估记录只保留摘要；完整评估内容由后续工单扩展，这里保持最小可校验字段。 */
-export type EvaluationRecord = {
-  id: string
-  chainId: string
-  createdAt: number
-} & Record<string, unknown>
+export type { EvaluationRecord } from './evaluation.ts'
 
 /** 自定义模板记录；#5 仅预留表与校验，模板管理由后续工单接入。 */
 export type TemplateRecord = {
@@ -207,6 +208,66 @@ export const evaluationRecordSchema: RecordSchema<EvaluationRecord> = makeSchema
   if (!isValidHistoryKey(chainId)) fail('评估记录 chainId 只能包含字母、数字、下划线与连字符')
   const createdAt = requireFiniteNumber(value, 'createdAt', '评估记录创建时间')
   if (createdAt < 0) fail('评估记录创建时间不能为负数')
+  if (value.mode !== undefined && !isValidEvaluationMode(value.mode)) fail('评估记录 mode 无效')
+  if (value.target !== undefined && !isValidEvaluationTarget(value.target)) fail('评估记录 target 无效')
+  if (value.status !== undefined && !isValidEvaluationStatus(value.status)) fail('评估记录 status 无效')
+  if (value.templateId !== undefined) requireString(value, 'templateId', '评估记录 templateId')
+  if (value.versionId !== undefined) requireString(value, 'versionId', '评估记录 versionId')
+  if (value.contentFingerprint !== undefined) {
+    requireString(value, 'contentFingerprint', '评估记录内容指纹')
+  }
+  if (value.rawOutput !== undefined) requireString(value, 'rawOutput', '评估记录原始输出', true)
+  if (value.persisted !== undefined && typeof value.persisted !== 'boolean') {
+    fail('评估记录 persisted 必须是布尔值')
+  }
+  if (value.score !== undefined && value.score !== null) {
+    if (typeof value.score !== 'number' || !Number.isFinite(value.score) || value.score < 0 || value.score > 100) {
+      fail('评估记录 score 必须是 0–100 的数值或 null')
+    }
+  }
+  if (value.durationMs !== undefined && value.durationMs !== null) {
+    if (typeof value.durationMs !== 'number' || !Number.isFinite(value.durationMs) || value.durationMs < 0) {
+      fail('评估记录 durationMs 必须是非负有限数值')
+    }
+  }
+  if (value.usage !== undefined && value.usage !== null) validateUsage(value.usage, '评估记录用量')
+  if (value.judge !== undefined) {
+    if (!isRecord(value.judge)) fail('评估记录 judge 必须是对象')
+    requireString(value.judge, 'provider', '评估记录 judge.provider')
+    requireString(value.judge, 'model', '评估记录 judge.model')
+    optionalString(value.judge, 'reasoningEffort', '评估记录 judge.reasoningEffort')
+  }
+  if (value.dimensions !== undefined) {
+    if (!Array.isArray(value.dimensions)) fail('评估记录 dimensions 必须是数组')
+    for (const [index, rawDimension] of value.dimensions.entries()) {
+      const label = `评估维度 ${index + 1}`
+      if (!isRecord(rawDimension)) fail(`${label}必须是对象`)
+      requireString(rawDimension, 'id', `${label} id`)
+      requireString(rawDimension, 'quote', `${label} quote`, true)
+      requireString(rawDimension, 'rationale', `${label} rationale`, true)
+      const level = rawDimension.level
+      if (level !== null && (typeof level !== 'number' || !Number.isInteger(level) || level < 1 || level > 5)) {
+        fail(`${label} level 必须是 1–5 的整数或 null`)
+      }
+    }
+  }
+  if (value.advice !== undefined) {
+    if (!Array.isArray(value.advice)) fail('评估记录 advice 必须是数组')
+    if (value.advice.length > 3) fail('评估记录 advice 最多 3 条')
+    for (const item of value.advice) {
+      if (typeof item !== 'string') fail('评估记录 advice 条目必须是字符串')
+    }
+  }
+  if (value.diagnostic !== undefined) {
+    if (!isRecord(value.diagnostic)) fail('评估记录 diagnostic 必须是对象')
+    const failedLevel = requireFiniteNumber(value.diagnostic, 'failedLevel', '评估记录 diagnostic.failedLevel')
+    if (!Number.isInteger(failedLevel) || failedLevel < 1) fail('评估记录 diagnostic.failedLevel 无效')
+    requireString(value.diagnostic, 'errorCode', '评估记录 diagnostic.errorCode')
+    const retryCount = requireFiniteNumber(value.diagnostic, 'retryCount', '评估记录 diagnostic.retryCount')
+    if (!Number.isInteger(retryCount) || retryCount < 0) fail('评估记录 diagnostic.retryCount 无效')
+    requireString(value.diagnostic, 'modelName', '评估记录 diagnostic.modelName')
+    requireString(value.diagnostic, 'templateId', '评估记录 diagnostic.templateId')
+  }
   return { ...value, id, chainId, createdAt }
 })
 

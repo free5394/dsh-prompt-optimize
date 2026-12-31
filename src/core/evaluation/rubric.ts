@@ -1,0 +1,425 @@
+import { EVALUATION_LIMITS, type EvaluationDimensionRecord, type EvaluationMode } from '../../shared/evaluation.ts'
+import { parseStructuredJson } from '../structured/json.ts'
+import {
+  EVALUATION_DIMENSIONS,
+  computeWeightedScore,
+  dimensionIdsForMode,
+  type EvaluationDimensionId,
+  type LocalizedLabel,
+} from './meta.ts'
+
+export {
+  buildDiagnosticSummary,
+  computeWeightedScore,
+  dimensionIdsForMode,
+  type DiagnosticSummaryInput,
+} from './meta.ts'
+export type { EvaluationDimensionId, LocalizedLabel } from './meta.ts'
+
+export type AnchorLevel = 1 | 2 | 3 | 4 | 5
+
+export type EvaluationDimensionDef = {
+  id: EvaluationDimensionId
+  weight: number
+  label: LocalizedLabel
+  anchors: Record<AnchorLevel, LocalizedLabel>
+}
+
+export type EvaluationRubric = {
+  mode: EvaluationMode
+  dimensions: EvaluationDimensionDef[]
+}
+
+type EvaluationOutputIssue = { path: string; code: string }
+type EvaluationOutputData = {
+  dimensions: Array<{ id: EvaluationDimensionId; quote: string; rationale: string; level: number }>
+  advice: string[]
+}
+
+/** 领域校验：只检查评估输出约定的字段，错误码保持稳定以便纠错提示与降级诊断使用。 */
+function validateEvaluationOutput(
+  value: unknown,
+  ids: readonly string[],
+): { ok: true; value: EvaluationOutputData } | { ok: false; issues: EvaluationOutputIssue[] } {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return { ok: false, issues: [{ path: '', code: 'EXPECTED_OBJECT' }] }
+  }
+  const record = value as Record<string, unknown>
+  const issues: EvaluationOutputIssue[] = []
+  const push = (path: string, code: string): void => {
+    issues.push({ path, code })
+  }
+  const dimensions: EvaluationOutputData['dimensions'] = []
+  if (!Array.isArray(record.dimensions)) {
+    push('dimensions', 'EXPECTED_ARRAY')
+  } else {
+    if (record.dimensions.length < ids.length) push('dimensions', 'ARRAY_TOO_SHORT')
+    else if (record.dimensions.length > ids.length) push('dimensions', 'ARRAY_TOO_LONG')
+    for (const [index, raw] of record.dimensions.entries()) {
+      const path = `dimensions[${index}]`
+      if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+        push(path, 'EXPECTED_OBJECT')
+        continue
+      }
+      const item = raw as Record<string, unknown>
+      const before = issues.length
+      if (typeof item.id !== 'string' || !ids.includes(item.id)) push(`${path}.id`, 'ENUM_INVALID')
+      for (const key of ['quote', 'rationale'] as const) {
+        const text = item[key]
+        const maxLength = key === 'quote' ? EVALUATION_LIMITS.maxQuoteChars : EVALUATION_LIMITS.maxRationaleChars
+        if (typeof text !== 'string') push(`${path}.${key}`, 'EXPECTED_STRING')
+        else if (text.trim().length === 0) push(`${path}.${key}`, 'EMPTY_STRING')
+        else if (text.length > maxLength) push(`${path}.${key}`, 'STRING_TOO_LONG')
+      }
+      const level = item.level
+      if (typeof level !== 'number' || !Number.isFinite(level) || !Number.isInteger(level)) {
+        push(`${path}.level`, 'EXPECTED_INTEGER')
+      } else if (level < 1) {
+        push(`${path}.level`, 'NUMBER_TOO_SMALL')
+      } else if (level > 5) {
+        push(`${path}.level`, 'NUMBER_TOO_LARGE')
+      }
+      if (issues.length === before) {
+        dimensions.push({
+          id: item.id as EvaluationDimensionId,
+          quote: item.quote as string,
+          rationale: item.rationale as string,
+          level: item.level as number,
+        })
+      }
+    }
+  }
+  const advice: string[] = []
+  if (!Array.isArray(record.advice)) {
+    push('advice', 'EXPECTED_ARRAY')
+  } else {
+    if (record.advice.length > 3) push('advice', 'ARRAY_TOO_LONG')
+    for (const [index, raw] of record.advice.entries()) {
+      const path = `advice[${index}]`
+      if (typeof raw !== 'string') push(path, 'EXPECTED_STRING')
+      else if (raw.trim().length === 0) push(path, 'EMPTY_STRING')
+      else if (raw.length > EVALUATION_LIMITS.maxAdviceChars) push(path, 'STRING_TOO_LONG')
+      else advice.push(raw)
+    }
+  }
+  if (issues.length > 0) return { ok: false, issues }
+  return { ok: true, value: { dimensions, advice } }
+}
+
+/** 行为锚点按维度存储：zh1, en1, zh2, en2, …, zh5, en5。 */
+const ANCHORS: Record<EvaluationDimensionId, readonly string[]> = {
+  goalClarity: [
+    '目标缺失或与任务相反',
+    'Goal missing or contradicts the task',
+    '目标含糊，只能猜测意图',
+    'Goal vague; intent must be guessed',
+    '能看出主要目标但边界不清',
+    'Main goal visible but boundaries unclear',
+    '目标明确且范围可判定',
+    'Goal explicit with testable scope',
+    '目标精确、边界与成功标准齐备',
+    'Goal precise with clear boundaries and success criteria',
+  ],
+  instructionCompleteness: [
+    '关键步骤与输入缺失',
+    'Key steps and inputs missing',
+    '缺多个必要约束或步骤',
+    'Several necessary constraints or steps missing',
+    '覆盖主流程，次要约束不全',
+    'Main flow covered; minor constraints incomplete',
+    '流程与约束基本齐备',
+    'Flow and constraints largely complete',
+    '步骤、约束与输入全部明确可执行',
+    'Steps, constraints, and inputs all explicit and executable',
+  ],
+  structuralExecutability: [
+    '无结构，无法按序执行',
+    'No structure; cannot execute in order',
+    '结构零散，需大量改写',
+    'Fragmented structure requiring major rewrite',
+    '有基本分节但顺序需调整',
+    'Basic sections exist; order needs adjustment',
+    '分节清晰，可直接执行',
+    'Clear sections; directly executable',
+    '结构严密、顺序最优且输出契约明确',
+    'Tight structure, optimal order, explicit output contract',
+  ],
+  ambiguityControl: [
+    '多处表述相互冲突',
+    'Multiple conflicting statements',
+    '存在明显歧义或冲突项',
+    'Obvious ambiguities or conflicts',
+    '少量歧义不影响主任务',
+    'Minor ambiguities; main task unaffected',
+    '歧义已收敛，边界清楚',
+    'Ambiguities resolved; boundaries clear',
+    '用定义与示例消除全部关键歧义',
+    'Definitions and examples eliminate all key ambiguity',
+  ],
+  robustness: [
+    '缺输入时直接失控或编造',
+    'Breaks or fabricates when input is missing',
+    '异常与边界场景无兜底',
+    'No fallback for edge or error cases',
+    '覆盖常见异常，缺少数边界规则',
+    'Common exceptions covered; some boundaries missing',
+    '边界与缺失输入有明确处理',
+    'Edge cases and missing input handled explicitly',
+    '异常、缺失与越界均有确定策略',
+    'Deterministic policy for errors, gaps, and out-of-range inputs',
+  ],
+  goalAchievement: [
+    '输出完全偏离目标',
+    'Output misses the goal entirely',
+    '仅完成少量目标',
+    'Only a small part of the goal achieved',
+    '完成主要目标但缺次要项',
+    'Main goal achieved; secondary items missing',
+    '目标完整达成且可验证',
+    'Goal fully achieved and verifiable',
+    '目标超额达成且无副作用',
+    'Goal exceeded with no side effects',
+  ],
+  outputQuality: [
+    '内容错误或不可用',
+    'Incorrect or unusable content',
+    '可用但混乱或空泛',
+    'Usable but disorganized or generic',
+    '质量达标但不够精炼',
+    'Acceptable quality but not concise',
+    '清晰、准确、可直接使用',
+    'Clear, accurate, directly usable',
+    '准确精炼且明显优于常见写法',
+    'Accurate, concise, clearly above common practice',
+  ],
+  constraintAdherence: [
+    '违反核心约束',
+    'Core constraints violated',
+    '违反多项次要约束',
+    'Several minor constraints violated',
+    '遵守主要约束，漏个别格式项',
+    'Main constraints followed; minor format item missed',
+    '全部显性约束均遵守',
+    'All explicit constraints followed',
+    '显性约束全守且隐含约束处理得当',
+    'Explicit constraints followed; implicit ones handled well',
+  ],
+  promptEffectiveness: [
+    '提示词对结果无正向作用',
+    'Prompt contributes nothing to the result',
+    '仅靠模型先验才得到结果',
+    'Result relies mostly on model priors',
+    '提示词能稳定引导主输出',
+    'Prompt guides the main output reasonably',
+    '提示词与输出对应清晰可复用',
+    'Prompt clearly maps to output and is reusable',
+    '提示词以最小篇幅稳定获得最佳输出',
+    'Prompt reliably yields best output with minimal length',
+  ],
+}
+
+function buildRubric(mode: EvaluationMode): EvaluationRubric {
+  return {
+    mode,
+    dimensions: EVALUATION_DIMENSIONS[mode].map((meta) => {
+      const list = ANCHORS[meta.id]
+      const anchors = {} as Record<AnchorLevel, LocalizedLabel>
+      for (let index = 0; index < 5; index += 1) {
+        anchors[(index + 1) as AnchorLevel] = { zh: list[index * 2]!, en: list[index * 2 + 1]! }
+      }
+      return { id: meta.id, weight: meta.weight, label: meta.label, anchors }
+    }),
+  }
+}
+
+/** 三态锚定离散 Rubric：每个维度 1–5 分行为锚定，权重之和固定为 100。 */
+export const EVALUATION_RUBRICS: Record<EvaluationMode, EvaluationRubric> = {
+  'prompt-only': buildRubric('prompt-only'),
+  result: buildRubric('result'),
+}
+
+export function getRubric(mode: EvaluationMode): EvaluationRubric {
+  return EVALUATION_RUBRICS[mode]
+}
+
+export type ParsedEvaluationData = {
+  dimensions: EvaluationDimensionRecord[]
+  advice: string[]
+  score: number
+}
+
+export type EvaluationParseSuccess = {
+  status: 'complete'
+  parseLevel: 'native' | 'repaired'
+  repairActions: string[]
+  data: ParsedEvaluationData
+  rawText: string
+}
+
+export type EvaluationParseDegraded = {
+  status: 'degraded'
+  failedLevel: 2 | 3 | 4
+  errorCode: string
+  rawText: string
+  advice: string[]
+  score: null
+  details: string[]
+}
+
+export type EvaluationParseOutcome = EvaluationParseSuccess | EvaluationParseDegraded
+
+const SCORE_LIKE_PATTERNS = [
+  /(?:总分|总得分|得分|评分|score)\s*[:：]?\s*\d+/i,
+  /\b\d{1,3}\s*\/\s*100\b/i,
+  /\b\d{1,3}\s*分\b/,
+  /100\s*分制/,
+  /百分制/,
+]
+
+/** 降级态的受控纯文本兜底：只提取列表式建议，永不推断任何分数。 */
+export function extractFallbackAdvice(rawText: string): string[] {
+  const advice: string[] = []
+  for (const rawLine of rawText.split(/\r?\n/)) {
+    const line = rawLine.trim()
+    const match = /^(?:[-*•]|\d+[.、)])\s+(.+)$/.exec(line)
+    if (!match) continue
+    const text = (match[1] ?? '').trim()
+    if (text.length === 0 || text.length > 200) continue
+    if (SCORE_LIKE_PATTERNS.some((pattern) => pattern.test(text))) continue
+    if (advice.includes(text)) continue
+    advice.push(text)
+    if (advice.length >= 3) break
+  }
+  return advice
+}
+
+export function looksLikeScoreText(text: string): boolean {
+  return SCORE_LIKE_PATTERNS.some((pattern) => pattern.test(text))
+}
+
+function fieldOrderInvalid(rawValue: unknown, ids: readonly string[]): boolean {
+  if (typeof rawValue !== 'object' || rawValue === null || Array.isArray(rawValue)) return false
+  const dimensions = (rawValue as Record<string, unknown>).dimensions
+  if (!Array.isArray(dimensions)) return false
+  for (const item of dimensions) {
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) continue
+    const keys = Object.keys(item as Record<string, unknown>)
+    const quote = keys.indexOf('quote')
+    const rationale = keys.indexOf('rationale')
+    const level = keys.indexOf('level')
+    if (quote === -1 || rationale === -1 || level === -1) continue
+    if (!(quote < rationale && rationale < level)) return true
+  }
+  return ids.length === 0
+}
+
+/** 五级解析：扫描/原生/修复 → 领域校验（区分语法损坏与语义字段非法）→ 受控纯文本降级。 */
+export function parseEvaluationOutput(raw: string, mode: EvaluationMode): EvaluationParseOutcome {
+  const rubric = getRubric(mode)
+  const ids = rubric.dimensions.map((dimension) => dimension.id)
+  const parsed = parseStructuredJson(raw)
+  if (!parsed.ok) {
+    return {
+      status: 'degraded',
+      failedLevel: parsed.failedLevel,
+      errorCode: parsed.errorCode,
+      rawText: raw,
+      advice: extractFallbackAdvice(raw),
+      score: null,
+      details: [parsed.errorCode],
+    }
+  }
+  const validated = validateEvaluationOutput(parsed.value, ids)
+  if (!validated.ok) {
+    return {
+      status: 'degraded',
+      failedLevel: 4,
+      errorCode: validated.issues[0]?.code ?? 'SCHEMA_INVALID',
+      rawText: raw,
+      advice: extractFallbackAdvice(raw),
+      score: null,
+      details: validated.issues.map((issue) => `${issue.path || 'root'}: ${issue.code}`),
+    }
+  }
+  const seen = new Set<string>()
+  for (const dimension of validated.value.dimensions) {
+    if (seen.has(dimension.id)) {
+      return {
+        status: 'degraded',
+        failedLevel: 4,
+        errorCode: 'DIMENSION_DUPLICATE',
+        rawText: raw,
+        advice: extractFallbackAdvice(raw),
+        score: null,
+        details: [`dimensions: DIMENSION_DUPLICATE ${dimension.id}`],
+      }
+    }
+    seen.add(dimension.id)
+  }
+  for (const id of ids) {
+    if (!seen.has(id)) {
+      return {
+        status: 'degraded',
+        failedLevel: 4,
+        errorCode: 'DIMENSION_MISSING',
+        rawText: raw,
+        advice: extractFallbackAdvice(raw),
+        score: null,
+        details: [`dimensions: DIMENSION_MISSING ${id}`],
+      }
+    }
+  }
+  if (fieldOrderInvalid(parsed.value, ids)) {
+    return {
+      status: 'degraded',
+      failedLevel: 4,
+      errorCode: 'FIELD_ORDER_INVALID',
+      rawText: raw,
+      advice: extractFallbackAdvice(raw),
+      score: null,
+      details: ['dimensions: FIELD_ORDER_INVALID 要求 quote → rationale → level'],
+    }
+  }
+  const levels: Record<string, number> = {}
+  for (const dimension of validated.value.dimensions) levels[dimension.id] = dimension.level
+  const score = computeWeightedScore(mode, levels)
+  return {
+    status: 'complete',
+    parseLevel: parsed.parseLevel,
+    repairActions: parsed.repairActions,
+    rawText: raw,
+    data: {
+      dimensions: validated.value.dimensions.map((dimension) => ({
+        id: dimension.id,
+        level: dimension.level,
+        quote: dimension.quote,
+        rationale: dimension.rationale,
+      })),
+      advice: validated.value.advice,
+      score,
+    },
+  }
+}
+
+/** 受控重试的格式纠错提示：只告知错误码与层级，不泄露被检内容。 */
+export function buildCorrectionMessage(
+  outcome: EvaluationParseDegraded,
+  mode: EvaluationMode,
+  language: 'zh' | 'en',
+): string {
+  const ids = dimensionIdsForMode(mode).join(', ')
+  if (language === 'en') {
+    return [
+      `Your previous reply failed structural validation (failed level ${outcome.failedLevel}, error code ${outcome.errorCode}).`,
+      `Reply with ONLY one JSON object: {"dimensions":[{"id":"...","quote":"...","rationale":"...","level":1-5}],"advice":["..."]}.`,
+      `Dimensions must appear exactly once in this order of fields: quote, rationale, level. Dimension ids: ${ids}.`,
+      'Do not output any total score, markdown fences, or prose outside the JSON.',
+    ].join(' ')
+  }
+  return [
+    `上一次回复未通过结构校验（失败层级 ${outcome.failedLevel}，错误码 ${outcome.errorCode}）。`,
+    '请只返回一个 JSON 对象：{"dimensions":[{"id":"...","quote":"...","rationale":"...","level":1-5}],"advice":["..."]}。',
+    `每个维度必须恰好出现一次，字段顺序固定为 quote、rationale、level；维度 id：${ids}。`,
+    '不要输出总分、Markdown 代码围栏或 JSON 之外的说明文字。',
+  ].join(' ')
+}
