@@ -58,6 +58,13 @@ export function ControlBar({
       onSelect: onSelectTemplate,
     }),
     h('span', { className: 'po-spacer' }),
-    h(ModelPicker, { t, models, selected: selectedModel, reasoningEffort, onSelect: onSelectModel }),
+    h(ModelPicker, {
+      t,
+      models,
+      selected: selectedModel,
+      reasoningEffort,
+      disabled: models.length === 0,
+      onSelect: onSelectModel,
+    }),
   )
 }

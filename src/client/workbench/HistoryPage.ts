@@ -1,9 +1,10 @@
 import { createElement as h, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { effectiveContent, type VersionChain } from '../../core/state/versions.ts'
+import { effectiveContent, isEdited, primaryOptimizeTemplateId, type VersionChain } from '../../core/state/versions.ts'
+import { MAX_CHAIN_VERSIONS } from '../../shared/contract.ts'
 import type { HistorySnapshot } from '../../shared/history.ts'
-import { clearHistory, deleteHistoryChain, loadHistory, type RpcConnection } from '../api.ts'
+import { clearHistory, deleteHistoryChain, formatClientApiError, loadHistory, type RpcConnection } from '../api.ts'
 import type { Translate } from '../locales.ts'
-import { Banner, Button } from '../primitives/index.ts'
+import { Badge, Banner, Button } from '../primitives/index.ts'
 import {
   HISTORY_RANGES,
   filterHistoryChains,
@@ -21,6 +22,12 @@ export type HistoryPageProps = {
   language: 'zh' | 'en'
   connection?: RpcConnection
   persistHistory: boolean
+  /** 外部弹窗打开时阻断 Escape 穿透。 */
+  blocked?: boolean
+  /** 首次拉取前等待在途写盘队列完成。 */
+  onBeforeLoad?: () => Promise<void>
+  /** 未打开详情时按 Escape 返回工作台。 */
+  onLeave?: () => void
   onRestore: (chain: VersionChain, versionId?: string) => void
   onCopyVersion: (chain: VersionChain, versionId: string) => boolean
   onNotify: (message: string) => void
@@ -47,10 +54,6 @@ function ArchiveIcon(): ReactNode {
   )
 }
 
-function errorReason(error: unknown): string {
-  return error instanceof Error && error.message.trim() ? error.message.trim() : '未知错误'
-}
-
 function emptyState(title: string, sub: string): ReactNode {
   return h(
     'div',
@@ -70,6 +73,9 @@ export function HistoryPage({
   language,
   connection,
   persistHistory,
+  blocked = false,
+  onBeforeLoad,
+  onLeave,
   onRestore,
   onCopyVersion,
   onNotify,
@@ -85,26 +91,40 @@ export function HistoryPage({
   const cardRefs = useRef(new Map<string, HTMLButtonElement>())
   const listRef = useRef<HTMLDivElement | null>(null)
   const detailRef = useRef<HTMLElement | null>(null)
+  const detailBodyRef = useRef<HTMLDivElement | null>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
   const returnFocusRef = useRef<string | null>(null)
   const focusListRef = useRef(false)
+  const loadAbortRef = useRef<AbortController | null>(null)
+  const tRef = useRef(t)
+  tRef.current = t
+  const onBeforeLoadRef = useRef(onBeforeLoad)
+  onBeforeLoadRef.current = onBeforeLoad
 
   const reload = useCallback(() => {
+    loadAbortRef.current?.abort()
     const controller = new AbortController()
+    loadAbortRef.current = controller
     setLoading(true)
     setError(null)
-    loadHistory(connection, controller.signal)
-      .then((loaded) => {
+    void (async () => {
+      try {
+        await onBeforeLoadRef.current?.()
         if (controller.signal.aborted) return
+        const loaded = await loadHistory(connection, controller.signal)
+        if (controller.signal.aborted || loadAbortRef.current !== controller) return
         setSnapshot(loaded)
         setLoading(false)
-      })
-      .catch((reason: unknown) => {
-        if (controller.signal.aborted) return
-        setError(errorReason(reason).slice(0, 120))
+      } catch (reason: unknown) {
+        if (controller.signal.aborted || loadAbortRef.current !== controller) return
+        setError(formatClientApiError(reason, tRef.current).slice(0, 120))
         setLoading(false)
-      })
-    return () => controller.abort()
+      }
+    })()
+    return () => {
+      if (loadAbortRef.current === controller) loadAbortRef.current = null
+      controller.abort()
+    }
   }, [connection])
 
   useEffect(() => reload(), [reload])
@@ -118,6 +138,7 @@ export function HistoryPage({
 
   useEffect(() => {
     if (selectedId !== null) {
+      if (detailBodyRef.current) detailBodyRef.current.scrollTop = 0
       detailRef.current?.focus()
       return
     }
@@ -135,16 +156,20 @@ export function HistoryPage({
   }, [selectedId])
 
   useEffect(() => {
-    if (selectedId === null) return
+    if (blocked) return
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && !event.defaultPrevented) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (selectedId !== null) {
         event.preventDefault()
         closeDetail()
+      } else if (onLeave) {
+        event.preventDefault()
+        onLeave()
       }
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [selectedId, closeDetail])
+  }, [blocked, selectedId, closeDetail, onLeave])
 
   const chains = snapshot?.chains ?? []
   const filtered = useMemo(() => filterHistoryChains(chains, { query, range, now: Date.now() }), [chains, query, range])
@@ -186,7 +211,7 @@ export function HistoryPage({
         }
         onNotify(t('histDeletedToast'))
       })
-      .catch((reason: unknown) => setActionError(errorReason(reason).slice(0, 120)))
+      .catch((reason: unknown) => setActionError(formatClientApiError(reason, tRef.current).slice(0, 120)))
       .finally(() => setBusy(false))
   }
 
@@ -197,10 +222,12 @@ export function HistoryPage({
     void clearHistory(connection)
       .then(() => {
         setSnapshot({ chains: [], evaluations: [], skippedCorrupted: 0 })
+        focusListRef.current = true
         setSelectedId(null)
+        listRef.current?.focus()
         onNotify(t('histClearedToast'))
       })
-      .catch((reason: unknown) => setActionError(errorReason(reason).slice(0, 120)))
+      .catch((reason: unknown) => setActionError(formatClientApiError(reason, tRef.current).slice(0, 120)))
       .finally(() => setBusy(false))
   }
 
@@ -210,7 +237,16 @@ export function HistoryPage({
   }
 
   const copyVersion = (chain: VersionChain, versionId: string): void => {
-    if (onCopyVersion(chain, versionId)) onNotify(t('histCopiedToast'))
+    const target = chain.versions.find((item) => item.id === versionId)
+    if (onCopyVersion(chain, versionId)) {
+      onNotify(
+        t('copyChainToast', {
+          version: `v${target?.version ?? 1}`,
+          remaining: MAX_CHAIN_VERSIONS - 1,
+          max: MAX_CHAIN_VERSIONS,
+        }),
+      )
+    }
   }
 
   const renderList = (): ReactNode => {
@@ -232,7 +268,7 @@ export function HistoryPage({
       { className: 'po-histlist', 'aria-label': t('histListAria') },
       filtered.map((chain) => {
         const latest = historyLatestVersion(chain)
-        const templateName = latest ? historyTemplateName(latest.templateId, language) : ''
+        const templateName = historyTemplateName(primaryOptimizeTemplateId(chain), language)
         const selectedNow = selectedId === chain.id
         return h(
           'li',
@@ -242,7 +278,7 @@ export function HistoryPage({
             {
               type: 'button',
               id: `po-hist-card-${chain.id}`,
-              className: selectedNow ? 'po-histcard is-selected' : 'po-histcard',
+              className: selectedNow ? 'po-histcard po-is-selected' : 'po-histcard',
               'aria-pressed': selectedNow,
               'aria-current': selectedNow ? 'true' : undefined,
               ref: (element: HTMLButtonElement | null) => {
@@ -285,8 +321,7 @@ export function HistoryPage({
   }
 
   const renderDetail = (chain: VersionChain): ReactNode => {
-    const latest = historyLatestVersion(chain)
-    const templateName = latest ? historyTemplateName(latest.templateId, language) : ''
+    const templateName = historyTemplateName(primaryOptimizeTemplateId(chain), language)
     const evalSummary = supportText(chain)
     const versions = chain.versions.toReversed()
     return h(
@@ -308,8 +343,8 @@ export function HistoryPage({
           h(
             'div',
             { className: 'po-histdbadges' },
-            h('span', { className: 'po-badge po-badge-ghost po-badge-dim' }, templateName),
-            h('span', { className: 'po-badge po-badge-info' }, historyModeLabel(chain, t)),
+            h(Badge, { tone: 'ghost', className: 'po-badge-dim' }, templateName),
+            h(Badge, { tone: 'info' }, historyModeLabel(chain, t)),
           ),
           h(
             'div',
@@ -318,7 +353,7 @@ export function HistoryPage({
             h('span', { className: 'po-histdot' }, '·'),
             h(
               'span',
-              { className: evalSummary === t('histEvalNone') ? 'po-histevalsum is-none' : 'po-histevalsum' },
+              { className: evalSummary === t('histEvalNone') ? 'po-histevalsum po-is-none' : 'po-histevalsum' },
               evalSummary,
             ),
           ),
@@ -327,13 +362,13 @@ export function HistoryPage({
           'div',
           { className: 'po-histdacts' },
           h(
-            'button',
-            { type: 'button', className: 'po-histdelete', disabled: busy, onClick: () => removeChain(chain.id) },
+            Button,
+            { variant: 'danger', size: 'xs', className: 'po-histdelete', disabled: busy, onClick: () => removeChain(chain.id) },
             t('histDelete'),
           ),
           h(
-            'button',
-            { type: 'button', className: 'po-histclose', onClick: closeDetail },
+            Button,
+            { variant: 'ghost', size: 'xs', className: 'po-histclose', onClick: closeDetail },
             h('span', { 'aria-hidden': true }, '×'),
             t('histClose'),
           ),
@@ -341,7 +376,12 @@ export function HistoryPage({
       ),
       h(
         'div',
-        { className: 'po-histdbody' },
+        {
+          className: 'po-histdbody',
+          ref: (element: HTMLDivElement | null) => {
+            detailBodyRef.current = element
+          },
+        },
         h(
           'article',
           { className: 'po-historig' },
@@ -367,24 +407,25 @@ export function HistoryPage({
                     { className: `po-histsrc po-histsrc-${historySourceKind(version)}` },
                     historySourceLabel(version, t),
                   ),
-                  version.aborted ? h('span', { className: 'po-histaborted' }, t('badgeAborted')) : null,
+                  isEdited(version) ? h(Badge, { tone: 'info' }, t('badgeEdited')) : null,
+                  version.aborted ? h(Badge, { tone: 'warn' }, t('badgeAborted')) : null,
                   h(
                     'time',
                     { className: 'po-histvtime', dateTime: new Date(version.createdAt).toISOString() },
-                    formatHistoryTime(version.createdAt, language, Date.now()),
+                    formatHistoryTime(version.createdAt, language, Date.now(), { includeSeconds: true }),
                   ),
                 ),
                 h(
                   'span',
                   { className: 'po-histvacts' },
                   h(
-                    'button',
-                    { type: 'button', className: 'po-histcopy', onClick: () => copyVersion(chain, version.id) },
+                    Button,
+                    { variant: 'default', size: 'xs', className: 'po-histcopy', onClick: () => copyVersion(chain, version.id) },
                     t('histCopyNewChain'),
                   ),
                   h(
-                    'button',
-                    { type: 'button', className: 'po-histuse', onClick: () => restoreVersion(chain, version.id) },
+                    Button,
+                    { variant: 'primary', size: 'xs', className: 'po-histuse', onClick: () => restoreVersion(chain, version.id) },
                     t('histUse'),
                   ),
                 ),
@@ -477,16 +518,19 @@ export function HistoryPage({
       ),
     ),
     actionError ? h(Banner, { tone: 'warn', role: 'alert' }, t('histActionError', { reason: actionError })) : null,
+    (snapshot?.skippedCorrupted ?? 0) > 0
+      ? h(Banner, { tone: 'warn', role: 'status' }, t('histCorruptedBanner', { count: snapshot!.skippedCorrupted }))
+      : null,
     h(
       'div',
-      { className: selected ? 'po-histlayout is-open' : 'po-histlayout' },
+      { className: selected ? 'po-histlayout po-is-open' : 'po-histlayout' },
       h('div', { className: 'po-histcol', ref: listRef, tabIndex: -1, 'aria-label': t('histListAria') }, renderList()),
       selected ? renderDetail(selected) : null,
     ),
     h(
       'p',
       { className: 'po-histfoot' },
-      h('span', null, t('histFoot', { n: total })),
+      h('span', null, t(total === 1 ? 'histFootOne' : 'histFoot', { n: total })),
       h(
         'button',
         {

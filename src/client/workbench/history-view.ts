@@ -58,12 +58,19 @@ function pad(value: number): string {
 }
 
 /** 时间戳格式化为紧凑本地时间：同年省略年份，保持列表扫描对齐。 */
-export function formatHistoryTime(timestamp: number, language: 'zh' | 'en', now: number): string {
+export function formatHistoryTime(
+  timestamp: number,
+  _language: 'zh' | 'en',
+  now: number,
+  options?: { includeSeconds?: boolean },
+): string {
   const date = new Date(timestamp)
   const current = new Date(now)
-  const time = `${pad(date.getHours())}:${pad(date.getMinutes())}`
+  const time = options?.includeSeconds
+    ? `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+    : `${pad(date.getHours())}:${pad(date.getMinutes())}`
   const day = `${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-  if (date.getFullYear() === current.getFullYear()) return language === 'en' ? `${day} ${time}` : `${day} ${time}`
+  if (date.getFullYear() === current.getFullYear()) return `${day} ${time}`
   return `${date.getFullYear()}-${day} ${time}`
 }
 

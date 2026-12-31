@@ -49,7 +49,6 @@ export function TemplateDropdown({
   useEffect(() => {
     if (prevModeRef.current !== mode) {
       prevModeRef.current = mode
-      setOpen(false)
       setQuery('')
     }
   }, [mode])

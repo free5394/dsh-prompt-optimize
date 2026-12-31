@@ -1,4 +1,4 @@
-import { createElement as h, useEffect, type ReactNode } from 'react'
+import { createElement as h, useEffect, useState, type ReactNode } from 'react'
 import { MAX_CHAIN_VERSIONS, type PromptErrorCode } from '../../shared/contract.ts'
 import type { TemplateMeta } from '../../shared/template-meta.ts'
 import { activeVersion, canStartIteration, isChainAtCap, type WorkbenchState } from '../../core/state/workbench.ts'
@@ -36,6 +36,8 @@ export type ResultPaneProps = {
   onDiffBaseChange: (base: DiffBase) => void
   /** 向 Workbench 唯一的轻提示区发送消息（复制新链等短反馈）。 */
   onNotify: (message: string) => void
+  /** 外部弹窗打开时阻断 Ctrl/Cmd+Z 穿透。 */
+  modalOpen?: boolean
 }
 
 /** 空态纸面 + 星芒插画；与原型一致，不使用额外装饰。 */
@@ -92,6 +94,7 @@ export function ResultPane({
   onToggleDiff,
   onDiffBaseChange,
   onNotify,
+  modalOpen = false,
 }: ResultPaneProps): ReactNode {
   const chain = state.chain
   const version = activeVersion(state)
@@ -99,10 +102,26 @@ export function ResultPane({
   const showStrip = !!chain && versions.length > 0
   const atCap = isChainAtCap(state)
   const edited = !!version && isEdited(version)
+  const readonlySnapshot = state.readonlySnapshot
+  const [elapsedMs, setElapsedMs] = useState(0)
+
+  // 运行态轻量计时器：200ms 刷新一次已耗时显示。
+  useEffect(() => {
+    if (!running || state.startedAt === null) {
+      setElapsedMs(0)
+      return
+    }
+    const startedAt = state.startedAt
+    setElapsedMs(Math.max(0, Date.now() - startedAt))
+    const timer = window.setInterval(() => {
+      setElapsedMs(Math.max(0, Date.now() - startedAt))
+    }, 200)
+    return () => window.clearInterval(timer)
+  }, [running, state.startedAt])
 
   // 非编辑态按 Ctrl/Cmd+Z：把当前已微调版本重置回生成原文（原型 reset-v1 的键盘等价物）。
   useEffect(() => {
-    if (!version || running || !isEdited(version)) return
+    if (!version || running || readonlySnapshot || modalOpen || !isEdited(version)) return
     const onKeyDown = (event: globalThis.KeyboardEvent): void => {
       if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return
       if (event.key.toLowerCase() !== 'z') return
@@ -114,7 +133,7 @@ export function ResultPane({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [version, running, onResetEdit])
+  }, [version, running, readonlySnapshot, modalOpen, onResetEdit])
 
   // 右上角「复制 vN 为新链」与上限横幅「复制 v6 为新链」共用同一回调与提示。
   const copyChain = (target: VersionNode): void => {
@@ -160,7 +179,7 @@ export function ResultPane({
       )
     }
 
-    // ---------- 运行态：全程展示运行头（含目标版本号）与不确定进度条 ----------
+    // ---------- 运行态：全程展示运行头（含目标版本号与已耗时）与不确定进度条 ----------
     if (running) {
       const targetVersion = state.streamingKind === 'iterate' ? versions.length + 1 : 1
       children.push(
@@ -170,6 +189,7 @@ export function ResultPane({
           h('span', { className: 'po-spinner', 'aria-hidden': true }),
           h('strong', null, t('runningTitleFor', { version: 'v' + targetVersion })),
           h('span', { className: 'po-grow' }),
+          h('span', { className: 'po-runelapsed' }, t('durationValue', { seconds: (elapsedMs / 1000).toFixed(1) })),
         ),
         // 不确定进度条不设置 aria-valuenow，避免屏幕阅读器误报固定百分比。
         h('div', { key: 'progress', className: 'po-progressbar', role: 'progressbar' }, h('i')),
@@ -212,23 +232,39 @@ export function ResultPane({
       )
     }
 
-    // ---------- 已微调横幅：只提示当前版本，可一键重置回生成原文 ----------
+    // ---------- 历史只读快照提示：禁用原地编辑与迭代 ----------
+    if (readonlySnapshot && !running) {
+      children.push(
+        h(Banner, { key: 'readonly', tone: 'info', role: 'status' }, t('readonlySnapshotBanner')),
+      )
+    }
+
+    // ---------- 已微调横幅：只提示当前版本，非只读态可一键重置回生成原文 ----------
     if (version && edited && !running) {
       children.push(
         h(
           Banner,
           { key: 'editbanner', tone: 'info', role: 'status', className: 'po-editbanner' },
           h('span', null, t('editedBanner')),
-          h(
-            'button',
-            {
-              key: 'reset',
-              type: 'button',
-              className: 'po-linkbtn',
-              onClick: () => onResetEdit(version.id),
-            },
-            t('resetEdit'),
-          ),
+          readonlySnapshot
+            ? null
+            : h(
+                'span',
+                { key: 'sep', className: 'po-editsep', 'aria-hidden': true },
+                ' · ',
+              ),
+          readonlySnapshot
+            ? null
+            : h(
+                'button',
+                {
+                  key: 'reset',
+                  type: 'button',
+                  className: 'po-linkbtn',
+                  onClick: () => onResetEdit(version.id),
+                },
+                t('resetEdit'),
+              ),
         ),
       )
     }
@@ -280,6 +316,21 @@ export function ResultPane({
           h('span', { key: 'caret', className: 'po-caret', 'aria-hidden': true }),
         ),
       )
+    } else if (version && readonlySnapshot) {
+      children.push(
+        h(
+          'div',
+          {
+            key: `output-readonly-${version.id}`,
+            className: 'po-resulttext po-resulttext-readonly',
+            role: 'textbox',
+            'aria-multiline': true,
+            'aria-label': t('resultAria'),
+            'aria-readonly': true,
+          },
+          version.editedContent !== undefined ? version.editedContent : version.generatedContent,
+        ),
+      )
     } else if (version) {
       children.push(h(ResultText, { key: `output-${version.id}`, t, version, onSaveEdit }))
     } else if (chain && versions.length > 0) {
@@ -299,7 +350,7 @@ export function ResultPane({
       )
     }
 
-    // ---------- 定向迭代与操作行：有结果且非运行态即保留布局，查看原文时禁用 ----------
+    // ---------- 定向迭代与操作行：有结果且非运行态即保留布局，查看原文或只读快照时禁用 ----------
     if (showStrip && chain && !running) {
       children.push(
         h(IterationBar, {
@@ -309,6 +360,7 @@ export function ResultPane({
           state,
           atCap,
           viewingOriginal: !version,
+          readonlySnapshot,
           canIterate: canStartIteration(state),
           templates: iterationTemplates,
           selectedTemplateId: iterationTemplateId,
@@ -320,34 +372,48 @@ export function ResultPane({
       )
     }
 
-    // ---------- 指标页脚：非运行态只读当前版本；查看原文不展示；Token 数带千分位 ----------
-    const footUsage = running ? null : (version?.usage ?? null)
-    const footDuration = running ? null : (version?.durationMs ?? null)
-    const footTtft = running ? null : (version?.ttftMs ?? null)
-    const foot: string[] = []
-    if (footDuration !== null) foot.push(t('durationValue', { seconds: (footDuration / 1000).toFixed(2) }))
-    if (footUsage) foot.push(t('tokensValue', { count: footUsage.totalTokens.toLocaleString('en-US') }))
-    if (footTtft !== null) foot.push(t('ttftValue', { seconds: (footTtft / 1000).toFixed(2) }))
-    if (footUsage?.reasoningTokens) {
-      foot.push(`${t('usageReasoning')} ${footUsage.reasoningTokens.toLocaleString('en-US')}`)
-    }
-    if (foot.length > 0) {
+    // ---------- 指标页脚：运行态/只读快照/常规版本各自显示 ----------
+    if (running) {
+      children.push(
+        h('div', { key: 'foot-running', className: 'po-panefoot' }, h('span', null, t('runningFoot'))),
+      )
+    } else if (readonlySnapshot && version) {
       children.push(
         h(
           'div',
-          {
-            key: 'foot',
-            className: 'po-panefoot',
-            title: footUsage
-              ? t('usageBreakdown', {
-                  input: footUsage.inputTokens.toLocaleString('en-US'),
-                  output: footUsage.outputTokens.toLocaleString('en-US'),
-                })
-              : undefined,
-          },
-          h('span', null, foot.join(' · ')),
+          { key: 'foot-readonly', className: 'po-panefoot' },
+          h('span', null, t('readonlySnapshotFoot', { version: `v${version.version}` })),
         ),
       )
+    } else {
+      const footUsage = version?.usage ?? null
+      const footDuration = version?.durationMs ?? null
+      const footTtft = version?.ttftMs ?? null
+      const foot: string[] = []
+      if (footDuration !== null) foot.push(t('durationValue', { seconds: (footDuration / 1000).toFixed(2) }))
+      if (footUsage) foot.push(t('tokensValue', { count: footUsage.totalTokens.toLocaleString('en-US') }))
+      if (footTtft !== null) foot.push(t('ttftValue', { seconds: (footTtft / 1000).toFixed(2) }))
+      if (footUsage?.reasoningTokens) {
+        foot.push(`${t('usageReasoning')} ${footUsage.reasoningTokens.toLocaleString('en-US')}`)
+      }
+      if (foot.length > 0) {
+        children.push(
+          h(
+            'div',
+            {
+              key: 'foot',
+              className: 'po-panefoot',
+              title: footUsage
+                ? t('usageBreakdown', {
+                    input: footUsage.inputTokens.toLocaleString('en-US'),
+                    output: footUsage.outputTokens.toLocaleString('en-US'),
+                  })
+                : undefined,
+            },
+            h('span', null, foot.join(' · ')),
+          ),
+        )
+      }
     }
     pane = h('div', { className: 'po-pane' }, children)
   }

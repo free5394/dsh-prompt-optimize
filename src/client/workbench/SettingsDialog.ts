@@ -1,7 +1,7 @@
 import { createElement as h, useEffect, useRef, useState, type ReactNode } from 'react'
 import { DEFAULT_TEMPLATE_BY_MODE, MAX_INPUT_CEILING, MAX_INPUT_FLOOR, type PromptMode } from '../../shared/contract.ts'
 import { findTemplateMeta, localize, resolveDefaultTemplateId, templatesForMode } from '../../shared/template-meta.ts'
-import type { RuntimeConfig } from '../api.ts'
+import type { RuntimeConfig, RuntimeConfigPatch } from '../api.ts'
 import type { Translate } from '../locales.ts'
 import { Banner, Button, Switch } from '../primitives/index.ts'
 
@@ -11,7 +11,7 @@ export type SettingsDialogProps = {
   open: boolean
   config: RuntimeConfig
   onClose: () => void
-  onSave: (patch: RuntimeConfig) => Promise<{ ok: boolean; error?: string }>
+  onSave: (patch: RuntimeConfigPatch) => Promise<{ ok: boolean; error?: string }>
   onNotify: (message: string) => void
 }
 
@@ -57,10 +57,12 @@ export function SettingsDialog({
   const [error, setError] = useState<string | null>(null)
   const dialogRef = useRef<HTMLDivElement | null>(null)
   const modeRef = useRef<HTMLSelectElement | null>(null)
+  const configRef = useRef(config)
+  configRef.current = config
 
   useEffect(() => {
     if (!open) return
-    setDraft(draftFrom(config))
+    setDraft(draftFrom(configRef.current))
     setError(null)
     const previous = document.activeElement as HTMLElement | null
     const timer = window.setTimeout(() => modeRef.current?.focus(), 0)
@@ -68,8 +70,6 @@ export function SettingsDialog({
       window.clearTimeout(timer)
       if (previous && typeof previous.focus === 'function' && previous.isConnected) previous.focus()
     }
-    // 只在打开瞬间以当时的配置初始化草稿；保存中的实时配置变化不覆盖用户输入。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
   useEffect(() => {
@@ -78,6 +78,25 @@ export function SettingsDialog({
       if (event.key === 'Escape' && !saving) {
         event.preventDefault()
         onClose()
+        return
+      }
+      if (event.key === 'Tab' && dialogRef.current) {
+        const focusables = [...dialogRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), select:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        )]
+        if (focusables.length === 0) return
+        const first = focusables[0]!
+        const last = focusables[focusables.length - 1]!
+        const active = document.activeElement
+        if (event.shiftKey) {
+          if (active === first || !dialogRef.current.contains(active)) {
+            event.preventDefault()
+            last.focus()
+          }
+        } else if (active === last || !dialogRef.current.contains(active)) {
+          event.preventDefault()
+          first.focus()
+        }
       }
     }
     document.addEventListener('keydown', onKeyDown)
@@ -106,15 +125,20 @@ export function SettingsDialog({
 
   const submit = (): void => {
     if (saving || parsedMax === null) return
-    const next: RuntimeConfig = {
-      defaultMode: draft.defaultMode,
-      defaultTemplateId: resolveDefaultTemplateId(draft.defaultMode, draft.defaultTemplateId),
-      maxInputChars: parsedMax,
-      persistHistory: draft.persistHistory,
+    const nextTemplateId = resolveDefaultTemplateId(draft.defaultMode, draft.defaultTemplateId)
+    const patch: RuntimeConfigPatch = {}
+    if (draft.defaultMode !== config.defaultMode) patch.defaultMode = draft.defaultMode
+    if (nextTemplateId !== config.defaultTemplateId) patch.defaultTemplateId = nextTemplateId
+    if (parsedMax !== config.maxInputChars) patch.maxInputChars = parsedMax
+    if (draft.persistHistory !== config.persistHistory) patch.persistHistory = draft.persistHistory
+    // 全部未改时直接关闭，不发无谓写回。
+    if (Object.keys(patch).length === 0) {
+      onClose()
+      return
     }
     setSaving(true)
     setError(null)
-    void onSave(next)
+    void onSave(patch)
       .then((result) => {
         if (result.ok) {
           onNotify(t('settingsSavedToast'))
@@ -270,7 +294,7 @@ export function SettingsDialog({
         h(
           'footer',
           { className: 'po-settings-foot' },
-          h(Button, { type: 'button', variant: 'default', disabled: saving, onClick: onClose }, t('settingsCancel')),
+          h(Button, { type: 'button', variant: 'ghost', disabled: saving, onClick: onClose }, t('settingsCancel')),
           h(
             Button,
             { type: 'submit', variant: 'primary', disabled: saving || invalidMax, 'aria-busy': saving || undefined },

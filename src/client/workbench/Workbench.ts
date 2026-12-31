@@ -86,7 +86,7 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
     retryLastRun,
     copyChainFromVersion,
     stopOptimization,
-    clearAll,
+    clearInputOnly,
     pasteFromClipboard,
     handleCopy,
     selectMode,
@@ -96,12 +96,13 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
     restoreHistoryChain,
     copyHistoryVersion,
     saveConfig,
+    refreshCatalog,
+    waitForPendingSaves,
     historySaveError,
   } = usePromptStream(language, connection, t)
 
   const [page, setPage] = useState<WorkbenchPage>('workbench')
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const settingsButtonRef = useRef<HTMLButtonElement | null>(null)
 
   const templates = templatesForMode(state.mode)
   const iterationTemplates = iterationTemplatesForMode(state.mode)
@@ -176,6 +177,11 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
         persistHistory: CONFIG_DEFAULTS.persistHistory,
       }
 
+  const navigate = (nextPage: WorkbenchPage): void => {
+    setPage(nextPage)
+    refreshCatalog(false)
+  }
+
   return h(
     'main',
     { className: 'po-root', lang: language === 'en' ? 'en-US' : 'zh-CN' },
@@ -198,7 +204,7 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
             type: 'button',
             className: page === 'workbench' ? 'po-navlink po-is-active' : 'po-navlink',
             'aria-current': page === 'workbench' ? 'page' : undefined,
-            onClick: () => setPage('workbench'),
+            onClick: () => navigate('workbench'),
           },
           t('navWorkspace'),
         ),
@@ -208,7 +214,7 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
             type: 'button',
             className: page === 'history' ? 'po-navlink po-is-active' : 'po-navlink',
             'aria-current': page === 'history' ? 'page' : undefined,
-            onClick: () => setPage('history'),
+            onClick: () => navigate('history'),
           },
           t('navHistory'),
         ),
@@ -225,19 +231,21 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
           'button',
           {
             type: 'button',
-            ref: settingsButtonRef,
             className: 'po-ghostsmall po-settings-trigger',
-            disabled: !catalog,
+            disabled: !connection?.rpc?.call,
             'aria-label': t('settings'),
             title: t('settings'),
-            onClick: () => setSettingsOpen(true),
+            onClick: () => {
+              refreshCatalog(true)
+              setSettingsOpen(true)
+            },
           },
           '⚙ ',
           t('settings'),
         ),
         h(
           'button',
-          { type: 'button', className: 'po-ghostsmall po-planned', disabled: true, title: t('plannedHint') },
+          { type: 'button', className: 'po-ghostsmall po-opt po-planned', disabled: true, title: t('plannedHint') },
           t('shortcuts'),
           ' ',
           h('kbd', null, '?'),
@@ -256,13 +264,16 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
               language,
               connection,
               persistHistory: catalog?.persistHistory ?? true,
+              blocked: settingsOpen,
+              onBeforeLoad: waitForPendingSaves,
+              onLeave: () => navigate('workbench'),
               onRestore: (chain, versionId) => {
                 restoreHistoryChain(chain, versionId)
-                setPage('workbench')
+                navigate('workbench')
               },
               onCopyVersion: (chain, versionId) => {
                 const ok = copyHistoryVersion(chain, versionId)
-                if (ok) setPage('workbench')
+                if (ok) navigate('workbench')
                 return ok
               },
               onNotify: notify,
@@ -291,7 +302,17 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
               onSelectModel: selectModel,
             }),
             catalogErrorReason
-              ? h(Banner, { tone: 'warn', role: 'status' }, t('catalogErrorWithReason', { reason: catalogErrorReason }))
+              ? h(
+                  Banner,
+                  { tone: 'warn', role: 'status' },
+                  t('catalogErrorWithReason', { reason: catalogErrorReason }),
+                  ' ',
+                  h(
+                    'button',
+                    { type: 'button', className: 'po-linkbtn', onClick: () => refreshCatalog(true) },
+                    t('retry'),
+                  ),
+                )
               : null,
             historySaveError
               ? h(Banner, { tone: 'warn', role: 'status' }, t('histSaveError', { reason: historySaveError }))
@@ -328,7 +349,7 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                       }
                     })
                   },
-                  onClear: clearAll,
+                  onClear: clearInputOnly,
                   onStart: startOptimization,
                   onStop: stopOptimization,
                 }),
@@ -340,6 +361,7 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                   errorCode,
                   errorMessage,
                   copyState,
+                  modalOpen: settingsOpen,
                   samplePills: renderSamplePills('po-empty-pills', t('sampleCapRight')),
                   onRetry: retryLastRun,
                   onCopy: handleCopy,
@@ -362,7 +384,7 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
             ),
           ),
         ),
-    h(BottomNav, { t, page, onNavigate: setPage }),
+    h(BottomNav, { t, page, onNavigate: navigate }),
     h(SettingsDialog, {
       t,
       language,

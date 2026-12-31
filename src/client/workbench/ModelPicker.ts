@@ -1,5 +1,6 @@
 import {
   createElement as h,
+  Fragment,
   useEffect,
   useRef,
   useState,
@@ -91,9 +92,30 @@ export function ModelPicker({
   }
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    if (event.key !== 'Escape' || !open) return
-    event.stopPropagation()
-    closeAndRestoreFocus()
+    if (!open) return
+    if (event.key === 'Escape') {
+      event.stopPropagation()
+      closeAndRestoreFocus()
+      return
+    }
+    const items = [
+      ...(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled]), [role="menuitemradio"]:not([disabled])') ?? []),
+    ]
+    if (items.length === 0) return
+    const index = items.indexOf(document.activeElement as HTMLElement)
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      items[(index + 1) % items.length]!.focus()
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      items[(index - 1 + items.length) % items.length]!.focus()
+    } else if (event.key === 'Home') {
+      event.preventDefault()
+      items[0]!.focus()
+    } else if (event.key === 'End') {
+      event.preventDefault()
+      items[items.length - 1]!.focus()
+    }
   }
 
   const effortLabel = (() => {
@@ -163,19 +185,21 @@ export function ModelPicker({
         h('span', { 'aria-hidden': true }, '‹'),
         t('modelMenuBack'),
       ),
-      models.map((model) =>
-        menuItem({
-          key: `${model.provider}:${model.model}`,
-          label: h(
-            'span',
-            { className: 'po-modeloption' },
-            h('span', { className: 'po-modeloptionname' }, model.name),
-            h('span', { className: 'po-modeloptionprovider' }, model.providerName),
+      models.length === 0
+        ? h('p', { className: 'po-modelitemdesc' }, t('modelListEmpty'))
+        : models.map((model) =>
+            menuItem({
+              key: `${model.provider}:${model.model}`,
+              label: h(
+                'span',
+                { className: 'po-modeloption' },
+                h('span', { className: 'po-modeloptionname' }, model.name),
+                h('span', { className: 'po-modeloptionprovider' }, model.providerName),
+              ),
+              checked: model.provider === selected?.provider && model.model === selected?.model,
+              onActivate: () => chooseModel(model),
+            }),
           ),
-          checked: model.provider === selected?.provider && model.model === selected?.model,
-          onActivate: () => chooseModel(model),
-        }),
-      ),
     )
 
   const renderEfforts = (): ReactNode => {
@@ -196,26 +220,17 @@ export function ModelPicker({
         onActivate: () => chooseEffort(null),
       }),
       selected.reasoning.efforts.map((effort) =>
-        h(
-          'button',
-          {
-            key: effort.id,
-            type: 'button',
-            role: 'menuitemradio',
-            'aria-checked': reasoningEffort === effort.id,
-            className: reasoningEffort === effort.id ? 'po-modelitem po-is-on' : 'po-modelitem',
-            onClick: () => chooseEffort(effort.id),
-          },
-          h(
-            'span',
-            { className: 'po-modelitemname' },
+        menuItem({
+          key: effort.id,
+          label: h(
+            Fragment,
+            null,
             effort.name,
             effort.description ? h('span', { className: 'po-modelitemdesc' }, effort.description) : null,
           ),
-          reasoningEffort === effort.id
-            ? h('span', { className: 'po-modelitemcheck', 'aria-hidden': true }, '✓')
-            : null,
-        ),
+          checked: reasoningEffort === effort.id,
+          onActivate: () => chooseEffort(effort.id),
+        }),
       ),
     )
   }
@@ -242,20 +257,26 @@ export function ModelPicker({
           }
         },
       },
+      // 独立滑块/调参图标，避免与品牌星芒 Mark 混淆。
       h(
         'svg',
-        { width: 15, height: 15, viewBox: '0 0 36 36', fill: 'none', 'aria-hidden': true },
-        h('path', {
-          d: 'M18 5.5c.9 6.4 3.6 9.1 10 10-6.4.9-9.1 3.6-10 10-.9-6.4-3.6-9.1-10-10 6.4-.9 9.1-3.6 10-10Z',
-          fill: 'currentColor',
-        }),
-        h('path', {
-          d: 'M9 6.5v4M7 8.5h4',
+        {
+          width: 15,
+          height: 15,
+          viewBox: '0 0 24 24',
+          fill: 'none',
           stroke: 'currentColor',
           strokeWidth: 1.8,
           strokeLinecap: 'round',
-          opacity: 0.7,
-        }),
+          strokeLinejoin: 'round',
+          'aria-hidden': true,
+        },
+        h('line', { x1: 4, y1: 7, x2: 20, y2: 7 }),
+        h('circle', { cx: 9, cy: 7, r: 2.2, fill: 'var(--dsw-alias-bg-layer-1)' }),
+        h('line', { x1: 4, y1: 12, x2: 20, y2: 12 }),
+        h('circle', { cx: 15, cy: 12, r: 2.2, fill: 'var(--dsw-alias-bg-layer-1)' }),
+        h('line', { x1: 4, y1: 17, x2: 20, y2: 17 }),
+        h('circle', { cx: 11, cy: 17, r: 2.2, fill: 'var(--dsw-alias-bg-layer-1)' }),
       ),
     ),
     open

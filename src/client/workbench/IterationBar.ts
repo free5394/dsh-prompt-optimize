@@ -13,6 +13,8 @@ export type IterationBarProps = {
   atCap: boolean
   /** 当前查看的是「原文」：保留输入区与操作行布局，但禁用输入与「继续优化」。 */
   viewingOriginal: boolean
+  /** 当前处于历史只读快照态：禁用输入与「继续优化」。 */
+  readonlySnapshot?: boolean
   canIterate: boolean
   templates: readonly TemplateMeta[]
   selectedTemplateId: string
@@ -29,6 +31,7 @@ export function IterationBar({
   state,
   atCap,
   viewingOriginal,
+  readonlySnapshot = false,
   canIterate,
   templates,
   selectedTemplateId,
@@ -38,12 +41,21 @@ export function IterationBar({
   onIterate,
 }: IterationBarProps): ReactNode {
   const feedbackOver = isIterationFeedbackOverLimit(state)
-  const placeholder = atCap ? t('iterateCapPlaceholder', { max: MAX_CHAIN_VERSIONS }) : t('iteratePlaceholder')
-  const disabledReason = viewingOriginal
-    ? t('iterateDisabledHint')
-    : atCap
-      ? t('capTitle', { max: MAX_CHAIN_VERSIONS })
-      : t('iterateDisabledHint')
+  const locked = viewingOriginal || atCap || readonlySnapshot
+  const placeholder = readonlySnapshot
+    ? t('iterateReadonlyPlaceholder')
+    : viewingOriginal
+      ? t('iterateOriginalPlaceholder')
+      : atCap
+        ? t('iterateCapPlaceholder', { max: MAX_CHAIN_VERSIONS })
+        : t('iteratePlaceholder')
+  const disabledReason = readonlySnapshot
+    ? t('iterateReadonlyPlaceholder')
+    : viewingOriginal
+      ? t('iterateDisabledHint')
+      : atCap
+        ? t('capTitle', { max: MAX_CHAIN_VERSIONS })
+        : t('iterateDisabledHint')
 
   return h(
     Fragment,
@@ -61,7 +73,7 @@ export function IterationBar({
         selectedMeta: selectedTemplateMeta,
         label: t('iterationTemplateLabel'),
         ariaLabel: t('iterationTemplateAria'),
-        disabled: viewingOriginal || atCap,
+        disabled: locked,
         onSelect: onSelectTemplate,
       }),
     ),
@@ -75,7 +87,7 @@ export function IterationBar({
         placeholder,
         'aria-label': t('iterateAria'),
         'aria-invalid': feedbackOver ? true : undefined,
-        disabled: viewingOriginal || atCap,
+        disabled: locked,
         onChange: (event: ChangeEvent<HTMLInputElement>) => onIterationFeedbackChange(event.currentTarget.value),
         onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
           if (event.key === 'Enter' && !event.nativeEvent.isComposing && canIterate) {
@@ -117,6 +129,17 @@ export function IterationBar({
         t('runEvaluation'),
       ),
       h('span', { key: 'sp', className: 'po-sp' }),
+      h(
+        Button,
+        {
+          key: 'refill',
+          planned: true,
+          disabled: true,
+          variant: 'primary',
+          title: t('plannedHint'),
+        },
+        t('refillToChat'),
+      ),
     ),
   )
 }

@@ -1038,22 +1038,37 @@ test('E2E: 版本链自动保存进历史，历史页可搜索、查看详情、
     await search.fill('')
     await page.waitForSelector('.po-histcard')
 
-    // 使用该版本：回到工作台并恢复输入与结果
+    // 使用该版本：回到工作台并恢复为只读快照
     await page.locator('.po-histcard').first().click()
+    assert.equal(await page.locator('.po-histcard').first().evaluate((el) => el.classList.contains('po-is-selected')), true)
     await page.locator('.po-histuse').click()
     await page.waitForSelector('#po-input')
     assert.equal(await page.locator('#po-input').inputValue(), '帮我把周报需求写给团队')
     assert.ok((await page.locator('.po-resulttext').textContent())?.includes('最终改写结果'))
+    assert.equal(await page.locator('.po-resulttext-readonly').count(), 1)
+    assert.equal(await page.locator('.po-iterinput').isDisabled(), true)
     assert.ok((await page.locator('.po-toast').textContent())?.includes('已载入工作台'))
 
-    // 复制为新链：切回工作台并生成第二条历史记录
+    // 复制为新链：切回工作台并生成第二条历史记录（可编辑，退出只读快照）
     await page.locator('.po-topnav .po-navlink').nth(1).click()
     await page.waitForSelector('.po-histcard')
     await page.locator('.po-histcard').first().click()
     await page.locator('.po-histcopy').click()
     await page.waitForFunction(() => ((window as any).studioProbe?.historyStore?.length ?? 0) === 2)
     await page.waitForSelector('#po-input')
-    assert.ok((await page.locator('.po-toast').textContent())?.includes('已复制为新链'))
+    assert.equal(await page.locator('.po-resulttext-readonly').count(), 0)
+    assert.equal(await page.locator('.po-iterinput').isDisabled(), false)
+    assert.ok((await page.locator('.po-toast').textContent())?.includes('新链 v1'))
+
+    // 历史页两段 Escape：先关详情回焦列表卡，再按 Escape 返回工作台
+    await page.locator('.po-topnav .po-navlink').nth(1).click()
+    await page.waitForSelector('.po-histcard')
+    await page.locator('.po-histcard').first().click()
+    await page.waitForSelector('.po-histdetail')
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => document.querySelector('.po-histdetail') === null)
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('#po-input')
 
     // 历史列表中两条链可分别删除与一键清空
     await page.locator('.po-topnav .po-navlink').nth(1).click()

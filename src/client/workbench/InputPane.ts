@@ -1,7 +1,8 @@
 import { createElement as h, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { INPUT_LIMITS } from '../../shared/contract.ts'
 import { localize, type TemplateVariableMeta } from '../../shared/template-meta.ts'
-import type { WorkbenchState } from '../../core/state/workbench.ts'
+import { activeVersion, type WorkbenchState } from '../../core/state/workbench.ts'
+import { isEdited } from '../../core/state/versions.ts'
 import type { Translate } from '../locales.ts'
 import { Button, Collapsible, Panel, PanelHead } from '../primitives/index.ts'
 
@@ -64,13 +65,19 @@ export function InputPane({
       : t('variablesSummary', { count: variables.length })
   const maxFormatted = maxInputChars.toLocaleString('en-US')
   const hasResult = (state.chain?.versions.length ?? 0) > 0
+  const currentVersion = activeVersion(state)
   const runHint = running
     ? t('runningTitle')
     : state.phase === 'error'
       ? t('runHintError')
-      : hasResult
-        ? t('runHintResult')
-        : t('defaultPathHint')
+      : currentVersion && isEdited(currentVersion)
+        ? t('runHintEdited')
+        : state.phase === 'stopped' || currentVersion?.aborted
+          ? t('runHintStopped')
+          : hasResult
+            ? t('runHintResult')
+            : t('defaultPathHint')
+  const focusMeta = state.focusBrief.trim().length > 0 ? t('inputHint', { count: state.focusBrief.length.toLocaleString('en-US'), max: INPUT_LIMITS.maxFocusBriefChars.toLocaleString('en-US') }) : t('focusMeta')
 
   return h(
     'div',
@@ -119,7 +126,7 @@ export function InputPane({
           ),
         ),
       ),
-      state.input.length === 0 ? samplePills : null,
+      !hasResult && !running ? samplePills : null,
       h(
         Collapsible,
         {
@@ -148,7 +155,7 @@ export function InputPane({
       ),
       h(
         Collapsible,
-        { summary: t('focusLabel'), meta: t('focusMeta') },
+        { summary: t('focusLabel'), meta: focusMeta },
         h('textarea', {
           value: state.focusBrief,
           placeholder: t('focusPlaceholder'),
@@ -172,14 +179,16 @@ export function InputPane({
           {
             // 原型 runBtn 仅空态用主色；出结果后退回默认轮廓，停止生成仍用危险色。
             variant: running ? 'danger' : hasResult ? 'default' : 'primary',
-            size: 'lg',
+            size: running ? 'default' : 'lg',
             onClick: running ? onStop : onStart,
             disabled: !running && !startable,
           },
           running ? t('stop') : t('submit'),
           running ? null : h('span', { className: 'po-kbd' }, 'Ctrl ↵'),
         ),
-        h(Button, { variant: 'ghost', planned: true, disabled: true, title: t('plannedHint') }, t('evaluateOnly')),
+        running
+          ? null
+          : h(Button, { variant: 'ghost', planned: true, disabled: true, title: t('plannedHint') }, t('evaluateOnly')),
         h('span', { className: 'po-hint' }, runHint),
       ),
     ),
