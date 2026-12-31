@@ -1,5 +1,5 @@
 import { MAX_CHAIN_VERSIONS, PROMPT_MODES, type PromptMode, type UsageSummary } from './contract.ts'
-import type { VersionChain, VersionNode, VersionSource } from '../core/state/versions.ts'
+import type { VersionChain, VersionNode, VersionSource } from './versions.ts'
 
 /** 历史版本链条数上限；超过后按 updatedAt 淘汰最旧记录。 */
 export const HISTORY_MAX_CHAINS = 100
@@ -33,6 +33,8 @@ export type TemplateRecord = {
 export type HistorySnapshot = {
   chains: VersionChain[]
   evaluations: EvaluationRecord[]
+  /** 本次读取中因损坏或键与 id 不一致而被跳过的记录数。 */
+  skippedCorrupted: number
 }
 
 export type RecordSchema<T> = {
@@ -113,14 +115,14 @@ function validateUsage(value: unknown, label: string): UsageSummary {
   return usage
 }
 
-function validateVersionNode(value: unknown, chainId: string, index: number): VersionNode {
+function validateVersionNode(value: unknown, chainId: string, chainMode: PromptMode, index: number): VersionNode {
   const label = `版本 ${index + 1}`
   if (!isRecord(value)) fail(`${label}必须是对象`)
   const id = requireString(value, 'id', `${label} id`)
   const nodeChainId = requireString(value, 'chainId', `${label} chainId`)
   if (nodeChainId !== chainId) fail(`${label}的 chainId 与所属版本链不一致`)
   const version = requireFiniteNumber(value, 'version', `${label} version`)
-  if (!Number.isInteger(version) || version < 1) fail(`${label} version 必须是正整数`)
+  if (!Number.isInteger(version) || version !== index + 1) fail(`${label} version 必须从 1 开始严格递增`)
   const previousRaw = value.previousId
   if (previousRaw !== null && (typeof previousRaw !== 'string' || previousRaw.length === 0)) {
     fail(`${label} previousId 必须是字符串或 null`)
@@ -131,9 +133,11 @@ function validateVersionNode(value: unknown, chainId: string, index: number): Ve
   }
   const templateId = requireString(value, 'templateId', `${label} templateId`)
   const mode = requirePromptMode(value.mode, `${label}类型`)
+  if (mode !== chainMode) fail(`${label}类型与所属版本链不一致`)
   const provider = requireString(value, 'provider', `${label} provider`, true)
   const model = requireString(value, 'model', `${label} model`, true)
   const generatedContent = requireString(value, 'generatedContent', `${label}正文`)
+  if (generatedContent.trim().length === 0) fail(`${label}正文不能为空白`)
   const editedContent = optionalString(value, 'editedContent', `${label}微调正文`)
   const aborted = value.aborted
   if (typeof aborted !== 'boolean') fail(`${label} aborted 必须是布尔值`)
@@ -185,8 +189,9 @@ export const chainRecordSchema: RecordSchema<VersionChain> = makeSchema((value) 
   const mode = requirePromptMode(value.mode, '版本链类型')
   const versionsRaw = value.versions
   if (!Array.isArray(versionsRaw)) fail('版本链 versions 必须是数组')
+  if (versionsRaw.length < 1) fail('版本链至少需要包含 1 个版本')
   if (versionsRaw.length > MAX_CHAIN_VERSIONS) fail(`版本链版本数不能超过 ${MAX_CHAIN_VERSIONS}`)
-  const versions = versionsRaw.map((entry, index) => validateVersionNode(entry, id, index))
+  const versions = versionsRaw.map((entry, index) => validateVersionNode(entry, id, mode, index))
   const createdAt = requireFiniteNumber(value, 'createdAt', '版本链创建时间')
   const updatedAt = requireFiniteNumber(value, 'updatedAt', '版本链更新时间')
   if (createdAt < 0 || updatedAt < 0) fail('版本链时间不能为负数')

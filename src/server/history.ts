@@ -17,7 +17,7 @@ import {
   type RecordSchema,
   type TemplateRecord,
 } from '../shared/history.ts'
-import type { VersionChain } from '../core/state/versions.ts'
+import type { VersionChain } from '../shared/versions.ts'
 
 /** 宿主存储表接口（storage-domain 的 KvTable 子集）。 */
 export type HostStorageTable<T = unknown> = {
@@ -121,19 +121,20 @@ export class HistoryService {
     return this.options.getStorage?.() !== undefined
   }
 
-  /** 读取可见历史：持久化记录（逐条 safeParse 容错）合并内存态，按最近活跃倒序。 */
+  /** 读取可见历史：隐私模式仅返回隔离内存态，持久模式仅返回持久化域（并清理遗留隐私内存）。 */
   list(): Promise<HistorySnapshot> {
     return this.run(async () => {
-      if (!this.hasStorage()) {
-        if (this.options.isPersistEnabled()) throw new HistoryError('unavailable', '历史存储暂不可用。')
+      if (!this.options.isPersistEnabled()) {
         return this.memorySnapshot()
       }
+      if (!this.hasStorage()) throw new HistoryError('unavailable', '历史存储暂不可用。')
       const tables = await this.ensureOpen()
+      if (this.memoryChains.size > 0) this.memoryChains.clear()
       return this.readSnapshot(tables)
     })
   }
 
-  /** 保存版本链；校验失败返回 invalid 错误，持久模式写入后立即执行 100 条活跃淘汰。 */
+  /** 保存版本链；校验失败返回 invalid 错误，持久模式写入成功后立即执行 100 条活跃淘汰。 */
   async saveChain(input: unknown): Promise<VersionChain> {
     let chain: VersionChain
     try {
@@ -149,42 +150,48 @@ export class HistoryService {
         return chain
       }
       const tables = await this.ensureOpen()
-      // 持久化成功后移除同 id 的内存态，避免旧内存记录在列表合并时遮蔽新记录。
-      this.memoryChains.delete(chain.id)
+      // 先持久化成功再变更内存态，防止存储失败时提前破坏内存状态。
       await tables.chains.put(chain.id, chain)
+      this.memoryChains.delete(chain.id)
       await this.prunePersisted(tables)
       return chain
     })
   }
 
-  /** 删除单条版本链及其关联评估；显式删除同时作用于内存态与持久化数据。 */
+  /** 删除单条版本链及其关联评估；隐私模式仅删内存，持久模式仅操作持久化域。 */
   async deleteChain(id: unknown): Promise<boolean> {
     if (typeof id !== 'string' || !isValidHistoryKey(id)) {
       throw new HistoryError('invalid', '版本链标识无效。')
     }
     return this.run(async () => {
-      const removedMemory = this.memoryChains.delete(id)
-      if (!this.hasStorage()) return removedMemory
+      if (!this.options.isPersistEnabled()) {
+        return this.memoryChains.delete(id)
+      }
       const tables = await this.ensureOpen()
       const existed = tables.chains.get(id) !== undefined
       if (existed) await tables.chains.delete(id)
       await this.deleteEvaluationsForChain(tables, id)
+      const removedMemory = this.memoryChains.delete(id)
       return removedMemory || existed
     })
   }
 
-  /** 清空版本链与评估；显式清空同时作用于内存态与持久化数据。 */
+  /** 清空版本链与评估；隐私模式仅清内存，持久模式仅操作持久化域。 */
   clear(): Promise<number> {
     return this.run(async () => {
-      const removedIds = new Set<string>(this.memoryChains.keys())
-      this.memoryChains.clear()
-      if (!this.hasStorage()) return removedIds.size
+      if (!this.options.isPersistEnabled()) {
+        const count = this.memoryChains.size
+        this.memoryChains.clear()
+        return count
+      }
       const tables = await this.ensureOpen()
       const chainKeys = this.entries(tables.chains).map(([key]) => key)
-      for (const key of chainKeys) removedIds.add(key)
+      const removedIds = new Set<string>(chainKeys)
       await this.deleteKeys(tables.chains, chainKeys)
       const evaluationKeys = this.entries(tables.evaluations).map(([key]) => key)
       await this.deleteKeys(tables.evaluations, evaluationKeys)
+      for (const key of this.memoryChains.keys()) removedIds.add(key)
+      this.memoryChains.clear()
       return removedIds.size
     })
   }
@@ -280,18 +287,21 @@ export class HistoryService {
     const chains = [...this.memoryChains.values()].toSorted(
       (left, right) => right.updatedAt - left.updatedAt || left.id.localeCompare(right.id),
     )
-    return { chains, evaluations: [] }
+    return { chains, evaluations: [], skippedCorrupted: 0 }
   }
 
   private readSnapshot(tables: OpenTables): HistorySnapshot {
     const chains = new Map<string, VersionChain>()
+    let skippedCorrupted = 0
     for (const [key, raw] of this.entries(tables.chains)) {
       const parsed = chainRecordSchema.safeParse(raw)
       if (!parsed.success) {
+        skippedCorrupted += 1
         this.warn(`跳过损坏的版本链记录（${key}）：${parsed.error.message}`)
         continue
       }
       if (parsed.data.id !== key) {
+        skippedCorrupted += 1
         this.warn(`跳过键与记录不一致的版本链记录（${key}）。`)
         continue
       }
@@ -301,17 +311,16 @@ export class HistoryService {
     for (const [key, raw] of this.entries(tables.evaluations)) {
       const parsed = evaluationRecordSchema.safeParse(raw)
       if (!parsed.success) {
+        skippedCorrupted += 1
         this.warn(`跳过损坏的评估记录（${key}）：${parsed.error.message}`)
         continue
       }
       if (parsed.data.id !== key) {
+        skippedCorrupted += 1
         this.warn(`跳过键与记录不一致的评估记录（${key}）。`)
         continue
       }
       evaluations.push(parsed.data)
-    }
-    for (const chain of this.memoryChains.values()) {
-      chains.set(chain.id, chain)
     }
     const sortedChains = [...chains.values()].toSorted(
       (left, right) => right.updatedAt - left.updatedAt || left.id.localeCompare(right.id),
@@ -320,7 +329,7 @@ export class HistoryService {
     const sortedEvaluations = evaluations
       .filter((evaluation) => visibleChainIds.has(evaluation.chainId))
       .toSorted((left, right) => right.createdAt - left.createdAt || left.id.localeCompare(right.id))
-    return { chains: sortedChains, evaluations: sortedEvaluations }
+    return { chains: sortedChains, evaluations: sortedEvaluations, skippedCorrupted }
   }
 
   private pruneMemory(): void {
@@ -342,6 +351,10 @@ export class HistoryService {
     for (const [key, raw] of this.entries(tables.chains)) {
       const parsed = chainRecordSchema.safeParse(raw)
       if (!parsed.success) continue
+      if (parsed.data.id !== key) {
+        this.warn(`淘汰扫描跳过键与记录不一致的版本链记录（${key}）。`)
+        continue
+      }
       parsedChains.push([key, parsed.data])
     }
     const excess = parsedChains.length - this.maxChains

@@ -193,7 +193,20 @@ test('目录发现容错：提供方/模型读取失败降级为空目录，非�
 
 test('模型选择只允许宿主目录内的模型，缺省跟随默认模型', async () => {
   const deps: GatewayDeps = {
-    llm: createLlm(),
+    llm: createLlm({
+      modelInfo: {
+        'deepseek:chat': {
+          reasoning: {
+            efforts: [
+              { id: 'low', name: 'Low' },
+              { id: 'medium', name: 'Medium' },
+              { id: 'high', name: 'High' },
+            ],
+            defaultEffort: 'medium',
+          },
+        },
+      },
+    }),
     defaultModel: { currentSelection: () => ({ provider: 'deepseek', model: 'chat', reasoningEffort: 'medium' }) },
   }
   assert.deepEqual(await resolveSelection(deps, undefined), {
@@ -206,12 +219,23 @@ test('模型选择只允许宿主目录内的模型，缺省跟随默认模型',
     model: 'chat',
     reasoningEffort: 'high',
   })
-  const badEffort = await resolveSelection(deps, {
+  // 显式传 null 表示选择「模型默认」，不得回填宿主默认等级。
+  assert.deepEqual(await resolveSelection(deps, { provider: 'deepseek', model: 'chat', reasoningEffort: null }), {
     provider: 'deepseek',
     model: 'chat',
-    reasoningEffort: 'bad effort!',
   })
-  assert.equal(badEffort.reasoningEffort, 'medium')
+  // 显式指定模型且未传 reasoningEffort 时也不回填宿主默认等级。
+  assert.deepEqual(await resolveSelection(deps, { provider: 'deepseek', model: 'chat' }), {
+    provider: 'deepseek',
+    model: 'chat',
+  })
+  // 非法格式或不在模型支持列表中的等级必须返回 400。
+  for (const invalidEffort of ['bad effort!', 'unsupported']) {
+    await assert.rejects(
+      () => resolveSelection(deps, { provider: 'deepseek', model: 'chat', reasoningEffort: invalidEffort }),
+      (error: unknown) => error instanceof PromptError && error.code === 'INVALID_REQUEST' && error.status === 400,
+    )
+  }
   for (const requested of [{ provider: 'deepseek', model: 'unknown' }, { provider: 'deepseek' }, { model: 'chat' }]) {
     await assert.rejects(
       () => resolveSelection(deps, requested),

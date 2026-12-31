@@ -173,6 +173,7 @@ export function HistoryPage({
             ? {
                 chains: previous.chains.filter((chain) => chain.id !== id),
                 evaluations: previous.evaluations.filter((item) => item.chainId !== id),
+                skippedCorrupted: previous.skippedCorrupted,
               }
             : previous,
         )
@@ -195,7 +196,7 @@ export function HistoryPage({
     setActionError(null)
     void clearHistory(connection)
       .then(() => {
-        setSnapshot({ chains: [], evaluations: [] })
+        setSnapshot({ chains: [], evaluations: [], skippedCorrupted: 0 })
         setSelectedId(null)
         onNotify(t('histClearedToast'))
       })

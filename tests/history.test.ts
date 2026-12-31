@@ -136,7 +136,7 @@ test('HistoryService 持久模式落库、按活跃时间倒序、删除连带�
   await service.dispose()
 })
 
-test('HistoryService 隐私模式只写内存且不销毁既有持久化数据，切回后合并可见', async () => {
+test('HistoryService 隐私模式严格纯内存隔离：不读写也不销毁既有持久化数据', async () => {
   const storage = fakeStorage()
   let persist = true
   const service = new HistoryService({
@@ -144,6 +144,9 @@ test('HistoryService 隐私模式只写内存且不销毁既有持久化数据�
     isPersistEnabled: () => persist,
   })
   await service.saveChain(makeChain('persisted', 1000))
+  storage.tables.get(HISTORY_TABLE_EVALUATIONS)?.set('eval-p', evaluationRecord('eval-p', 'persisted', 1100))
+
+  // 切换到隐私模式：只读写纯内存，绝不展示、修改或删除持久化记录。
   persist = false
   await service.saveChain(makeChain('memory', 2000))
   assert.equal(storage.tables.get(HISTORY_TABLE_CHAINS)?.has('persisted'), true)
@@ -151,13 +154,196 @@ test('HistoryService 隐私模式只写内存且不销毁既有持久化数据�
   const inPrivacy = await service.list()
   assert.deepEqual(
     inPrivacy.chains.map((chain) => chain.id),
-    ['memory', 'persisted'],
+    ['memory'],
   )
-  // 隐私模式显式删除仍同时作用于内存与持久化。
-  assert.equal(await service.deleteChain('persisted'), true)
-  assert.equal(storage.tables.get(HISTORY_TABLE_CHAINS)?.has('persisted'), false)
-  await service.clear()
+  assert.equal(inPrivacy.skippedCorrupted, 0)
+  assert.equal(await service.deleteChain('persisted'), false)
+  assert.equal(storage.tables.get(HISTORY_TABLE_CHAINS)?.has('persisted'), true)
+  assert.equal(await service.clear(), 1)
   assert.equal((await service.list()).chains.length, 0)
+  assert.equal(storage.tables.get(HISTORY_TABLE_CHAINS)?.has('persisted'), true)
+  assert.equal(storage.tables.get(HISTORY_TABLE_EVALUATIONS)?.has('eval-p'), true)
+
+  // 切回持久模式：恢复读取原持久化记录与关联评估，内存隐私记录被隔离/清空。
+  await service.saveChain(makeChain('memory-leftover', 3000))
+  persist = true
+  const restored = await service.list()
+  assert.deepEqual(
+    restored.chains.map((chain) => chain.id),
+    ['persisted'],
+  )
+  assert.deepEqual(
+    restored.evaluations.map((item) => item.id),
+    ['eval-p'],
+  )
+  await service.dispose()
+})
+
+test('HistoryService 跳过畸形与错位记录并计入 skippedCorrupted，淘汰不误删合法评估', async () => {
+  const storage = fakeStorage()
+  const warnings: string[] = []
+  const service = new HistoryService({
+    getStorage: () => storage.service,
+    isPersistEnabled: () => true,
+    maxChains: 2,
+    logger: { warn: (...args) => warnings.push(args.join(' ')) },
+  })
+  const valid = makeChain('valid-chain', 1000)
+  await service.saveChain(valid)
+  storage.tables.get(HISTORY_TABLE_EVALUATIONS)?.set('eval-valid', evaluationRecord('eval-valid', 'valid-chain', 1200))
+  // 预置畸形链、畸形评估与键-id 错位坏记录
+  storage.tables.get(HISTORY_TABLE_CHAINS)?.set('broken-chain', { id: 'broken-chain', versions: 'bad' })
+  storage.tables.get(HISTORY_TABLE_CHAINS)?.set('corrupt-1', { ...valid, id: 'valid-chain', updatedAt: 500 })
+  storage.tables.get(HISTORY_TABLE_EVALUATIONS)?.set('broken-eval', { id: 'broken-eval' })
+
+  const listed = await service.list()
+  assert.deepEqual(
+    listed.chains.map((chain) => chain.id),
+    ['valid-chain'],
+  )
+  assert.deepEqual(
+    listed.evaluations.map((item) => item.id),
+    ['eval-valid'],
+  )
+  assert.equal(listed.skippedCorrupted, 3)
+  assert.ok(warnings.length >= 3)
+
+  // 再写入一条合法链触发扫描：错位记录不得计入有效额度，也不能误删 valid-chain 的关联评估。
+  await service.saveChain(makeChain('chain-2', 2000))
+  assert.equal(storage.tables.get(HISTORY_TABLE_EVALUATIONS)?.has('eval-valid'), true)
+  assert.deepEqual(
+    (await service.list()).chains.map((chain) => chain.id),
+    ['chain-2', 'valid-chain'],
+  )
+  await service.dispose()
+})
+
+test('HistoryService 默认 100 上限精确淘汰最久未活跃链及其关联评估，并发写入受互斥队列保护', async () => {
+  const storage = fakeStorage()
+  const service = new HistoryService({
+    getStorage: () => storage.service,
+    isPersistEnabled: () => true,
+  })
+  for (let i = 1; i <= 100; i += 1) {
+    await service.saveChain(makeChain(`c-${i}`, 1000 + i))
+  }
+  storage.tables.get(HISTORY_TABLE_EVALUATIONS)?.set('e-oldest', evaluationRecord('e-oldest', 'c-1', 1001))
+  await service.saveChain(makeChain('c-101', 2000))
+  const after = await service.list()
+  assert.equal(after.chains.length, 100)
+  assert.equal(
+    after.chains.some((chain) => chain.id === 'c-1'),
+    false,
+  )
+  assert.equal(storage.tables.get(HISTORY_TABLE_EVALUATIONS)?.has('e-oldest'), false)
+  await service.dispose()
+
+  // 并发延迟存储测试：上限 3，并发写 8 条链，最终计数精确 <= 3 且无孤儿评估。
+  const delayedTables: MemoryTables = new Map()
+  const jitter = () => new Promise((resolve) => setTimeout(resolve, Math.floor(Math.random() * 8)))
+  const delayedStorage = {
+    async open(): Promise<HostStorageDomain> {
+      return {
+        table(name: string): HostStorageTable {
+          let map = delayedTables.get(name)
+          if (!map) {
+            map = new Map()
+            delayedTables.set(name, map)
+          }
+          const table = map
+          return {
+            get: (key) => table.get(key) as never,
+            entries: () => table.entries() as never,
+            put: async (key, value) => {
+              await jitter()
+              table.set(key, value)
+            },
+            delete: async (key) => {
+              await jitter()
+              return table.delete(key)
+            },
+          }
+        },
+      }
+    },
+  }
+  const concurrent = new HistoryService({
+    getStorage: () => delayedStorage,
+    isPersistEnabled: () => true,
+    maxChains: 3,
+  })
+  await Promise.all(
+    Array.from({ length: 8 }, (_, index) => concurrent.saveChain(makeChain(`conc-${index}`, 1000 + index))),
+  )
+  const concurrentListed = await concurrent.list()
+  assert.equal(concurrentListed.chains.length, 3)
+  assert.deepEqual(
+    concurrentListed.chains.map((chain) => chain.id),
+    ['conc-7', 'conc-6', 'conc-5'],
+  )
+  await concurrent.dispose()
+})
+
+test('HistoryService 持久化失败不破坏已有记录，且 schema 拒绝空链/纯空白正文/模式漂移', async () => {
+  let failPut = false
+  const backing = fakeStorage()
+  const service = new HistoryService({
+    getStorage: () => ({
+      async open(spec) {
+        const domain = await backing.service.open(spec)
+        return {
+          table(name) {
+            const table = domain.table(name)
+            return {
+              ...table,
+              put: async (key, value) => {
+                if (failPut) throw new Error('disk full')
+                await table.put(key, value)
+              },
+            }
+          },
+        }
+      },
+    }),
+    isPersistEnabled: () => true,
+  })
+  const initial = makeChain('stable', 1000)
+  await service.saveChain(initial)
+  failPut = true
+  await assert.rejects(
+    () => service.saveChain(makeChain('stable', 2000)),
+    (error: unknown) => error instanceof HistoryError && error.kind === 'failed',
+  )
+  const listed = await service.list()
+  assert.equal(listed.chains[0]?.updatedAt, 1000)
+
+  // Schema 拒绝空版本链
+  const emptyChain = createChain({ id: 'empty-chain', originalPrompt: 'p', mode: 'user', now: 1000 })
+  await assert.rejects(
+    () => service.saveChain(emptyChain),
+    (error: unknown) => error instanceof HistoryError && error.kind === 'invalid',
+  )
+  // Schema 拒绝纯空白正文
+  const blankContent: VersionChain = {
+    ...initial,
+    id: 'blank-content',
+    versions: [{ ...initial.versions[0]!, chainId: 'blank-content', id: 'blank-content:v1', generatedContent: '   ' }],
+  }
+  await assert.rejects(
+    () => service.saveChain(blankContent),
+    (error: unknown) => error instanceof HistoryError && error.kind === 'invalid',
+  )
+  // Schema 拒绝节点 mode 漂移
+  const modeDrift: VersionChain = {
+    ...initial,
+    id: 'mode-drift',
+    mode: 'user',
+    versions: [{ ...initial.versions[0]!, chainId: 'mode-drift', id: 'mode-drift:v1', mode: 'system' }],
+  }
+  await assert.rejects(
+    () => service.saveChain(modeDrift),
+    (error: unknown) => error instanceof HistoryError && error.kind === 'invalid',
+  )
   await service.dispose()
 })
 

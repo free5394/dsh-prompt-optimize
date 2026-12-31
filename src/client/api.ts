@@ -148,7 +148,11 @@ export function parseHistorySnapshot(value: unknown): HistorySnapshot | null {
     const parsed = evaluationRecordSchema.safeParse(entry)
     if (parsed.success) evaluations.push(parsed.data)
   }
-  return { chains, evaluations }
+  const skippedCorrupted =
+    typeof value.skippedCorrupted === 'number' && Number.isInteger(value.skippedCorrupted) && value.skippedCorrupted >= 0
+      ? value.skippedCorrupted
+      : 0
+  return { chains, evaluations, skippedCorrupted }
 }
 
 /** 读取历史版本链与评估摘要；宿主不可用时抛出脱敏错误码。 */

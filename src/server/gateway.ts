@@ -91,9 +91,9 @@ export type CatalogConfig = {
   defaultMode?: PromptMode
   defaultTemplateId?: string
   maxInputChars?: number
+  persistHistory?: boolean
 }
 
-/** 从宿主服务读取默认模型与全部提供方/模型；任何发现失败都收敛为可展示的目录。 */
 /** 把宿主推理元数据收敛成目录结构；没有可用等级时整块省略。 */
 function catalogReasoning(info: HostModelInfo | null | undefined): CatalogModel['reasoning'] {
   const raw = info?.reasoning
@@ -127,11 +127,12 @@ async function resolveCatalogReasoning(deps: GatewayDeps, item: CatalogModel): P
   }
 }
 
+/** 从宿主服务读取默认模型与全部提供方/模型；任何发现失败都收敛为可展示的目录。 */
 export async function buildCatalog(
   deps: GatewayDeps,
   config: CatalogConfig = {},
   options: { includeReasoning?: boolean } = {},
-): Promise<Omit<CatalogResponse, 'persistHistory'>> {
+): Promise<CatalogResponse> {
   const defaultSelection = sanitizeSelection(deps.defaultModel?.currentSelection?.())
   const models: CatalogModel[] = []
   if (deps.llm) {
@@ -185,6 +186,7 @@ export async function buildCatalog(
     maxInputChars: resolveMaxInputChars(config.maxInputChars),
     defaultMode,
     defaultTemplateId: resolveDefaultTemplateId(defaultMode, config.defaultTemplateId),
+    persistHistory: typeof config.persistHistory === 'boolean' ? config.persistHistory : CONFIG_DEFAULTS.persistHistory,
   }
 }
 
@@ -196,8 +198,9 @@ export async function resolveSelection(
   const catalog = await buildCatalog(deps, {}, { includeReasoning: false })
   const requestedProvider = cleanText(requested?.provider, 128)
   const requestedModel = cleanText(requested?.model, 256)
+  const explicitModel = Boolean(requestedProvider || requestedModel)
   let selection: ModelSelection | null = null
-  if (requestedProvider || requestedModel) {
+  if (explicitModel) {
     if (!requestedProvider || !requestedModel) throw new PromptError(ERROR_CODES.modelUnavailable, 503)
     if (!catalog.models.some((item) => item.provider === requestedProvider && item.model === requestedModel)) {
       throw new PromptError(ERROR_CODES.modelUnavailable, 503)
@@ -208,16 +211,41 @@ export async function resolveSelection(
   }
   if (!selection) throw new PromptError(ERROR_CODES.modelUnavailable, 503)
   const result: GatewaySelection = { provider: selection.provider, model: selection.model }
-  const requestedEffort = cleanText(requested?.reasoningEffort, 64)
-  if (requestedEffort && EFFORT_PATTERN.test(requestedEffort)) result.reasoningEffort = requestedEffort
-  else if (
-    catalog.defaultSelection &&
-    catalog.defaultSelection.provider === selection.provider &&
-    catalog.defaultSelection.model === selection.model &&
-    catalog.defaultSelection.reasoningEffort
-  ) {
-    result.reasoningEffort = catalog.defaultSelection.reasoningEffort
+  const rawEffort = requested?.reasoningEffort
+  if (rawEffort === null) {
+    // null 表示用户显式选择「模型默认」，不再回填宿主默认推理强度。
+    return result
   }
+  if (rawEffort === undefined) {
+    if (
+      !explicitModel &&
+      catalog.defaultSelection &&
+      catalog.defaultSelection.provider === selection.provider &&
+      catalog.defaultSelection.model === selection.model &&
+      catalog.defaultSelection.reasoningEffort
+    ) {
+      result.reasoningEffort = catalog.defaultSelection.reasoningEffort
+    }
+    return result
+  }
+  const requestedEffort = cleanText(rawEffort, 64)
+  if (!requestedEffort || !EFFORT_PATTERN.test(requestedEffort)) {
+    throw new PromptError(ERROR_CODES.invalidRequest, 400)
+  }
+  if (deps.llm?.resolveModelInfo) {
+    let info: HostModelInfo | null | undefined
+    try {
+      info = await deps.llm.resolveModelInfo(selection.provider, selection.model)
+    } catch (error) {
+      deps.logger?.warn?.('prompt-studio: resolveModelInfo failed', selection.provider, selection.model, error)
+      info = undefined
+    }
+    const reasoning = catalogReasoning(info)
+    if (reasoning && !reasoning.efforts.some((item) => item.id === requestedEffort)) {
+      throw new PromptError(ERROR_CODES.invalidRequest, 400)
+    }
+  }
+  result.reasoningEffort = requestedEffort
   return result
 }
 

@@ -12,7 +12,6 @@ import {
   RPC_ENDPOINT_HISTORY_LIST,
   RPC_ENDPOINT_HISTORY_SAVE,
   STREAM_ROUTE_PATH,
-  type CatalogResponse,
   type PluginConfig,
 } from '../shared/contract.ts'
 import { MAX_INPUT_CEILING, MAX_INPUT_FLOOR, parseConfigPatch, resolveConfig } from './config.ts'
@@ -98,6 +97,8 @@ export type HostPluginContext = {
 /** 宿主加载器依赖的服务；rpc.handle 内部依赖 webServer，默认模型服务按需读取。 */
 export const inject = ['connection', 'webServer', 'llm']
 
+class ConfigPatchError extends Error {}
+
 const HISTORY_ERROR_CODES: Record<HistoryError['kind'], string> = {
   invalid: 'prompt-studio/history-invalid',
   unavailable: 'prompt-studio/history-unavailable',
@@ -180,9 +181,7 @@ export function apply(ctx: HostPluginContext, config: PromptOptimizeConfig): voi
         if (endpoint === RPC_ENDPOINT_CATALOG) {
           try {
             signal.throwIfAborted()
-            const catalog = await buildCatalog(deps, getConfig())
-            const value: CatalogResponse = { ...catalog, persistHistory: getConfig().persistHistory }
-            return { ok: true, value }
+            return { ok: true, value: await buildCatalog(deps, getConfig()) }
           } catch (error) {
             deps.logger?.warn?.('prompt-studio: catalog failed', error)
             return {
@@ -232,13 +231,6 @@ export function apply(ctx: HostPluginContext, config: PromptOptimizeConfig): voi
         if (endpoint === RPC_ENDPOINT_CONFIG_UPDATE) {
           try {
             signal.throwIfAborted()
-            const parsed = parseConfigPatch(payload, getConfig())
-            if (!parsed.ok) {
-              return {
-                ok: false,
-                error: { code: 'prompt-studio/config-invalid', message: parsed.message, details: {} },
-              }
-            }
             const editor = ctx.get?.<HostConfigEditor>('configEditor')
             const entry = resolveConfigEntry(ctx, editor)
             if (!editor || entry === undefined) {
@@ -251,11 +243,23 @@ export function apply(ctx: HostPluginContext, config: PromptOptimizeConfig): voi
                 },
               }
             }
-            const patch = parsed.value
-            await editor.edit(entry, (current) => ({ ...current, ...patch }))
-            // 响应直接返回已校验的合并结果，不依赖宿主配置重载时序。
-            return { ok: true, value: { config: { ...getConfig(), ...patch } } }
+            let mergedConfig: PluginConfig | null = null
+            await editor.edit(entry, (current) => {
+              // 在 editor.edit 回调内基于真实 current 校验，防止并发互斥补丁破坏一致性。
+              const base = resolveConfig({ ...getConfig(), ...current })
+              const parsed = parseConfigPatch(payload, base)
+              if (!parsed.ok) throw new ConfigPatchError(parsed.message)
+              mergedConfig = { ...base, ...parsed.value }
+              return { ...current, ...parsed.value }
+            })
+            return { ok: true, value: { config: mergedConfig ?? getConfig() } }
           } catch (error) {
+            if (error instanceof ConfigPatchError) {
+              return {
+                ok: false,
+                error: { code: 'prompt-studio/config-invalid', message: error.message, details: {} },
+              }
+            }
             deps.logger?.warn?.('prompt-studio: config update failed', error)
             return {
               ok: false,

@@ -140,7 +140,8 @@ export type PromptStreamRequest = {
   feedback?: string
   provider?: string
   model?: string
-  reasoningEffort?: string
+  /** 推理强度：null 表示显式选择模型默认，undefined 表示未指定。 */
+  reasoningEffort?: string | null
 }
 
 export type ModelSelection = {
