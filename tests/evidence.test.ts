@@ -5,11 +5,17 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { HIT_KIND_FIELDS } from '../scripts/check-agpl.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 const builtinCommands = new Set(['install', 'add', 'remove', 'exec', 'dlx', 'store', 'why', 'help'])
-const HOST_RUN_REPORTS = new Set(['host-full-chain.json', 'host-mount-web.json', 'transport-web.json'])
+const HOST_RUN_REPORTS = new Set([
+  'host-full-chain.json',
+  'eval-full.json',
+  'host-mount-web.json',
+  'transport-web.json',
+])
 
 type JsonObject = Record<string, unknown>
 
@@ -133,9 +139,10 @@ export async function checkEvidence(repository: string, { useGit = true } = {}):
     }
 
     const screenshots = report.screenshots
-    if (file === 'host-full-chain.json') {
+    if (file === 'host-full-chain.json' || file === 'eval-full.json') {
+      const label = file === 'host-full-chain.json' ? '全链路' : '评估'
       if (!Array.isArray(screenshots) || screenshots.length !== 10) {
-        errors.push(`${relative}: 必须引用 10 张全链路截图`)
+        errors.push(`${relative}: 必须引用 10 张${label}截图`)
       }
       if (report.consoleErrorCount !== 0) errors.push(`${relative}: consoleErrorCount 必须为 0`)
       if (!Array.isArray(report.consoleErrors) || report.consoleErrors.length !== 0) {
@@ -201,8 +208,14 @@ export async function checkEvidence(repository: string, { useGit = true } = {}):
       } else if (report.proseHits.length !== 0) {
         errors.push(`${relative}: proseHits 非空，存在非单 token 的逐字命中，需人工复核`)
       }
-      if (report.genericTokenHits !== (Array.isArray(report.verbatimHits) ? report.verbatimHits.length : -1)) {
-        errors.push(`${relative}: genericTokenHits 应等于 verbatimHits 数量`)
+      if (Array.isArray(report.verbatimHits)) {
+        const hits = report.verbatimHits
+        const countKind = (kind: string) => hits.filter((hit) => asObject(hit)?.kind === kind).length
+        for (const [kind, field] of Object.entries(HIT_KIND_FIELDS)) {
+          if (report[field] !== countKind(kind)) {
+            errors.push(`${relative}: ${field} 应等于 verbatimHits 中 kind=${kind} 的数量`)
+          }
+        }
       }
     }
   }

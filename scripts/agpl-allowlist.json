@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "reason": "上游 v2.19.4 与本仓库独立使用的通用英文 UI 短标签（界面按钮、字段名、状态提示），逐字相同不构成文案复制证据；新增条目须写明理由。",
+  "entries": [
+    { "value": "System prompt", "reason": "通用 UI 标签：系统提示词" },
+    { "value": "Search templates", "reason": "通用 UI 标签：搜索模板" },
+    { "value": "Reasoning effort", "reason": "通用 UI 标签：推理强度" },
+    { "value": "Model default", "reason": "通用 UI 标签：默认模型" },
+    { "value": "Original prompt", "reason": "通用 UI 标签：原始提示词" },
+    { "value": "Template variables", "reason": "通用 UI 标签：模板变量" },
+    { "value": "Optimized result", "reason": "通用 UI 标签：优化结果" },
+    { "value": "{count} characters", "reason": "通用 UI 标签：字符计数" },
+    { "value": "Version chain", "reason": "通用 UI 标签：版本链" },
+    { "value": "No models available", "reason": "通用状态提示：无可用模型" },
+    { "value": "{count} tokens", "reason": "通用 UI 标签：Token 计数" },
+    { "value": "Optimization failed", "reason": "通用状态提示：优化失败" },
+    { "value": "Search history", "reason": "通用 UI 标签：搜索历史" },
+    { "value": "Iteration note", "reason": "通用 UI 标签：迭代说明" },
+    { "value": "History cleared", "reason": "通用状态提示：历史已清空" },
+    { "value": "Close settings", "reason": "通用 UI 标签：关闭设置" },
+    { "value": "Settings saved", "reason": "通用状态提示：设置已保存" },
+    { "value": "Default template", "reason": "通用 UI 标签：默认模板" },
+    { "value": "system prompt", "reason": "通用英文短语：系统提示词" }
+  ]
+}

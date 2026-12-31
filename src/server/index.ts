@@ -11,9 +11,12 @@ import {
   RPC_ENDPOINT_HISTORY_DELETE,
   RPC_ENDPOINT_HISTORY_LIST,
   RPC_ENDPOINT_HISTORY_SAVE,
+  RPC_ENDPOINT_EVALUATE,
   STREAM_ROUTE_PATH,
+  ERROR_CODES,
   type PluginConfig,
 } from '../shared/contract.ts'
+import { PromptError } from '../core/errors.ts'
 import { MAX_INPUT_CEILING, MAX_INPUT_FLOOR, parseConfigPatch, resolveConfig } from './config.ts'
 import {
   buildCatalog,
@@ -24,6 +27,7 @@ import {
 } from './gateway.ts'
 import { HistoryError, HistoryService, type HostStorageDomainService } from './history.ts'
 import { createStreamHandler } from './routes.ts'
+import { evaluatePrompt } from './evaluation.ts'
 
 export type PromptOptimizeConfig = {
   defaultMode: Volatile<PluginConfig['defaultMode']>
@@ -268,6 +272,32 @@ export function apply(ctx: HostPluginContext, config: PromptOptimizeConfig): voi
                 message: '保存插件设置失败。',
                 details: {},
               },
+            }
+          }
+        }
+        if (endpoint === RPC_ENDPOINT_EVALUATE) {
+          try {
+            signal.throwIfAborted()
+            const result = await evaluatePrompt(
+              { gateway: deps, history, logger: ctx.logger, maxInputChars: getConfig().maxInputChars },
+              payload,
+              { signal },
+            )
+            return { ok: true, value: result }
+          } catch (error) {
+            if (error instanceof PromptError) {
+              return { ok: false, error: { code: error.code, message: error.code, details: {} } }
+            }
+            if (signal.aborted) {
+              return {
+                ok: false,
+                error: { code: ERROR_CODES.providerAborted, message: '评估已取消。', details: {} },
+              }
+            }
+            deps.logger?.warn?.('prompt-studio: evaluate failed', error)
+            return {
+              ok: false,
+              error: { code: ERROR_CODES.internalError, message: '评估失败。', details: {} },
             }
           }
         }

@@ -8,6 +8,7 @@ export type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type'> 
   variant?: ButtonVariant
   size?: ButtonSize
   planned?: boolean
+  testId?: string
   ref?: Ref<HTMLButtonElement>
   children?: ReactNode
 }
@@ -18,6 +19,7 @@ export function Button({
   variant = 'default',
   size = 'default',
   planned = false,
+  testId,
   className,
   children,
   ...rest
@@ -27,5 +29,5 @@ export function Button({
   if (variant !== 'default') classes.push(`po-btn-${variant}`)
   if (planned) classes.push('po-planned')
   if (className) classes.push(className)
-  return h('button', { type, className: classes.join(' '), ...rest }, children)
+  return h('button', { type, className: classes.join(' '), 'data-testid': testId, ...rest }, children)
 }

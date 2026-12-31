@@ -9,10 +9,14 @@ import {
 import {
   findTemplateMeta,
   iterationTemplatesForMode,
+  localize as localizeVariable,
   TEMPLATE_META,
   templatesForMode,
 } from '../../shared/template-meta.ts'
-import { canStart, isFocusBriefOverLimit, isOverLimit, isRunning } from '../../core/state/workbench.ts'
+import { activeVersion, canStart, isFocusBriefOverLimit, isOverLimit, isRunning } from '../../core/state/workbench.ts'
+import { effectiveContent } from '../../core/state/versions.ts'
+import { constraintDiff } from '../../core/static/constraint-diff.ts'
+import { runStaticPrecheck } from '../../core/static/precheck.ts'
 import type { RpcConnection, RuntimeConfig } from '../api.ts'
 import type { MessageKey, Translate } from '../locales.ts'
 import { Banner, Toast } from '../primitives/index.ts'
@@ -22,6 +26,8 @@ import { HistoryPage } from './HistoryPage.ts'
 import { SettingsDialog } from './SettingsDialog.ts'
 import { InputPane } from './InputPane.ts'
 import { ResultPane } from './ResultPane.ts'
+import { EvaluationPane } from './EvaluationPane.ts'
+import { useEvaluation } from './useEvaluation.ts'
 import { usePromptStream } from './usePromptStream.ts'
 
 const ERROR_MESSAGE_KEYS: Record<PromptErrorCode, MessageKey> = {
@@ -146,6 +152,34 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
     [],
   )
   const toastMessage = notice ?? (copyState === 'copied' ? t('copied') : null)
+
+  const boundVariables = variables
+    .filter((variable) => {
+      const current = state.variables[variable.name]
+      const value = current ?? localizeVariable(variable.defaultValue, language)
+      return value.trim() !== ''
+    })
+    .map((variable) => variable.name)
+  const inputPrecheck = runStaticPrecheck(state.input, { maxChars: maxInputChars, boundVariables })
+
+  const evaluation = useEvaluation({
+    language,
+    connection,
+    state,
+    models,
+    t,
+    notify,
+    waitForPendingSaves,
+  })
+  const evaluationTargetPrecheck = runStaticPrecheck(evaluation.target.text, {
+    maxChars: maxInputChars,
+    boundVariables,
+  })
+  const currentVersion = activeVersion(state)
+  const constraintMissing =
+    state.chain && currentVersion && !running
+      ? constraintDiff(state.chain.originalPrompt, effectiveContent(currentVersion)).missing
+      : []
 
   const renderSamplePills = (className: string, caption: string): ReactNode =>
     h(
@@ -337,6 +371,7 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                   focusTooLong,
                   startable,
                   samplePills: renderSamplePills('po-sample-row', t('sampleCapLeft')),
+                  precheck: inputPrecheck,
                   onInputChange: (input) => dispatch({ type: 'setInput', input }),
                   onVariableChange: (name, value) => {
                     markUserTouchedMode()
@@ -358,6 +393,9 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                   onClear: clearInputOnly,
                   onStart: startOptimization,
                   onStop: stopOptimization,
+                  onEvaluateOnly: () => {
+                    void evaluation.runEvaluation({ switchTab: true })
+                  },
                 }),
                 h(ResultPane, {
                   t,
@@ -387,6 +425,35 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                   onToggleDiff: (open) => dispatch({ type: 'toggleDiff', open }),
                   onDiffBaseChange: (base) => dispatch({ type: 'setDiffBase', base }),
                   onNotify: notify,
+                  activeTab: evaluation.tab,
+                  onSelectTab: evaluation.setTab,
+                  constraintMissing,
+                  evaluationPane: h(EvaluationPane, {
+                    t,
+                    language,
+                    evalMode: evaluation.evalMode,
+                    onModeChange: evaluation.setEvalMode,
+                    judge: evaluation.judge,
+                    onJudgeChange: evaluation.setJudge,
+                    mainSelection: evaluation.mainSelection,
+                    models: evaluation.models,
+                    testInput: evaluation.testInput,
+                    onTestInputChange: evaluation.setTestInput,
+                    modelOutput: evaluation.modelOutput,
+                    onModelOutputChange: evaluation.setModelOutput,
+                    evaluation: evaluation.evaluation,
+                    evaluating: evaluation.evaluating,
+                    error: evaluation.evalError,
+                    stale: evaluation.stale,
+                    target: evaluation.target,
+                    evaluationTarget: evaluation.evaluationTarget,
+                    precheck: evaluationTargetPrecheck,
+                    onRun: () => {
+                      void evaluation.runEvaluation()
+                    },
+                    onStop: evaluation.stopEvaluation,
+                    onNotify: notify,
+                  }),
                 }),
               ),
               h('p', { className: 'po-emptyfoot po-privacy' }, t('privacyNote')),

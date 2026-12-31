@@ -286,25 +286,41 @@ export type StreamOptimizationParams = {
   signal?: AbortSignal
 }
 
+type HostStreamEvent =
+  | { type: 'text'; text: string }
+  | { type: 'reasoning'; text: string }
+  | { type: 'usage'; usage: UsageSummary }
+  | {
+      type: 'end'
+      finishKind: string
+      usage: UsageSummary | null
+      durationMs: number
+      ttftMs: number | null
+      abortCause: 'client' | 'timeout' | null
+    }
+  | {
+      type: 'failure'
+      error: unknown
+      abortCause: 'client' | 'timeout' | null
+      durationMs: number
+      ttftMs: number | null
+    }
+
+type HostStreamParams = {
+  selection: GatewaySelection
+  system: string
+  messages: Array<{ role: 'user' | 'assistant'; content: Array<{ type: 'text'; text: string }> }>
+  signal?: AbortSignal
+}
+
 /**
- * 调用宿主 LLM 流式生成，并产出归一化的流事件。
- * 外部取消 → 停止并给出 done(stopped)；超时 → error(PROVIDER_TIMEOUT)；供应商错误 → error(PROVIDER_ERROR)。
+ * 宿主 LLM 流式调用的共享脚手架：首字/空闲/总超时、外部取消、ThinkStripper 剥离与迭代器收尾。
+ * 优化流式与评估非流式收集消费同一事件序列，差异只留在调用方的映射层。
  */
-export async function* streamOptimization(
-  deps: GatewayDeps,
-  params: StreamOptimizationParams,
-): AsyncGenerator<StreamEvent, void, void> {
+async function* streamHost(deps: GatewayDeps, params: HostStreamParams): AsyncGenerator<HostStreamEvent, void, void> {
   const timeouts = deps.timeouts ?? STREAM_TIMEOUTS
   const startedAt = Date.now()
   const { selection } = params
-  yield {
-    type: 'meta',
-    requestId: params.requestId,
-    mode: params.mode,
-    templateId: params.templateId,
-    provider: selection.provider,
-    model: selection.model,
-  }
   const controller = new AbortController()
   let abortCause: 'client' | 'timeout' | null = null
   let abortListener: (() => void) | undefined
@@ -360,14 +376,11 @@ export async function* streamOptimization(
     if (!deps.llm) throw new PromptError(ERROR_CODES.modelUnavailable, 503)
     if (abortCause === null) {
       armIdle(timeouts.firstTokenMs)
-      const messages: Array<{ role: 'user'; content: Array<{ type: 'text'; text: string }> }> = [
-        { role: 'user', content: [{ type: 'text', text: params.evidence }] },
-      ]
       const options: Record<string, unknown> = {
         provider: selection.provider,
         model: selection.model,
-        system: params.renderedTemplate,
-        messages,
+        system: params.system,
+        messages: params.messages,
         signal: controller.signal,
       }
       if (selection.reasoningEffort) options.reasoningEffort = selection.reasoningEffort
@@ -392,7 +405,7 @@ export async function* streamOptimization(
           }
           const separated = stripper.feed(text)
           if (separated.reasoning) yield { type: 'reasoning', text: separated.reasoning }
-          if (separated.content) yield { type: 'delta', text: separated.content }
+          if (separated.content) yield { type: 'text', text: separated.content }
         } else if (chunk.type === 'reasoning-delta') {
           const text = typeof chunk.text === 'string' ? chunk.text : ''
           if (!text) continue
@@ -420,41 +433,23 @@ export async function* streamOptimization(
     }
     const tail = stripper.flush()
     if (tail.reasoning) yield { type: 'reasoning', text: tail.reasoning }
-    if (tail.content) yield { type: 'delta', text: tail.content }
-    const durationMs = Date.now() - startedAt
-    if (abortCause === 'timeout') {
-      yield { type: 'error', code: ERROR_CODES.providerTimeout }
-      return
+    if (tail.content) yield { type: 'text', text: tail.content }
+    yield {
+      type: 'end',
+      finishKind,
+      usage,
+      durationMs: Date.now() - startedAt,
+      ttftMs,
+      abortCause,
     }
-    if (abortCause === 'client') {
-      yield { type: 'done', finishReason: 'aborted', stopped: true, usage, durationMs, ttftMs }
-      return
-    }
-    if (finishKind === 'error') {
-      yield { type: 'error', code: ERROR_CODES.providerError }
-      return
-    }
-    if (finishKind === 'aborted') {
-      yield { type: 'done', finishReason: 'aborted', stopped: true, usage, durationMs, ttftMs }
-      return
-    }
-    yield { type: 'done', finishReason: finishKind, stopped: false, usage, durationMs, ttftMs }
   } catch (error) {
-    const durationMs = Date.now() - startedAt
-    if (abortCause === 'timeout') {
-      yield { type: 'error', code: ERROR_CODES.providerTimeout }
-      return
+    yield {
+      type: 'failure',
+      error,
+      abortCause,
+      durationMs: Date.now() - startedAt,
+      ttftMs,
     }
-    if (abortCause === 'client') {
-      yield { type: 'done', finishReason: 'aborted', stopped: true, usage, durationMs, ttftMs }
-      return
-    }
-    if (error instanceof PromptError) {
-      yield { type: 'error', code: error.code }
-      return
-    }
-    deps.logger?.warn?.('prompt-studio: provider stream failed', error)
-    yield { type: 'error', code: ERROR_CODES.providerError }
   } finally {
     if (deadlineTimer !== undefined) clearTimeout(deadlineTimer)
     if (idleTimer !== undefined) clearTimeout(idleTimer)
@@ -462,4 +457,127 @@ export async function* streamOptimization(
     if (!controller.signal.aborted) controller.abort()
     void closeIterator(false)
   }
+}
+
+/**
+ * 调用宿主 LLM 流式生成，并产出归一化的流事件。
+ * 外部取消 → 停止并给出 done(stopped)；超时 → error(PROVIDER_TIMEOUT)；供应商错误 → error(PROVIDER_ERROR)。
+ */
+export async function* streamOptimization(
+  deps: GatewayDeps,
+  params: StreamOptimizationParams,
+): AsyncGenerator<StreamEvent, void, void> {
+  const { selection } = params
+  yield {
+    type: 'meta',
+    requestId: params.requestId,
+    mode: params.mode,
+    templateId: params.templateId,
+    provider: selection.provider,
+    model: selection.model,
+  }
+  const messages: Array<{ role: 'user'; content: Array<{ type: 'text'; text: string }> }> = [
+    { role: 'user', content: [{ type: 'text', text: params.evidence }] },
+  ]
+  let latestUsage: UsageSummary | null = null
+  for await (const event of streamHost(deps, {
+    selection,
+    system: params.renderedTemplate,
+    messages,
+    signal: params.signal,
+  })) {
+    if (event.type === 'text') {
+      yield { type: 'delta', text: event.text }
+    } else if (event.type === 'reasoning') {
+      yield { type: 'reasoning', text: event.text }
+    } else if (event.type === 'usage') {
+      latestUsage = event.usage
+      yield { type: 'usage', usage: event.usage }
+    } else if (event.type === 'end') {
+      const { finishKind, usage, durationMs, ttftMs, abortCause } = event
+      if (abortCause === 'timeout') {
+        yield { type: 'error', code: ERROR_CODES.providerTimeout }
+        return
+      }
+      if (abortCause === 'client') {
+        yield { type: 'done', finishReason: 'aborted', stopped: true, usage, durationMs, ttftMs }
+        return
+      }
+      if (finishKind === 'error') {
+        yield { type: 'error', code: ERROR_CODES.providerError }
+        return
+      }
+      if (finishKind === 'aborted') {
+        yield { type: 'done', finishReason: 'aborted', stopped: true, usage, durationMs, ttftMs }
+        return
+      }
+      yield { type: 'done', finishReason: finishKind, stopped: false, usage, durationMs, ttftMs }
+      return
+    } else {
+      const { error, abortCause, durationMs, ttftMs } = event
+      if (abortCause === 'timeout') {
+        yield { type: 'error', code: ERROR_CODES.providerTimeout }
+        return
+      }
+      if (abortCause === 'client') {
+        yield { type: 'done', finishReason: 'aborted', stopped: true, usage: latestUsage, durationMs, ttftMs }
+        return
+      }
+      if (error instanceof PromptError) {
+        yield { type: 'error', code: error.code }
+        return
+      }
+      deps.logger?.warn?.('prompt-studio: provider stream failed', error)
+      yield { type: 'error', code: ERROR_CODES.providerError }
+      return
+    }
+  }
+}
+
+export type CompletionParams = {
+  selection: GatewaySelection
+  system: string
+  messages: Array<{ role: 'user' | 'assistant'; content: Array<{ type: 'text'; text: string }> }>
+  signal?: AbortSignal
+}
+
+export type CompletionResult = {
+  content: string
+  usage: UsageSummary | null
+  durationMs: number
+  finishReason: string
+}
+
+/**
+ * 非流式收集一次完整补全（评估裁判调用）：复用首字/空闲/总超时与 ThinkStripper 剥离，
+ * 只返回正文与用量，不向浏览器暴露供应商原始错误。
+ */
+export async function collectCompletion(deps: GatewayDeps, params: CompletionParams): Promise<CompletionResult> {
+  let content = ''
+  let usage: UsageSummary | null = null
+  for await (const event of streamHost(deps, {
+    selection: params.selection,
+    system: params.system,
+    messages: params.messages,
+    signal: params.signal,
+  })) {
+    if (event.type === 'text') {
+      content += event.text
+    } else if (event.type === 'usage') {
+      usage = event.usage
+    } else if (event.type === 'end') {
+      if (event.abortCause === 'timeout') throw new PromptError(ERROR_CODES.providerTimeout, 504)
+      if (event.abortCause === 'client') throw new PromptError(ERROR_CODES.providerAborted, 499)
+      if (event.finishKind === 'error') throw new PromptError(ERROR_CODES.providerError, 502)
+      return { content, usage, durationMs: event.durationMs, finishReason: event.finishKind }
+    } else if (event.type === 'failure') {
+      const { error, abortCause } = event
+      if (error instanceof PromptError) throw error
+      if (abortCause === 'timeout') throw new PromptError(ERROR_CODES.providerTimeout, 504)
+      if (abortCause === 'client') throw new PromptError(ERROR_CODES.providerAborted, 499)
+      deps.logger?.warn?.('prompt-studio: judge completion failed', error)
+      throw new PromptError(ERROR_CODES.providerError, 502)
+    }
+  }
+  throw new PromptError(ERROR_CODES.providerError, 502)
 }

@@ -6,7 +6,8 @@ import { build } from 'esbuild'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const outdir = path.join(root, 'dist')
 const manifest = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
-const limit = 256 * 1024
+// 双层评估引擎与评估面板进入双端产物后，预算从 256 KiB 调整为 384 KiB；仍为双端合计硬上限。
+const limit = 384 * 1024
 
 const productionDependencies = Object.keys(manifest.dependencies ?? {})
 if (productionDependencies.length > 0) {
@@ -65,5 +66,5 @@ const sizes = await Promise.all(
 const total = sizes.reduce((sum, item) => sum + item.bytes, 0)
 for (const item of sizes) console.log(`${item.file}: ${item.bytes} bytes`)
 console.log(`dist total: ${total} / ${limit} bytes`)
-if (total > limit) throw new Error(`双端产物超过 256 KiB: ${total} > ${limit}`)
+if (total > limit) throw new Error(`双端产物超过 384 KiB: ${total} > ${limit}`)
 console.log(`production dependencies: ${productionDependencies.length}`)

@@ -14,8 +14,8 @@ import {
   redact,
   sidebarEntryExpression,
   sleep,
-  startIsolatedHost,
   waitForValue,
+  withIsolatedHost,
 } from './lib/host-session.mjs'
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -27,7 +27,6 @@ const outPath = stdoutMode ? null : resolve(repository, outArg)
 const artifactRoot = join(repository, 'dist')
 const sha256 = (value) => createHash('sha256').update(value).digest('hex')
 
-let session
 let exitCode = 0
 const report = {
   schemaVersion: 1,
@@ -58,49 +57,51 @@ try {
   report.tree = gitState.tree
   report.worktreeDirty = gitState.worktreeDirty
 
-  session = await startIsolatedHost({ repository, prefix: 'po-host-', buildFirst: true, captureConsole: true })
-  report.hostVersion = session.dshVersion
+  await withIsolatedHost(
+    { repository, prefix: 'po-host-', buildFirst: true, captureConsole: true },
+    async (session) => {
+      report.hostVersion = session.dshVersion
 
-  const [serverBundle, clientBundle, manifestText] = await Promise.all([
-    readFile(join(artifactRoot, 'index.js')),
-    readFile(join(artifactRoot, 'client.js')),
-    readFile(join(repository, 'package.json'), 'utf8'),
-  ])
-  const manifest = JSON.parse(manifestText)
-  const externalImports = findExternalSpecifiers(clientBundle.toString('utf8'))
-  report.artifact = {
-    bytes: { server: serverBundle.byteLength, client: clientBundle.byteLength },
-    totalBytes: serverBundle.byteLength + clientBundle.byteLength,
-    sha256: { server: sha256(serverBundle), client: sha256(clientBundle) },
-    clientExternalImports: externalImports,
-    clientInject: manifest.dsh.client.inject,
-    productionDependencies: Object.keys(manifest.dependencies ?? {}).length,
-  }
-  report.install = {
-    source: 'pnpm pack tarball',
-    defaultProfile: 'web',
-    dependencySpec: 'file:<scratch>/dsh-prompt-optimize.tgz',
-    installedFromTarball:
-      session.profilePackage.dependencies['@free5394/dsh-prompt-optimize']?.includes('dsh-prompt-optimize.tgz'),
-    bundles: session.profilePackage.dsh.profile.bundles,
-  }
+      const [serverBundle, clientBundle, manifestText] = await Promise.all([
+        readFile(join(artifactRoot, 'index.js')),
+        readFile(join(artifactRoot, 'client.js')),
+        readFile(join(repository, 'package.json'), 'utf8'),
+      ])
+      const manifest = JSON.parse(manifestText)
+      const externalImports = findExternalSpecifiers(clientBundle.toString('utf8'))
+      report.artifact = {
+        bytes: { server: serverBundle.byteLength, client: clientBundle.byteLength },
+        totalBytes: serverBundle.byteLength + clientBundle.byteLength,
+        sha256: { server: sha256(serverBundle), client: sha256(clientBundle) },
+        clientExternalImports: externalImports,
+        clientInject: manifest.dsh.client.inject,
+        productionDependencies: Object.keys(manifest.dependencies ?? {}).length,
+      }
+      report.install = {
+        source: 'pnpm pack tarball',
+        defaultProfile: 'web',
+        dependencySpec: 'file:<scratch>/dsh-prompt-optimize.tgz',
+        installedFromTarball:
+          session.profilePackage.dependencies['@free5394/dsh-prompt-optimize']?.includes('dsh-prompt-optimize.tgz'),
+        bundles: session.profilePackage.dsh.profile.bundles,
+      }
 
-  await session.cdp.send('Page.navigate', { url: session.entry })
-  await waitForValue(
-    () => session.evaluate('document.readyState'),
-    (value) => value === 'complete',
-    '真实宿主页面加载',
-  )
-  await dismissHostOverlays((expression) => session.evaluate(expression))
-  const sidebar = await waitForValue(
-    () => session.evaluate(sidebarEntryExpression()),
-    (value) => value.found,
-    'sidebar.panellist 入口出现',
-  )
-  await session.evaluate(sidebarEntryExpression({ click: true }))
-  const main = await waitForValue(
-    () =>
-      session.evaluate(`(() => {
+      await session.cdp.send('Page.navigate', { url: session.entry })
+      await waitForValue(
+        () => session.evaluate('document.readyState'),
+        (value) => value === 'complete',
+        '真实宿主页面加载',
+      )
+      await dismissHostOverlays((expression) => session.evaluate(expression))
+      const sidebar = await waitForValue(
+        () => session.evaluate(sidebarEntryExpression()),
+        (value) => value.found,
+        'sidebar.panellist 入口出现',
+      )
+      await session.evaluate(sidebarEntryExpression({ click: true }))
+      const main = await waitForValue(
+        () =>
+          session.evaluate(`(() => {
         const root = document.querySelector('.po-root')
         return {
           found: Boolean(root),
@@ -110,14 +111,14 @@ try {
           hasCatalogErrorBanner: Boolean(root?.querySelector('.po-banner-warn')),
         }
       })()`),
-    (value) => value.found,
-    'main 面板挂载',
-  )
-  await sleep(600)
-  const bannerAfterWait = await session.evaluate(`Boolean(document.querySelector('.po-root .po-banner-warn'))`)
-  main.hasCatalogErrorBanner = bannerAfterWait
+        (value) => value.found,
+        'main 面板挂载',
+      )
+      await sleep(600)
+      const bannerAfterWait = await session.evaluate(`Boolean(document.querySelector('.po-root .po-banner-warn'))`)
+      main.hasCatalogErrorBanner = bannerAfterWait
 
-  const runtime = await session.evaluate(`({
+      const runtime = await session.evaluate(`({
     language: document.documentElement.lang,
     title: document.title,
     transportGlobal: typeof globalThis.__DSH_TRANSPORT__,
@@ -127,79 +128,76 @@ try {
       .map((name) => new URL(name).pathname),
     moduleLoaderKeys: Object.keys(globalThis.__ModuleLoader__ ?? {}).sort(),
   })`)
-  const sidebarAfter = await session.evaluate(sidebarEntryExpression())
+      const sidebarAfter = await session.evaluate(sidebarEntryExpression())
 
-  // 在真实宿主下验证未鉴权访问 /api/prompt-studio/stream 被 Fail-closed 拒绝（401）。
-  const unauthResponse = await fetch(new URL('/api/prompt-studio/stream', session.origin), {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', origin: session.origin },
-    body: JSON.stringify({ input: 'probe' }),
-    signal: AbortSignal.timeout(5000),
-  })
-  report.streamAuthCheck = {
-    path: '/api/prompt-studio/stream',
-    unauthenticatedStatus: unauthResponse.status,
-  }
+      // 在真实宿主下验证未鉴权访问 /api/prompt-studio/stream 被 Fail-closed 拒绝（401）。
+      const unauthResponse = await fetch(new URL('/api/prompt-studio/stream', session.origin), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: session.origin },
+        body: JSON.stringify({ input: 'probe' }),
+        signal: AbortSignal.timeout(5000),
+      })
+      report.streamAuthCheck = {
+        path: '/api/prompt-studio/stream',
+        unauthenticatedStatus: unauthResponse.status,
+      }
 
-  const { stdout: serverStdout, stderr: serverStderr } = session.getServerLogs()
-  const consoleText = session.consoleEvents.map((event) => event.text).join('\n')
-  const serverText = `${serverStdout}\n${serverStderr}`
-  const crashPattern = /slot entry crashed/i
-  const versionPattern = /incompatible-version/i
-  const errorEvents = session.consoleEvents.filter((event) => event.type === 'error' || event.kind === 'exception')
+      const { stdout: serverStdout, stderr: serverStderr } = session.getServerLogs()
+      const consoleText = session.consoleEvents.map((event) => event.text).join('\n')
+      const serverText = `${serverStdout}\n${serverStderr}`
+      const crashPattern = /slot entry crashed/i
+      const versionPattern = /incompatible-version/i
+      const errorEvents = session.consoleEvents.filter((event) => event.type === 'error' || event.kind === 'exception')
 
-  report.console = {
-    totalEvents: session.consoleEvents.length,
-    errorEvents: errorEvents.length,
-    slotEntryCrashed: session.consoleEvents.filter((event) => crashPattern.test(event.text)).length,
-    incompatibleVersion: session.consoleEvents.filter((event) => versionPattern.test(event.text)).length,
-    errors: errorEvents.slice(0, 20).map((event) => ({
-      kind: event.kind,
-      type: event.type,
-      text: redact(event.text).slice(0, 1000),
-    })),
-  }
-  report.server = {
-    origin: session.origin,
-    slotEntryCrashed: (serverText.match(crashPattern) ?? []).length,
-    incompatibleVersion: (serverText.match(versionPattern) ?? []).length,
-    stderrLines: serverStderr.split(/\r?\n/).filter(Boolean).length,
-  }
-  report.checks = {
-    isolatedProfileLoadedPackedPlugin:
-      Boolean(report.install.installedFromTarball) && report.install.bundles.includes('@free5394/dsh-prompt-optimize'),
-    sidebarPanelEntryMounted: sidebar.found && sidebarAfter.found,
-    mainPanelMountedAfterSidebarClick: main.found,
-    mainPanelContentRendered: Boolean(main.brandTitle && main.inputFound && main.privacyNote),
-    catalogLoadedWithoutError: main.hasCatalogErrorBanner === false,
-    zeroConsoleErrors: report.console.errorEvents === 0,
-    zeroSlotEntryCrashed: !crashPattern.test(consoleText) && !crashPattern.test(serverText),
-    zeroIncompatibleVersion: !versionPattern.test(consoleText) && !versionPattern.test(serverText),
-    clientUsesOnlyReactExternal: externalImports.length === 1 && externalImports[0] === 'react',
-    streamRouteUnauthenticatedRejected: unauthResponse.status === 401,
-  }
-  report.slots = { sidebar, sidebarAfterClick: sidebarAfter, main }
-  report.runtimeFacts = runtime
+      report.console = {
+        totalEvents: session.consoleEvents.length,
+        errorEvents: errorEvents.length,
+        slotEntryCrashed: session.consoleEvents.filter((event) => crashPattern.test(event.text)).length,
+        incompatibleVersion: session.consoleEvents.filter((event) => versionPattern.test(event.text)).length,
+        errors: errorEvents.slice(0, 20).map((event) => ({
+          kind: event.kind,
+          type: event.type,
+          text: redact(event.text).slice(0, 1000),
+        })),
+      }
+      report.server = {
+        origin: session.origin,
+        slotEntryCrashed: (serverText.match(crashPattern) ?? []).length,
+        incompatibleVersion: (serverText.match(versionPattern) ?? []).length,
+        stderrLines: serverStderr.split(/\r?\n/).filter(Boolean).length,
+      }
+      report.checks = {
+        isolatedProfileLoadedPackedPlugin:
+          Boolean(report.install.installedFromTarball) &&
+          report.install.bundles.includes('@free5394/dsh-prompt-optimize'),
+        sidebarPanelEntryMounted: sidebar.found && sidebarAfter.found,
+        mainPanelMountedAfterSidebarClick: main.found,
+        mainPanelContentRendered: Boolean(main.brandTitle && main.inputFound && main.privacyNote),
+        catalogLoadedWithoutError: main.hasCatalogErrorBanner === false,
+        zeroConsoleErrors: report.console.errorEvents === 0,
+        zeroSlotEntryCrashed: !crashPattern.test(consoleText) && !crashPattern.test(serverText),
+        zeroIncompatibleVersion: !versionPattern.test(consoleText) && !versionPattern.test(serverText),
+        clientUsesOnlyReactExternal: externalImports.length === 1 && externalImports[0] === 'react',
+        streamRouteUnauthenticatedRejected: unauthResponse.status === 401,
+      }
+      report.slots = { sidebar, sidebarAfterClick: sidebarAfter, main }
+      report.runtimeFacts = runtime
 
-  for (const [name, passed] of Object.entries(report.checks)) {
-    if (!passed) {
-      report.failedChecks = [...(report.failedChecks ?? []), name]
-      exitCode = 1
-    }
-  }
+      for (const [name, passed] of Object.entries(report.checks)) {
+        if (!passed) {
+          report.failedChecks = [...(report.failedChecks ?? []), name]
+          exitCode = 1
+        }
+      }
+      return report
+    },
+  )
 } catch (error) {
   report.error = redact(error instanceof Error ? error.message : String(error))
+  report.cleanup = error?.cleanup ?? 'failed: 宿主未启动或清理失败'
   if (process.env.PO_VERIFY_DEBUG) console.error(error)
   exitCode = 1
 } finally {
-  if (session) {
-    try {
-      report.cleanup = await session.close()
-    } catch (error) {
-      report.cleanup = `failed: ${error instanceof Error ? error.name : 'unknown'}`
-      exitCode = 1
-    }
-  }
   if (stdoutMode) {
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`)
   } else {

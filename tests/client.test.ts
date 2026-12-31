@@ -22,7 +22,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const translateZh = createTranslate('zh')
 const translateEn = createTranslate('en')
 
-test('工作台初始态按原型呈现完整表单，不含虚假预检与快照文案', () => {
+test('工作台初始态按原型呈现完整表单，静态预检为真实空态且评估页签可切换', () => {
   const markup = renderToStaticMarkup(React.createElement(PromptStudioPage, { t: translateZh }))
   assert.match(markup, /<main class="po-root" lang="zh-CN">/)
   assert.ok(markup.includes(zh.panelTitle))
@@ -35,17 +35,27 @@ test('工作台初始态按原型呈现完整表单，不含虚假预检与快�
   assert.ok(markup.includes(zh.inputLabel))
   assert.ok(!markup.includes('{count}'))
   assert.ok(!markup.includes('{max}'))
-  assert.ok(!markup.includes('Layer 1'))
-  assert.ok(!markup.includes('结构良好'))
+  assert.ok(markup.includes('Layer 1 · 静态预检'))
+  assert.ok(markup.includes(zh.precheckIdle))
+  assert.ok(!markup.includes(zh.precheckStructureOk))
   assert.ok(!markup.includes('已冻结快照'))
   assert.ok(!markup.includes('>恢复<'))
-  assert.match(markup, /<textarea id="po-input"/)
+  assert.match(markup, /<textarea id="po-input" data-testid="input-textarea"/)
+  assert.match(markup, /data-testid="input-precheck"/)
+  assert.match(markup, /data-testid="input-evaluate"/)
   assert.match(markup, /class="po-seg" role="group"/)
   assert.match(markup, /aria-pressed="true"/)
   assert.match(markup, /0 \/ 20,000 字/)
   assert.match(markup, /最多 20,000 字/)
-  assert.match(markup, /class="po-btn po-btn-lg po-btn-primary" disabled="">开始优化/)
-  assert.match(markup, /<button type="button" role="tab" aria-selected="false" disabled="" title="后续版本提供"/)
+  assert.match(markup, /class="po-btn po-btn-lg po-btn-primary" data-testid="input-start" disabled="">开始优化/)
+  assert.match(
+    markup,
+    /<button type="button" role="tab" aria-selected="false" aria-controls="po-result-panel" class="po-tab" data-testid="tab-evaluate"><span class="po-tabnum">2<\/span>评估报告/,
+  )
+  assert.match(
+    markup,
+    /<button type="button" role="tab" aria-selected="false" disabled="" title="后续版本提供" class="po-tab po-planned" data-testid="tab-compare"/,
+  )
   assert.match(markup, /<nav class="po-bottomnav" aria-label="底部导航">/)
   // 隐藏态 Toast 不得常驻「已复制」文本，避免屏幕阅读器误读
   assert.match(markup, /<div class="po-toast" role="status" aria-live="polite"><\/div>/)

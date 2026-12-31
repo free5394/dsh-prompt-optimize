@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-31T12:04:21.034Z",
+  "script": "scripts/capture-eval.mjs",
+  "command": "pnpm capture:eval",
+  "commit": "7ab2b83c00fef1c4afea010fbb34b46eabb4c8b73d6c478a7319975df66fe288",
+  "tree": "a06600012b4b780e991e062d3e78606de61da0bb8b76aa1de0454ca24620d3ff",
+  "worktreeDirty": false,
+  "hostVersion": "0.3.0-rc.5",
+  "runtime": "Web（独立临时 DSH_HOME + 打包产物 + 本地 mock OpenAI 兼容端点）",
+  "modelBackend": "本地 mock SSE（OpenAI chat/completions；不发真实模型请求）",
+  "testedDesktop": false,
+  "desktopReason": "当前环境未安装 Desktop 宿主；只验证标准 Web profile。",
+  "screenshots": [
+    {
+      "name": "eval-empty-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "precheck-dark-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": true,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "precheck-light-390.png",
+      "width": 390,
+      "height": 1221,
+      "dark": false,
+      "fullPage": true,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "precheck-dark-390.png",
+      "width": 390,
+      "height": 1221,
+      "dark": true,
+      "fullPage": true,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "eval-complete-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "eval-complete-dark-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": true,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "eval-complete-light-390.png",
+      "width": 390,
+      "height": 1601,
+      "dark": false,
+      "fullPage": true,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "eval-complete-dark-390.png",
+      "width": 390,
+      "height": 1601,
+      "dark": true,
+      "fullPage": true,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "eval-result-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "eval-degraded-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    }
+  ],
+  "horizontalOverflow390": [],
+  "consoleErrorCount": 0,
+  "consoleErrors": [],
+  "scriptErrors": []
+}

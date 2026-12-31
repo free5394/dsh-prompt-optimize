@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-30T14:30:20.877Z",
+  "generatedAt": "2026-12-31T12:04:52.634Z",
   "script": "scripts/capture-host-chain.mjs",
   "command": "pnpm run capture:host:chain",
-  "commit": "324ef0e2851ecefd7fae0bff9c5d5fa3e29da7c4b5da2fb9f174d4f98bb20e4d",
-  "tree": "d92720c41354571aad42b492e77ad50525c28690139bf92af7c363c3c30da625",
+  "commit": "7ab2b83c00fef1c4afea010fbb34b46eabb4c8b73d6c478a7319975df66fe288",
+  "tree": "a06600012b4b780e991e062d3e78606de61da0bb8b76aa1de0454ca24620d3ff",
   "worktreeDirty": false,
   "hostVersion": "0.3.0-rc.5",
   "runtime": "Web（独立临时 DSH_HOME + 打包产物 + 本地 mock SSE 模型后端）",
@@ -79,7 +79,7 @@
     {
       "name": "result-light-390.png",
       "width": 390,
-      "height": 844,
+      "height": 1192,
       "dark": false,
       "fullPage": true,
       "horizontalOverflow": false
@@ -87,7 +87,7 @@
     {
       "name": "result-dark-390.png",
       "width": 390,
-      "height": 844,
+      "height": 1192,
       "dark": true,
       "fullPage": true,
       "horizontalOverflow": false

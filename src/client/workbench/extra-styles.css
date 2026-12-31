@@ -950,3 +950,307 @@
   line-height: 1.4;
   color: var(--dsw-alias-label-tertiary);
 }
+
+/* ---------- 评估报告（原型 15 冻结样式表「评估报告」区块，切片之外按 po- 前缀补齐） ---------- */
+.po-evalpane {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.po-evalbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  font-size: var(--ps-text-sm);
+  color: var(--dsw-alias-label-secondary);
+}
+.po-evalbar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.po-evalbar select,
+.po-evalselect {
+  height: 28px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  padding: 0 4px;
+  font-size: var(--ps-text-sm);
+  max-width: 100%;
+}
+.po-evalnote {
+  font-size: var(--ps-text-xs);
+  color: var(--dsw-alias-label-tertiary);
+}
+.po-evalinputs {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.po-evalfield {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: var(--ps-text-xs);
+  color: var(--dsw-alias-label-tertiary);
+}
+.po-evalfield textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-1);
+  padding: 7px 9px;
+  font-size: var(--ps-text-sm);
+  line-height: 1.5;
+  color: var(--dsw-alias-label-primary);
+}
+.po-evalactions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 10px 0 4px;
+}
+.po-evalbanner {
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+.po-evalempty {
+  border: 1px dashed var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  padding: 18px 14px;
+  margin: 10px 0;
+  text-align: center;
+  background: var(--dsw-alias-bg-layer-1);
+}
+.po-evalemptytitle {
+  margin: 0 0 4px;
+  font-size: var(--ps-text-sm);
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+.po-evalemptysub {
+  margin: 0;
+  font-size: var(--ps-text-xs);
+  color: var(--dsw-alias-label-tertiary);
+}
+.po-scorecard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin: 10px 0 12px;
+}
+.po-score-ring {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: conic-gradient(var(--dsw-alias-state-success-primary) 0 84%, var(--dsw-alias-border-l2) 84% 100%);
+}
+.po-score-ring > span {
+  display: grid;
+  place-items: center;
+  width: 70px;
+  height: 70px;
+  border-radius: 50%;
+  background: var(--dsw-alias-bg-layer-2);
+  font-size: 22px;
+  font-weight: 700;
+}
+.po-score-ring small {
+  font-size: 10px;
+  color: var(--dsw-alias-label-tertiary);
+  font-weight: 400;
+}
+.po-score-ring.po-is-partial {
+  background: conic-gradient(var(--dsw-alias-border-l2) 0 100%);
+}
+.po-score-ring.po-is-partial > span {
+  font-size: 16px;
+}
+.po-scorelabel {
+  font-size: var(--ps-text-xs);
+  color: var(--dsw-alias-label-tertiary);
+  letter-spacing: 0.08em;
+}
+.po-scorestatus {
+  font-size: var(--ps-text-md);
+  font-weight: 600;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.po-scoremeta {
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--ps-text-xs);
+}
+.po-dims {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.po-dimrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--ps-text-sm);
+}
+.po-dimname {
+  width: 64px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--ps-text-sm);
+}
+.po-dimbar {
+  flex: 1;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--dsw-alias-border-l1);
+  overflow: hidden;
+}
+.po-dimbar i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--dsw-alias-state-business-primary);
+}
+.po-dimval {
+  width: 30px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.po-dimrow.po-is-pending .po-dimval {
+  width: auto;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--ps-text-xs);
+}
+.po-dimrow.po-is-pending .po-dimbar {
+  opacity: 0.35;
+}
+.po-advice {
+  margin-top: 12px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+  padding-top: 10px;
+}
+.po-advicehead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--ps-text-sm);
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.po-advicelist {
+  margin: 0;
+  padding-left: 18px;
+  font-size: var(--ps-text-sm);
+  color: var(--dsw-alias-label-secondary);
+}
+.po-advicelist li {
+  margin-bottom: 4px;
+}
+.po-adviceempty {
+  margin: 0;
+  font-size: var(--ps-text-xs);
+  color: var(--dsw-alias-label-tertiary);
+}
+.po-evalevidence,
+.po-evalraw {
+  margin-top: 10px;
+}
+.po-evidencelist {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: var(--ps-text-sm);
+}
+.po-evidencelist li {
+  color: var(--dsw-alias-label-primary);
+}
+.po-evidencequote {
+  margin: 4px 0;
+  padding: 4px 8px;
+  border-left: 2px solid var(--dsw-alias-border-l2);
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--ps-text-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.po-evidencerationale {
+  margin: 0;
+  font-size: var(--ps-text-xs);
+  color: var(--dsw-alias-label-tertiary);
+}
+.po-evalrawpre {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-1);
+  font-family: var(--ps-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 220px;
+  overflow: auto;
+}
+.po-evaldiagactions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+.po-precheck-eval {
+  margin-top: 12px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+}
+.po-constraintbanner {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 4px;
+}
+.po-constrainthead {
+  font-weight: 600;
+}
+.po-constraintlist {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  font-size: var(--ps-text-xs);
+}
+.po-constraintkind {
+  font-weight: 600;
+}
+.po-constraintlist code {
+  font-family: var(--ps-mono);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 520px) {
+  .po-evalbar {
+    gap: 6px;
+  }
+  .po-score-ring {
+    width: 74px;
+    height: 74px;
+  }
+  .po-score-ring > span {
+    width: 58px;
+    height: 58px;
+    font-size: 18px;
+  }
+}

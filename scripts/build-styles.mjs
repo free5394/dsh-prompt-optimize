@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { format, resolveConfig } from 'prettier'
+import { transform as minifyCss } from 'esbuild'
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const from = (relative) => join(repository, relative)
@@ -17,7 +18,7 @@ const rawWorkbench = src.slice(startIdx, endIdx)
 
 // 裁剪当前未交付功能的死 CSS 规则，保持样式表紧凑。
 // 版本链、来源徽标、内联微调、流式正文、迭代模板行与计数徽标已按冻结原型对齐，对应规则不再裁剪。
-const deadSelectorPattern = /\.(?:fieldrow|fieldlabel|fieldhint|textbtn|microline|precheck)\b/
+const deadSelectorPattern = /\.(?:fieldrow|fieldlabel|fieldhint|textbtn|microline)\b/
 const workbench = rawWorkbench.filter((line) => {
   const idx = line.indexOf('{')
   if (idx === -1) return true
@@ -185,6 +186,8 @@ css = css.replace(
   /\.po-root\[lang="en-US"\] \.po-controlbar \.po-opt-template-btn \{ min-width: \d+px; \}/g,
   '.po-root[lang="en-US"] .po-controlbar .po-opt-template-btn { min-width: 210px; }',
 )
+// 评估面板样式进入产物后对整表做 CSS 压缩，控制生成物体积；生成物仍按仓库格式重新排版。
+css = (await minifyCss(css, { loader: 'css', minify: true })).code
 const ts = `/* GENERATED — 由 scripts/build-styles.mjs 从 docs/dev/prototype-15/src/styles.css 与 src/client/workbench/extra-styles.css 生成，请勿直接编辑。 */\n/** 工作台样式：仅使用宿主导出的 --dsw-alias-* 令牌与本地刻度；所有类名以 po- 前缀隔离。 */\nexport const styles = ${JSON.stringify(css)}\n`
 const outFile = from('src/client/styles.ts')
 // 生成物按仓库 prettier 规则排版：避免 build:styles 刚写完、format --check 就失败。

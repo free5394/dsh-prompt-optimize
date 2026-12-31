@@ -3,8 +3,10 @@ import { INPUT_LIMITS } from '../../shared/contract.ts'
 import { localize, type TemplateVariableMeta } from '../../shared/template-meta.ts'
 import { activeVersion, type WorkbenchState } from '../../core/state/workbench.ts'
 import { isEdited } from '../../core/state/versions.ts'
+import type { StaticCheckResult } from '../../core/static/precheck.ts'
 import type { Translate } from '../locales.ts'
 import { Button, Collapsible, Panel, PanelHead } from '../primitives/index.ts'
+import { PrecheckRow } from './PrecheckRow.ts'
 
 export type InputPaneProps = {
   t: Translate
@@ -17,6 +19,7 @@ export type InputPaneProps = {
   focusTooLong: boolean
   startable: boolean
   samplePills: ReactNode
+  precheck: StaticCheckResult
   onInputChange: (input: string) => void
   onVariableChange: (name: string, value: string) => void
   onFocusBriefChange: (focusBrief: string) => void
@@ -24,6 +27,7 @@ export type InputPaneProps = {
   onClear: () => void
   onStart: () => void
   onStop: () => void
+  onEvaluateOnly: () => void
 }
 
 /** 左栏输入区：原始提示词、零 Token 示例、变量与聚焦说明折叠区及主操作行。 */
@@ -38,6 +42,7 @@ export function InputPane({
   focusTooLong,
   startable,
   samplePills,
+  precheck,
   onInputChange,
   onVariableChange,
   onFocusBriefChange,
@@ -45,6 +50,7 @@ export function InputPane({
   onClear,
   onStart,
   onStop,
+  onEvaluateOnly,
 }: InputPaneProps): ReactNode {
   const handleInputKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>): void => {
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
@@ -97,6 +103,7 @@ export function InputPane({
         { className: overLimit ? 'po-textarea-shell po-is-over' : 'po-textarea-shell' },
         h('textarea', {
           id: 'po-input',
+          'data-testid': 'input-textarea',
           value: state.input,
           rows: 8,
           spellCheck: false,
@@ -177,6 +184,7 @@ export function InputPane({
             )
           : null,
       ),
+      h(PrecheckRow, { t, precheck, testId: 'input-precheck' }),
       h(
         'div',
         { className: 'po-actionrow' },
@@ -188,13 +196,23 @@ export function InputPane({
             size: running ? 'default' : 'lg',
             onClick: running ? onStop : onStart,
             disabled: !running && !startable,
+            testId: running ? 'input-stop' : 'input-start',
           },
           running ? t('stop') : t('submit'),
           running ? null : h('span', { className: 'po-kbd' }, 'Ctrl ↵'),
         ),
         running
           ? null
-          : h(Button, { variant: 'ghost', planned: true, disabled: true, title: t('plannedHint') }, t('evaluateOnly')),
+          : h(
+              Button,
+              {
+                variant: 'ghost',
+                onClick: onEvaluateOnly,
+                disabled: state.input.trim().length === 0,
+                testId: 'input-evaluate',
+              },
+              t('evaluateOnly'),
+            ),
         h('span', { className: 'po-hint' }, runHint),
       ),
     ),

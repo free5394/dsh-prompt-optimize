@@ -105,6 +105,7 @@ export class HistoryService {
   private readonly options: HistoryServiceOptions
   private readonly maxChains: number
   private readonly memoryChains = new Map<string, VersionChain>()
+  private readonly memoryEvaluations = new Map<string, EvaluationRecord>()
   private queueTail: Promise<unknown> = Promise.resolve()
   private openPromise: Promise<OpenTables> | null = null
   private tables: OpenTables | null = null
@@ -130,6 +131,7 @@ export class HistoryService {
       if (!this.hasStorage()) throw new HistoryError('unavailable', '历史存储暂不可用。')
       const tables = await this.ensureOpen()
       if (this.memoryChains.size > 0) this.memoryChains.clear()
+      if (this.memoryEvaluations.size > 0) this.memoryEvaluations.clear()
       return this.readSnapshot(tables)
     })
   }
@@ -153,8 +155,37 @@ export class HistoryService {
       // 先持久化成功再清空遗留隐私内存，防止未先调 list() 即切回隐私态时旧记录残留。
       await tables.chains.put(chain.id, chain)
       this.memoryChains.clear()
+      this.memoryEvaluations.clear()
       await this.prunePersisted(tables)
       return chain
+    })
+  }
+
+  /**
+   * 保存评估记录：隐私模式只写内存，持久模式要求所属版本链已存在；
+   * 记录校验失败或版本链缺失时返回 invalid 错误，由调用方降级为不持久化。
+   */
+  async saveEvaluation(input: unknown): Promise<EvaluationRecord> {
+    let record: EvaluationRecord
+    try {
+      record = evaluationRecordSchema.parse(input)
+    } catch (error) {
+      throw new HistoryError('invalid', messageOf(error, '评估记录格式无效。'), { cause: error })
+    }
+    return this.run(async () => {
+      if (!this.options.isPersistEnabled()) {
+        this.memoryEvaluations.delete(record.id)
+        this.memoryEvaluations.set(record.id, record)
+        this.pruneMemory()
+        return record
+      }
+      const tables = await this.ensureOpen()
+      if (tables.chains.get(record.chainId) === undefined) {
+        throw new HistoryError('invalid', '评估记录所属版本链不存在。')
+      }
+      await tables.evaluations.put(record.id, record)
+      this.memoryEvaluations.clear()
+      return record
     })
   }
 
@@ -165,7 +196,11 @@ export class HistoryService {
     }
     return this.run(async () => {
       if (!this.options.isPersistEnabled()) {
-        return this.memoryChains.delete(id)
+        const existed = this.memoryChains.delete(id)
+        for (const [key, evaluation] of this.memoryEvaluations) {
+          if (evaluation.chainId === id) this.memoryEvaluations.delete(key)
+        }
+        return existed
       }
       const tables = await this.ensureOpen()
       const existed = tables.chains.get(id) !== undefined
@@ -182,6 +217,7 @@ export class HistoryService {
       if (!this.options.isPersistEnabled()) {
         const count = this.memoryChains.size
         this.memoryChains.clear()
+        this.memoryEvaluations.clear()
         return count
       }
       const tables = await this.ensureOpen()
@@ -190,6 +226,7 @@ export class HistoryService {
       const evaluationKeys = this.entries(tables.evaluations).map(([key]) => key)
       await this.deleteKeys(tables.evaluations, evaluationKeys)
       this.memoryChains.clear()
+      this.memoryEvaluations.clear()
       return chainKeys.length
     })
   }
@@ -285,7 +322,11 @@ export class HistoryService {
     const chains = [...this.memoryChains.values()].toSorted(
       (left, right) => right.updatedAt - left.updatedAt || left.id.localeCompare(right.id),
     )
-    return { chains, evaluations: [], skippedCorrupted: 0 }
+    const visibleChainIds = new Set(chains.map((chain) => chain.id))
+    const evaluations = [...this.memoryEvaluations.values()]
+      .filter((evaluation) => visibleChainIds.has(evaluation.chainId))
+      .toSorted((left, right) => right.createdAt - left.createdAt || left.id.localeCompare(right.id))
+    return { chains, evaluations, skippedCorrupted: 0 }
   }
 
   private readSnapshot(tables: OpenTables): HistorySnapshot {
@@ -340,6 +381,9 @@ export class HistoryService {
       const chain = ordered[index]
       if (!chain) continue
       this.memoryChains.delete(chain.id)
+      for (const [key, evaluation] of this.memoryEvaluations) {
+        if (evaluation.chainId === chain.id) this.memoryEvaluations.delete(key)
+      }
       this.warn(`隐私模式内存历史超过上限 ${this.maxChains}，已淘汰最久未活跃记录 ${chain.id}。`)
     }
   }

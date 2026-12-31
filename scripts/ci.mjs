@@ -16,7 +16,11 @@ export const CI_STEPS = [
   'check:host-deps',
   'check:locale',
   'verify:prototype',
+  'verify:agpl',
 ]
+
+/** 快速反馈回路：只跑格式化、静态检查、类型检查与单元测试，不含打包与原型/样式校验。 */
+export const CI_FAST_STEPS = ['format', 'lint', 'typecheck', 'test']
 
 /** 从起始目录向上找到可复用的 node_modules/.bin；git worktree 通常没有自己的依赖目录。 */
 export function findToolBin(start = root) {
@@ -44,6 +48,8 @@ export function ciEnvironment(source = process.env, start = root) {
 }
 
 function runCi() {
+  const fast = process.argv.includes('--fast')
+  const steps = fast ? CI_FAST_STEPS : CI_STEPS
   const toolBin = findToolBin(root)
   const hasPrettier =
     toolBin && ['prettier', 'prettier.cmd', 'prettier.exe'].some((name) => existsSync(path.join(toolBin, name)))
@@ -55,7 +61,7 @@ function runCi() {
   }
   const pnpm = resolvePnpm()
   const environment = ciEnvironment(process.env)
-  for (const step of CI_STEPS) {
+  for (const step of steps) {
     const result = spawnSync(pnpm.command, [...pnpm.prefix, 'run', step], {
       cwd: root,
       env: environment,

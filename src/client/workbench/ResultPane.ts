@@ -3,6 +3,7 @@ import { MAX_CHAIN_VERSIONS, type PromptErrorCode } from '../../shared/contract.
 import type { TemplateMeta } from '../../shared/template-meta.ts'
 import { activeVersion, canStartIteration, isChainAtCap, type WorkbenchState } from '../../core/state/workbench.ts'
 import { effectiveContent, isEdited, type DiffBase, type VersionNode } from '../../core/state/versions.ts'
+import type { ConstraintItem } from '../../core/static/constraint-diff.ts'
 import type { Translate } from '../locales.ts'
 import { Banner, Collapsible, ErrorCard, Tabs } from '../primitives/index.ts'
 import { DiffPanel } from './DiffPanel.ts'
@@ -10,6 +11,7 @@ import { IterationBar } from './IterationBar.ts'
 import { ResultText } from './ResultText.ts'
 import { VersionChainBar } from './VersionChainBar.ts'
 import type { CopyState } from './usePromptStream.ts'
+import type { EvaluationTab } from './useEvaluation.ts'
 
 export type ResultPaneProps = {
   t: Translate
@@ -38,6 +40,10 @@ export type ResultPaneProps = {
   onNotify: (message: string) => void
   /** 外部弹窗打开时阻断 Ctrl/Cmd+Z 穿透。 */
   modalOpen?: boolean
+  activeTab: EvaluationTab
+  onSelectTab: (tab: EvaluationTab) => void
+  evaluationPane: ReactNode
+  constraintMissing: readonly ConstraintItem[]
 }
 
 /** 空态纸面 + 星芒插画；与原型一致，不使用额外装饰。 */
@@ -95,6 +101,10 @@ export function ResultPane({
   onDiffBaseChange,
   onNotify,
   modalOpen = false,
+  activeTab,
+  onSelectTab,
+  evaluationPane,
+  constraintMissing,
 }: ResultPaneProps): ReactNode {
   const chain = state.chain
   const version = activeVersion(state)
@@ -275,6 +285,34 @@ export function ResultPane({
       )
     }
 
+    // ---------- 约束差分预警：零 Token 检出当前生效文本丢失原提示词的变量/格式/限制/禁止项 ----------
+    if (version && !running && constraintMissing.length > 0) {
+      children.push(
+        h(
+          Banner,
+          { key: 'constraint', tone: 'error', role: 'alert', className: 'po-constraintbanner' },
+          h('span', { className: 'po-constrainthead' }, t('constraintWarnHead', { count: constraintMissing.length })),
+          h(
+            'ul',
+            { className: 'po-constraintlist' },
+            constraintMissing.map((item) =>
+              h(
+                'li',
+                { key: `${item.kind}:${item.probe}` },
+                h(
+                  'span',
+                  { className: 'po-constraintkind' },
+                  t(`constraintKind_${item.kind}` as Parameters<Translate>[0]),
+                ),
+                ' ',
+                h('code', null, item.text),
+              ),
+            ),
+          ),
+        ),
+      )
+    }
+
     // ---------- Diff 面板：位于正文上方，便于对照后再继续迭代 ----------
     if (state.diffOpen && version && chain && !running) {
       children.push(
@@ -422,17 +460,19 @@ export function ResultPane({
           id: 'optimize',
           indexLabel: '1',
           label: t('tabOptimize'),
-          selected: true,
+          selected: activeTab === 'optimize',
           controls: 'po-result-panel',
+          testId: 'tab-optimize',
+          onSelect: () => onSelectTab('optimize'),
         },
         {
           id: 'evaluate',
           indexLabel: '2',
           label: t('tabEvaluate'),
-          selected: false,
-          disabled: true,
-          planned: true,
-          title: t('plannedHint'),
+          selected: activeTab === 'evaluate',
+          controls: 'po-result-panel',
+          testId: 'tab-evaluate',
+          onSelect: () => onSelectTab('evaluate'),
         },
         {
           id: 'compare',
@@ -442,9 +482,14 @@ export function ResultPane({
           disabled: true,
           planned: true,
           title: t('plannedHint'),
+          testId: 'tab-compare',
         },
       ],
     }),
-    h('div', { id: 'po-result-panel', role: 'tabpanel', className: 'po-tabpanel' }, pane),
+    h(
+      'div',
+      { id: 'po-result-panel', role: 'tabpanel', className: 'po-tabpanel' },
+      activeTab === 'evaluate' ? evaluationPane : pane,
+    ),
   )
 }
