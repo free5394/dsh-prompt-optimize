@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -10,7 +11,7 @@ import { checkLocaleKeys } from '../scripts/check-locale-keys.mjs'
 import { browserPath } from '../scripts/lib/chromium.mjs'
 import { redact, requireDshPackagePath } from '../scripts/lib/host-session.mjs'
 import { CI_FAST_STEPS, CI_STEPS, ciEnvironment } from '../scripts/ci.mjs'
-import { classifyHit, tarExtractArgs } from '../scripts/check-agpl.mjs'
+import { classifyHit, resolveInput, tarExtractArgs } from '../scripts/check-agpl.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const metadata = (language: string) => ({
@@ -275,4 +276,65 @@ test('AGPL 解压参数按 tar 实现选择，命中分类区分白名单、通�
   assert.equal(classifyHit('Content-Type', new Set()), 'generic-token')
   assert.equal(classifyHit('const close =', new Set()), 'code-fragment')
   assert.equal(classifyHit('请把这段提示词改写得更清晰', new Set()), 'prose')
+})
+
+test('AGPL 输入解析按显式参数、环境变量、默认缓存顺序取值', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'po-agpl-input-'))
+  const defaultArchive = path.join(directory, 'default.tar.gz')
+  await writeFile(defaultArchive, 'fixture')
+  try {
+    assert.equal(resolveInput({}, {}, defaultArchive).archive, defaultArchive)
+    assert.equal(
+      resolveInput({}, { PO_AGPL_ARCHIVE: path.join(directory, 'a.tar.gz') }, defaultArchive).archive,
+      path.join(directory, 'a.tar.gz'),
+    )
+    assert.equal(
+      resolveInput(
+        {},
+        { PO_AGPL_UPSTREAM: path.join(directory, 'up'), PO_AGPL_ARCHIVE: path.join(directory, 'a.tar.gz') },
+        defaultArchive,
+      ).upstreamDir,
+      path.join(directory, 'up'),
+    )
+    assert.equal(
+      resolveInput(
+        { archive: path.join(directory, 'explicit.tar.gz') },
+        { PO_AGPL_UPSTREAM: path.join(directory, 'up') },
+        defaultArchive,
+      ).archive,
+      path.join(directory, 'explicit.tar.gz'),
+    )
+    assert.throws(() => resolveInput({}, {}, path.join(directory, 'missing.tar.gz')), /未找到上游归档/)
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test('AGPL 门禁 --check 不写证据，proseHits 非空退出 1，写模式落盘证据', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'po-agpl-cli-'))
+  try {
+    const upstream = path.join(directory, 'upstream')
+    await mkdir(upstream)
+    await writeFile(
+      path.join(upstream, 'sample.txt'),
+      'With "Keep history" on, version chains are stored by the host; with it off (privacy mode), prompts and rewritten results stay in this session.',
+    )
+    const out = path.join(directory, 'out.json')
+    const script = path.join(root, 'scripts/check-agpl.mjs')
+    const check = spawnSync(process.execPath, [script, '--upstream', upstream, '--out', out, '--check'], {
+      cwd: root,
+      encoding: 'utf8',
+    })
+    assert.equal(check.status, 1, check.stderr)
+    assert.match(check.stdout, /"proseHits":[1-9]\d*/)
+    assert.equal(existsSync(out), false)
+    const write = spawnSync(process.execPath, [script, '--upstream', upstream, '--out', out], {
+      cwd: root,
+      encoding: 'utf8',
+    })
+    assert.equal(write.status, 1, write.stderr)
+    assert.ok(existsSync(out))
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
 })

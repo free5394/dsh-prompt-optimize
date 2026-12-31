@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { HIT_KIND_FIELDS } from '../scripts/check-agpl.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
@@ -210,11 +211,7 @@ export async function checkEvidence(repository: string, { useGit = true } = {}):
       if (Array.isArray(report.verbatimHits)) {
         const hits = report.verbatimHits
         const countKind = (kind: string) => hits.filter((hit) => asObject(hit)?.kind === kind).length
-        for (const [field, kind] of [
-          ['genericTokenHits', 'generic-token'],
-          ['codeFragmentHits', 'code-fragment'],
-          ['allowlistedHits', 'allowlisted'],
-        ] as const) {
+        for (const [kind, field] of Object.entries(HIT_KIND_FIELDS)) {
           if (report[field] !== countKind(kind)) {
             errors.push(`${relative}: ${field} 应等于 verbatimHits 中 kind=${kind} 的数量`)
           }

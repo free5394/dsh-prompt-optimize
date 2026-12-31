@@ -2,7 +2,7 @@
  * 离线 AGPL 查重：把本仓库 src 目录的 .ts、src/client/messages.json 与 locale 目录的 .json 中的长字符串字面量
  * 与 prompt-optimizer@v2.19.4 全量文本做逐字比对。
  * 运行：pnpm run check:agpl -- --archive <上游 tar.gz>（先校验 SHA-256）或 --upstream <已解压目录>；
- * 不传参数时依次取环境变量 PO_AGPL_ARCHIVE / PO_AGPL_UPSTREAM 与默认缓存 ~/.cache/po-agpl/prompt-optimizer-2.19.4.tar.gz。
+ * 不传参数时依次取环境变量 PO_AGPL_UPSTREAM / PO_AGPL_ARCHIVE 与默认缓存 ~/.cache/po-agpl/prompt-optimizer-2.19.4.tar.gz。
  * `--check` 只扫描不写 docs/evidence/agpl-dedup.json，供 pnpm check 门禁使用。
  * 全程不联网；上游归档来源与校验和记录在证据 JSON 中，供他人重新下载同一份归档复核。
  */
@@ -62,10 +62,26 @@ const isCodeFragment = (value) => /^(?:[)\]};,]|const\b|let\b|var\b|function\b|r
 
 export function loadAllowlist(path = ALLOWLIST_PATH) {
   const parsed = JSON.parse(readFileSync(path, 'utf8'))
-  if (!Array.isArray(parsed.values) || !parsed.values.every((value) => typeof value === 'string')) {
-    throw new Error(`AGPL 白名单格式无效：${path} 需要字符串数组 values`)
+  if (
+    !Array.isArray(parsed.entries) ||
+    !parsed.entries.every(
+      (entry) =>
+        typeof entry === 'object' &&
+        entry !== null &&
+        typeof entry.value === 'string' &&
+        typeof entry.reason === 'string' &&
+        entry.reason.trim().length > 0,
+    )
+  ) {
+    throw new Error(`AGPL 白名单格式无效：${path} 需要 { value, reason } 对象数组 entries`)
   }
-  return new Set(parsed.values)
+  return new Set(parsed.entries.map((entry) => entry.value))
+}
+
+export const HIT_KIND_FIELDS = {
+  'generic-token': 'genericTokenHits',
+  'code-fragment': 'codeFragmentHits',
+  allowlisted: 'allowlistedHits',
 }
 
 export function classifyHit(value, allowlist = new Set()) {
@@ -119,6 +135,9 @@ export function scanAgpl(upstreamDir, { allowlist = loadAllowlist() } = {}) {
     if (corpusAll.includes(value)) hits.push({ file, value, kind: classifyHit(value, allowlist) })
   }
   const proseHits = hits.filter((hit) => hit.kind === 'prose')
+  const kindCounts = Object.fromEntries(
+    Object.keys(HIT_KIND_FIELDS).map((kind) => [kind, hits.filter((hit) => hit.kind === kind).length]),
+  )
   return {
     schemaVersion: 1,
     generatedAt: new Date().toISOString(),
@@ -134,9 +153,9 @@ export function scanAgpl(upstreamDir, { allowlist = loadAllowlist() } = {}) {
     ownSourceFilesScanned: sources.length,
     ownStringLiteralsChecked: checked.length,
     verbatimHits: hits,
-    genericTokenHits: hits.filter((hit) => hit.kind === 'generic-token').length,
-    codeFragmentHits: hits.filter((hit) => hit.kind === 'code-fragment').length,
-    allowlistedHits: hits.filter((hit) => hit.kind === 'allowlisted').length,
+    genericTokenHits: kindCounts['generic-token'],
+    codeFragmentHits: kindCounts['code-fragment'],
+    allowlistedHits: kindCounts.allowlisted,
     proseHits,
     conclusion:
       proseHits.length === 0
@@ -145,6 +164,34 @@ export function scanAgpl(upstreamDir, { allowlist = loadAllowlist() } = {}) {
     limits:
       '仅逐字比对字符串字面量；不覆盖改名后的算法结构相似性；通用技术词（如 JSON 字段名）若命中会在 verbatimHits 中列出供人工判断。',
   }
+}
+
+const EVIDENCE_SUMMARY_FIELDS = [
+  'upstreamFilesScanned',
+  'ownSourceFilesScanned',
+  'ownStringLiteralsChecked',
+  'genericTokenHits',
+  'codeFragmentHits',
+  'allowlistedHits',
+]
+
+/** 门禁模式下对比已提交证据与本次扫描摘要，避免证据过期仍通过。 */
+export function staleEvidenceReasons(report, evidence) {
+  const reasons = []
+  for (const field of EVIDENCE_SUMMARY_FIELDS) {
+    if (evidence[field] !== report[field]) {
+      reasons.push(`证据 ${field}=${String(evidence[field])} 与本次扫描 ${String(report[field])} 不一致`)
+    }
+  }
+  const evidenceProse = Array.isArray(evidence.proseHits) ? evidence.proseHits.length : -1
+  if (evidenceProse !== report.proseHits.length) {
+    reasons.push(`证据 proseHits=${evidenceProse} 与本次扫描 ${report.proseHits.length} 不一致`)
+  }
+  const upstream = evidence.upstream
+  if (typeof upstream !== 'object' || upstream === null || upstream.tarballSha256 !== report.upstream.tarballSha256) {
+    reasons.push('证据 upstream.tarballSha256 与本次扫描使用的上游归档不一致')
+  }
+  return reasons
 }
 
 async function extractArchive(archive) {
@@ -193,13 +240,13 @@ function parseArgs(argv) {
   return options
 }
 
-function resolveInput(options, environment = process.env) {
+export function resolveInput(options, environment = process.env, defaultArchive = DEFAULT_ARCHIVE) {
   if (options.upstreamDir || options.archive) return options
   if (environment.PO_AGPL_UPSTREAM) return { ...options, upstreamDir: resolve(environment.PO_AGPL_UPSTREAM) }
   if (environment.PO_AGPL_ARCHIVE) return { ...options, archive: resolve(environment.PO_AGPL_ARCHIVE) }
-  if (existsSync(DEFAULT_ARCHIVE)) return { ...options, archive: DEFAULT_ARCHIVE }
+  if (existsSync(defaultArchive)) return { ...options, archive: defaultArchive }
   throw new Error(
-    `未找到上游归档：请传入 --archive <tar.gz> 或 --upstream <已解压目录>，或把归档放到 ${DEFAULT_ARCHIVE}（下载：curl -fL -o ${DEFAULT_ARCHIVE} ${UPSTREAM.sourceUrl}）`,
+    `未找到上游归档：请传入 --archive <tar.gz> 或 --upstream <已解压目录>，或把归档放到 ${defaultArchive}（下载：curl -fL -o ${defaultArchive} ${UPSTREAM.sourceUrl}）`,
   )
 }
 
@@ -218,6 +265,19 @@ async function main() {
     if (!options.check) {
       await mkdir(dirname(options.out), { recursive: true })
       await writeFile(options.out, `${JSON.stringify(report, null, 2)}\n`, 'utf8')
+    } else {
+      const evidencePath = join(root, 'docs', 'evidence', 'agpl-dedup.json')
+      if (!existsSync(evidencePath)) {
+        console.error(`缺少 AGPL 证据：${evidencePath}，请提交代码后运行 pnpm run check:agpl 刷新`)
+        process.exitCode = 1
+      } else {
+        const evidence = JSON.parse(readFileSync(evidencePath, 'utf8'))
+        const reasons = staleEvidenceReasons(report, evidence)
+        if (reasons.length > 0) {
+          console.error(`AGPL 证据已过期：\n- ${reasons.join('\n- ')}\n请提交代码后运行 pnpm run check:agpl 刷新证据`)
+          process.exitCode = 1
+        }
+      }
     }
     console.log(
       JSON.stringify({
