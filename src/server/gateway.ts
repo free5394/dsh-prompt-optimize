@@ -234,15 +234,19 @@ export async function resolveSelection(
   }
   if (deps.llm?.resolveModelInfo) {
     let info: HostModelInfo | null | undefined
+    let resolvedOk = false
     try {
       info = await deps.llm.resolveModelInfo(selection.provider, selection.model)
+      resolvedOk = true
     } catch (error) {
       deps.logger?.warn?.('prompt-studio: resolveModelInfo failed', selection.provider, selection.model, error)
       info = undefined
     }
-    const reasoning = catalogReasoning(info)
-    if (reasoning && !reasoning.efforts.some((item) => item.id === requestedEffort)) {
-      throw new PromptError(ERROR_CODES.invalidRequest, 400)
+    if (resolvedOk) {
+      const reasoning = catalogReasoning(info)
+      if (!reasoning || !reasoning.efforts.some((item) => item.id === requestedEffort)) {
+        throw new PromptError(ERROR_CODES.invalidRequest, 400)
+      }
     }
   }
   result.reasoningEffort = requestedEffort

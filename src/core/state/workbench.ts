@@ -85,7 +85,7 @@ export type WorkbenchAction =
   | { type: 'setVariable'; name: string; value: string }
   | { type: 'setFocusBrief'; focusBrief: string }
   | { type: 'setModel'; provider: string; model: string; reasoningEffort?: string | null }
-  | { type: 'start'; kind?: RunKind; now?: number; chainId?: string; feedback?: string }
+  | { type: 'start'; kind?: RunKind; now?: number; chainId?: string; feedback?: string; baseVersionId?: string }
   | { type: 'stream'; event: StreamEvent }
   | { type: 'error'; code: PromptErrorCode }
   | { type: 'selectVersion'; versionId: string }
@@ -200,9 +200,11 @@ function startRun(state: WorkbenchState, action: Extract<WorkbenchAction, { type
   const kind: RunKind = action.kind ?? 'optimize'
   const now = action.now ?? Date.now()
   if (kind === 'iterate') {
+    if (state.readonlySnapshot) return state
     const chain = state.chain
-    const base =
-      chain && state.activeVersionId !== ORIGINAL_VERSION_ID ? findVersion(chain, state.activeVersionId) : undefined
+    const baseId =
+      action.baseVersionId ?? (state.activeVersionId !== ORIGINAL_VERSION_ID ? state.activeVersionId : undefined)
+    const base = chain && baseId ? findVersion(chain, baseId) : undefined
     const feedback = (action.feedback ?? state.iterationFeedback).trim()
     if (!chain || !base || !canAppendVersion(chain)) return state
     if (!isValidIterationFeedback(feedback)) return state

@@ -238,8 +238,16 @@ test('HistoryService 默认 100 上限精确淘汰最久未活跃链及其关联
   assert.equal(storage.tables.get(HISTORY_TABLE_EVALUATIONS)?.has('e-oldest'), false)
   await service.dispose()
 
-  // 并发延迟存储测试：上限 3，并发写 8 条链，最终计数精确 <= 3 且无孤儿评估。
+  // 并发延迟存储测试：上限 3，确定性交错延迟下并发写 8 条链并预置评估，断言链数精确 <= 3 且无孤儿评估。
   const delayedTables: MemoryTables = new Map()
+  const evalMap = new Map<string, unknown>()
+  for (let index = 0; index < 8; index += 1) {
+    evalMap.set(`eval-${index}`, evaluationRecord(`eval-${index}`, `conc-${index}`, 1000 + index))
+  }
+  delayedTables.set(HISTORY_TABLE_EVALUATIONS, evalMap)
+  const delays = [6, 1, 5, 2, 4, 0, 7, 3]
+  let delayCursor = 0
+  const nextDelay = () => delays[delayCursor++ % delays.length]!
   const delayedStorage = {
     async open(): Promise<HostStorageDomain> {
       return {
@@ -254,11 +262,11 @@ test('HistoryService 默认 100 上限精确淘汰最久未活跃链及其关联
             get: (key) => table.get(key) as never,
             entries: () => table.entries() as never,
             put: async (key, value) => {
-              await new Promise((resolve) => setTimeout(resolve, Math.floor(Math.random() * 8)))
+              await new Promise((resolve) => setTimeout(resolve, nextDelay()))
               table.set(key, value)
             },
             delete: async (key) => {
-              await new Promise((resolve) => setTimeout(resolve, Math.floor(Math.random() * 8)))
+              await new Promise((resolve) => setTimeout(resolve, nextDelay()))
               return table.delete(key)
             },
           }
@@ -280,11 +288,36 @@ test('HistoryService 默认 100 上限精确淘汰最久未活跃链及其关联
     concurrentListed.chains.map((chain) => chain.id),
     ['conc-7', 'conc-6', 'conc-5'],
   )
+  // 被淘汰链的关联评估必须全部清零，不得残留孤儿评估。
+  assert.deepEqual(
+    [...evalMap.keys()].toSorted(),
+    ['eval-5', 'eval-6', 'eval-7'],
+  )
   await concurrent.dispose()
+})
+
+test('HistoryService 持久态写/删/清严格隔离并清理遗留隐私内存', async () => {
+  const storage = fakeStorage()
+  let persist = false
+  const service = new HistoryService({
+    getStorage: () => storage.service,
+    isPersistEnabled: () => persist,
+  })
+  await service.saveChain(makeChain('m1', 1000))
+  // 不先调 list() 直接切持久态写入 p1，再切回隐私态时 m1 必须已被清理。
+  persist = true
+  await service.saveChain(makeChain('p1', 2000))
+  assert.equal(await service.deleteChain('m1'), false)
+  assert.equal(await service.deleteChain('p1'), true)
+  assert.equal(await service.clear(), 0)
+  persist = false
+  assert.equal((await service.list()).chains.length, 0)
+  await service.dispose()
 })
 
 test('HistoryService 持久化失败不破坏已有记录，且 schema 拒绝空链/纯空白正文/模式漂移', async () => {
   let failPut = false
+  let failDelete = false
   const backing = fakeStorage()
   const service = new HistoryService({
     getStorage: () => ({
@@ -298,6 +331,10 @@ test('HistoryService 持久化失败不破坏已有记录，且 schema 拒绝空
               put: async (key, value) => {
                 if (failPut) throw new Error('disk full')
                 await table.put(key, value)
+              },
+              delete: async (key) => {
+                if (failDelete) throw new Error('delete denied')
+                return table.delete(key)
               },
             }
           },
@@ -313,7 +350,15 @@ test('HistoryService 持久化失败不破坏已有记录，且 schema 拒绝空
     () => service.saveChain(makeChain('stable', 2000)),
     (error: unknown) => error instanceof HistoryError && error.kind === 'failed',
   )
+  failPut = false
+  failDelete = true
+  await assert.rejects(
+    () => service.deleteChain('stable'),
+    (error: unknown) => error instanceof HistoryError && error.kind === 'failed',
+  )
+  failDelete = false
   const listed = await service.list()
+  assert.equal(listed.chains[0]?.id, 'stable')
   assert.equal(listed.chains[0]?.updatedAt, 1000)
 
   // Schema 拒绝空版本链

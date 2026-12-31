@@ -150,9 +150,9 @@ export class HistoryService {
         return chain
       }
       const tables = await this.ensureOpen()
-      // 先持久化成功再变更内存态，防止存储失败时提前破坏内存状态。
+      // 先持久化成功再清空遗留隐私内存，防止未先调 list() 即切回隐私态时旧记录残留。
       await tables.chains.put(chain.id, chain)
-      this.memoryChains.delete(chain.id)
+      this.memoryChains.clear()
       await this.prunePersisted(tables)
       return chain
     })
@@ -171,8 +171,8 @@ export class HistoryService {
       const existed = tables.chains.get(id) !== undefined
       if (existed) await tables.chains.delete(id)
       await this.deleteEvaluationsForChain(tables, id)
-      const removedMemory = this.memoryChains.delete(id)
-      return removedMemory || existed
+      this.memoryChains.clear()
+      return existed
     })
   }
 
@@ -186,13 +186,11 @@ export class HistoryService {
       }
       const tables = await this.ensureOpen()
       const chainKeys = this.entries(tables.chains).map(([key]) => key)
-      const removedIds = new Set<string>(chainKeys)
       await this.deleteKeys(tables.chains, chainKeys)
       const evaluationKeys = this.entries(tables.evaluations).map(([key]) => key)
       await this.deleteKeys(tables.evaluations, evaluationKeys)
-      for (const key of this.memoryChains.keys()) removedIds.add(key)
       this.memoryChains.clear()
-      return removedIds.size
+      return chainKeys.length
     })
   }
 
