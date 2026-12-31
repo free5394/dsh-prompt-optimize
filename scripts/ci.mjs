@@ -16,6 +16,7 @@ export const CI_STEPS = [
   'check:host-deps',
   'check:locale',
   'verify:prototype',
+  'verify:agpl',
 ]
 
 /** 快速反馈回路：只跑格式化、静态检查、类型检查与单元测试，不含打包与原型/样式校验。 */

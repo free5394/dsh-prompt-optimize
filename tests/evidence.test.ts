@@ -207,8 +207,18 @@ export async function checkEvidence(repository: string, { useGit = true } = {}):
       } else if (report.proseHits.length !== 0) {
         errors.push(`${relative}: proseHits 非空，存在非单 token 的逐字命中，需人工复核`)
       }
-      if (report.genericTokenHits !== (Array.isArray(report.verbatimHits) ? report.verbatimHits.length : -1)) {
-        errors.push(`${relative}: genericTokenHits 应等于 verbatimHits 数量`)
+      if (Array.isArray(report.verbatimHits)) {
+        const hits = report.verbatimHits
+        const countKind = (kind: string) => hits.filter((hit) => asObject(hit)?.kind === kind).length
+        for (const [field, kind] of [
+          ['genericTokenHits', 'generic-token'],
+          ['codeFragmentHits', 'code-fragment'],
+          ['allowlistedHits', 'allowlisted'],
+        ] as const) {
+          if (report[field] !== countKind(kind)) {
+            errors.push(`${relative}: ${field} 应等于 verbatimHits 中 kind=${kind} 的数量`)
+          }
+        }
       }
     }
   }

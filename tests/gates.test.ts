@@ -10,6 +10,7 @@ import { checkLocaleKeys } from '../scripts/check-locale-keys.mjs'
 import { browserPath } from '../scripts/lib/chromium.mjs'
 import { redact, requireDshPackagePath } from '../scripts/lib/host-session.mjs'
 import { CI_FAST_STEPS, CI_STEPS, ciEnvironment } from '../scripts/ci.mjs'
+import { classifyHit, tarExtractArgs } from '../scripts/check-agpl.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const metadata = (language: string) => ({
@@ -188,7 +189,7 @@ test('requireDshPackagePath 拒绝空或无效路径，可自动搜索全局根�
   )
 })
 
-test('CI 入口按顺序跑九项门禁，并清除宿主注入的 Git 目录变量', () => {
+test('CI 入口按顺序跑十项门禁，并清除宿主注入的 Git 目录变量', () => {
   assert.deepEqual(CI_STEPS, [
     'format',
     'lint',
@@ -199,6 +200,7 @@ test('CI 入口按顺序跑九项门禁，并清除宿主注入的 Git 目录变
     'check:host-deps',
     'check:locale',
     'verify:prototype',
+    'verify:agpl',
   ])
   const source = {
     PATH: process.env.PATH,
@@ -238,10 +240,11 @@ test('CI 检出完整提交历史，证据门禁才能校验提交与树对象',
   )
 })
 
-test('九项门禁脚本名为 check，不与 pnpm 内建 ci 重名', async () => {
+test('十项门禁脚本名为 check，不与 pnpm 内建 ci 重名', async () => {
   const manifest = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
   assert.equal(manifest.scripts.check, 'node scripts/ci.mjs')
   assert.equal(manifest.scripts.ci, undefined, '脚本名 ci 会被 pnpm 内建 ci（按锁文件重装依赖）遮蔽')
+  assert.equal(manifest.scripts['verify:agpl'], 'node scripts/check-agpl.mjs --check')
 })
 
 test('快速门禁只跑格式化、静态检查、类型检查与单元测试，并注册 capture:eval', async () => {
@@ -250,4 +253,26 @@ test('快速门禁只跑格式化、静态检查、类型检查与单元测试�
   const manifest = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
   assert.equal(manifest.scripts['check:fast'], 'node scripts/ci.mjs --fast')
   assert.equal(manifest.scripts['capture:eval'], 'node scripts/capture-eval.mjs')
+})
+
+test('AGPL 解压参数按 tar 实现选择，命中分类区分白名单、通用标识符、代码片段与文案', () => {
+  assert.deepEqual(tarExtractArgs('/tmp/upstream.tar.gz', '/tmp/out', 'bsdtar 3.7.2'), [
+    '--options',
+    'hdrcharset=UTF-8',
+    '-xzf',
+    '/tmp/upstream.tar.gz',
+    '-C',
+    '/tmp/out',
+  ])
+  assert.deepEqual(tarExtractArgs('/tmp/upstream.tar.gz', '/tmp/out', 'tar (GNU tar) 1.35'), [
+    '-xzf',
+    '/tmp/upstream.tar.gz',
+    '-C',
+    '/tmp/out',
+  ])
+  const allowlist = new Set(['System prompt'])
+  assert.equal(classifyHit('System prompt', allowlist), 'allowlisted')
+  assert.equal(classifyHit('Content-Type', new Set()), 'generic-token')
+  assert.equal(classifyHit('const close =', new Set()), 'code-fragment')
+  assert.equal(classifyHit('请把这段提示词改写得更清晰', new Set()), 'prose')
 })

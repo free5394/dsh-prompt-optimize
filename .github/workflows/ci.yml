@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   quality-gates:
-    name: 九项质量门禁
+    name: 十项质量门禁
     runs-on: ubuntu-latest
     steps:
       - name: 检出代码
@@ -29,5 +29,14 @@ jobs:
           cache: pnpm
       - name: 安装锁定依赖
         run: pnpm install --frozen-lockfile
-      - name: 运行九项质量门禁
+      - name: 缓存上游归档
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/po-agpl/prompt-optimizer-2.19.4.tar.gz
+          key: agpl-prompt-optimizer-2.19.4-9f1a535b53bd2e21
+      - name: 下载上游归档（缓存未命中时）
+        run: |
+          mkdir -p ~/.cache/po-agpl
+          test -f ~/.cache/po-agpl/prompt-optimizer-2.19.4.tar.gz || curl -fL --retry 3 -o ~/.cache/po-agpl/prompt-optimizer-2.19.4.tar.gz https://github.com/linshenkx/prompt-optimizer/archive/refs/tags/v2.19.4.tar.gz
+      - name: 运行十项质量门禁
         run: pnpm check

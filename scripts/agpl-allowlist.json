@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "reason": "上游 v2.19.4 与本仓库独立使用的通用英文 UI 短标签（界面按钮、字段名、状态提示），逐字相同不构成文案复制证据；新增条目须说明理由。",
+  "values": [
+    "System prompt",
+    "Search templates",
+    "Reasoning effort",
+    "Model default",
+    "Original prompt",
+    "Template variables",
+    "Optimized result",
+    "{count} characters",
+    "Version chain",
+    "No models available",
+    "{count} tokens",
+    "Optimization failed",
+    "Search history",
+    "Iteration note",
+    "History cleared",
+    "Close settings",
+    "Settings saved",
+    "Default template",
+    "system prompt"
+  ]
+}
