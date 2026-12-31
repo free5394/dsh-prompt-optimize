@@ -48,6 +48,11 @@ function createLlm(
     streamFactory?: (options: Record<string, unknown>) => AsyncIterable<HostStreamChunk>
     providers?: Array<{ id: string; name?: string }>
     models?: Record<string, Array<{ id: string; name?: string; description?: string }>>
+    modelInfo?: Record<
+      string,
+      { reasoning?: { efforts?: Array<{ id: string; name?: string; description?: string }>; defaultEffort?: string } }
+    >
+    modelInfoError?: string[]
   } = {},
 ): RecordingLlm {
   const calls: Record<string, unknown>[] = []
@@ -57,6 +62,10 @@ function createLlm(
     listModels: async (provider) =>
       options.models?.[provider] ??
       (provider === 'deepseek' ? [{ id: 'chat', name: 'Chat', description: '聊天模型' }] : []),
+    async resolveModelInfo(provider, model) {
+      if (options.modelInfoError?.includes(`${provider}:${model}`)) throw new Error('boom')
+      return options.modelInfo?.[`${provider}:${model}`] ?? {}
+    },
     stream(streamOptions) {
       calls.push(streamOptions)
       if (options.streamFactory) return options.streamFactory(streamOptions)
@@ -115,6 +124,48 @@ test('目录发现收敛宿主提供方与模型，缺失默认模型时补入�
   assert.equal(catalog.maxInputChars, 512)
 })
 
+test('目录补齐宿主推理元数据，解析失败或等级非法时降级为无等级', async () => {
+  const deps: GatewayDeps = {
+    llm: createLlm({
+      providers: [
+        { id: 'deepseek', name: 'DeepSeek' },
+        { id: 'other', name: 'Other' },
+      ],
+      models: {
+        deepseek: [{ id: 'chat', name: 'Chat' }],
+        other: [
+          { id: 'plain', name: 'Plain' },
+          { id: 'broken', name: 'Broken' },
+        ],
+      },
+      modelInfo: {
+        'deepseek:chat': {
+          reasoning: {
+            efforts: [
+              { id: 'low', name: 'Low' },
+              { id: 'high', name: 'High', description: '更慢更深' },
+            ],
+            defaultEffort: 'high',
+          },
+        },
+        'other:plain': { reasoning: { efforts: [] } },
+      },
+      modelInfoError: ['other:broken'],
+    }),
+  }
+  const catalog = await buildCatalog(deps)
+  const chat = catalog.models.find((item) => item.model === 'chat')
+  assert.deepEqual(chat?.reasoning, {
+    efforts: [
+      { id: 'low', name: 'Low' },
+      { id: 'high', name: 'High', description: '更慢更深' },
+    ],
+    defaultEffort: 'high',
+  })
+  assert.equal(catalog.models.find((item) => item.model === 'plain')?.reasoning, undefined)
+  assert.equal(catalog.models.find((item) => item.model === 'broken')?.reasoning, undefined)
+})
+
 test('目录发现容错：提供方/模型读取失败降级为空目录，非法配置回退默认', async () => {
   const warnings: unknown[] = []
   const deps: GatewayDeps = {
@@ -142,7 +193,20 @@ test('目录发现容错：提供方/模型读取失败降级为空目录，非�
 
 test('模型选择只允许宿主目录内的模型，缺省跟随默认模型', async () => {
   const deps: GatewayDeps = {
-    llm: createLlm(),
+    llm: createLlm({
+      modelInfo: {
+        'deepseek:chat': {
+          reasoning: {
+            efforts: [
+              { id: 'low', name: 'Low' },
+              { id: 'medium', name: 'Medium' },
+              { id: 'high', name: 'High' },
+            ],
+            defaultEffort: 'medium',
+          },
+        },
+      },
+    }),
     defaultModel: { currentSelection: () => ({ provider: 'deepseek', model: 'chat', reasoningEffort: 'medium' }) },
   }
   assert.deepEqual(await resolveSelection(deps, undefined), {
@@ -155,12 +219,23 @@ test('模型选择只允许宿主目录内的模型，缺省跟随默认模型',
     model: 'chat',
     reasoningEffort: 'high',
   })
-  const badEffort = await resolveSelection(deps, {
+  // 显式传 null 表示选择「模型默认」，不得回填宿主默认等级。
+  assert.deepEqual(await resolveSelection(deps, { provider: 'deepseek', model: 'chat', reasoningEffort: null }), {
     provider: 'deepseek',
     model: 'chat',
-    reasoningEffort: 'bad effort!',
   })
-  assert.equal(badEffort.reasoningEffort, 'medium')
+  // 显式指定模型且未传 reasoningEffort 时也不回填宿主默认等级。
+  assert.deepEqual(await resolveSelection(deps, { provider: 'deepseek', model: 'chat' }), {
+    provider: 'deepseek',
+    model: 'chat',
+  })
+  // 非法格式或不在模型支持列表中的等级必须返回 400。
+  for (const invalidEffort of ['bad effort!', 'unsupported']) {
+    await assert.rejects(
+      () => resolveSelection(deps, { provider: 'deepseek', model: 'chat', reasoningEffort: invalidEffort }),
+      (error: unknown) => error instanceof PromptError && error.code === 'INVALID_REQUEST' && error.status === 400,
+    )
+  }
   for (const requested of [{ provider: 'deepseek', model: 'unknown' }, { provider: 'deepseek' }, { model: 'chat' }]) {
     await assert.rejects(
       () => resolveSelection(deps, requested),
@@ -170,6 +245,37 @@ test('模型选择只允许宿主目录内的模型，缺省跟随默认模型',
   await assert.rejects(
     () => resolveSelection({ llm: createLlm() }, undefined),
     (error: unknown) => error instanceof PromptError && error.code === 'MODEL_UNAVAILABLE',
+  )
+
+  // 无推理能力模型（{} 或 efforts: []）传非空 reasoningEffort 必须返 400
+  const noReasoningDeps: GatewayDeps = {
+    llm: createLlm({
+      models: {
+        deepseek: [
+          { id: 'plain', name: 'Plain' },
+          { id: 'empty', name: 'Empty' },
+        ],
+      },
+      modelInfo: {
+        'deepseek:plain': {},
+        'deepseek:empty': { reasoning: { efforts: [] } },
+      },
+    }),
+  }
+  for (const model of ['plain', 'empty']) {
+    await assert.rejects(
+      () => resolveSelection(noReasoningDeps, { provider: 'deepseek', model, reasoningEffort: 'high' }),
+      (error: unknown) => error instanceof PromptError && error.code === 'INVALID_REQUEST' && error.status === 400,
+    )
+  }
+
+  // resolveModelInfo 抛异常时降级放行
+  const brokenInfoDeps: GatewayDeps = {
+    llm: createLlm({ modelInfoError: ['deepseek:chat'] }),
+  }
+  assert.deepEqual(
+    await resolveSelection(brokenInfoDeps, { provider: 'deepseek', model: 'chat', reasoningEffort: 'high' }),
+    { provider: 'deepseek', model: 'chat', reasoningEffort: 'high' },
   )
 })
 

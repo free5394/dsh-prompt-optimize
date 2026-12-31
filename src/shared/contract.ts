@@ -69,6 +69,11 @@ export const STREAM_ROUTE_PATH = '/api/prompt-studio/stream'
 export const STREAM_CLIENT_URL = '/api/prompt-studio/stream'
 export const RPC_CHANNEL = '/prompt-studio'
 export const RPC_ENDPOINT_CATALOG = 'catalog'
+export const RPC_ENDPOINT_HISTORY_LIST = 'history/list'
+export const RPC_ENDPOINT_HISTORY_SAVE = 'history/save'
+export const RPC_ENDPOINT_HISTORY_DELETE = 'history/delete'
+export const RPC_ENDPOINT_HISTORY_CLEAR = 'history/clear'
+export const RPC_ENDPOINT_CONFIG_UPDATE = 'config/update'
 
 /** 输入与模板变量的硬限制；默认输入上限仍由配置项 maxInputChars 提供。 */
 export const INPUT_LIMITS = {
@@ -135,7 +140,8 @@ export type PromptStreamRequest = {
   feedback?: string
   provider?: string
   model?: string
-  reasoningEffort?: string
+  /** 推理强度：null 表示显式选择模型默认，undefined 表示未指定。 */
+  reasoningEffort?: string | null
 }
 
 export type ModelSelection = {
@@ -150,6 +156,17 @@ export type CatalogModel = {
   model: string
   name: string
   description?: string
+  /** 宿主声明的推理等级；缺失表示该模型不支持选择推理强度。 */
+  reasoning?: {
+    efforts: CatalogReasoningEffort[]
+    defaultEffort?: string
+  }
+}
+
+export type CatalogReasoningEffort = {
+  id: string
+  name: string
+  description?: string
 }
 
 export type CatalogResponse = {
@@ -158,6 +175,8 @@ export type CatalogResponse = {
   maxInputChars: number
   defaultMode: PromptMode
   defaultTemplateId: TemplateId
+  /** 是否保留历史（隐私模式下为 false，历史只留在内存中）。 */
+  persistHistory: boolean
 }
 
 export type StreamEvent =

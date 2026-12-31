@@ -9,7 +9,14 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readGitState } from './lib/git-state.mjs'
 import { findExternalSpecifiers } from './lib/host-deps.mjs'
-import { redact, sidebarEntryExpression, sleep, startIsolatedHost, waitForValue } from './lib/host-session.mjs'
+import {
+  dismissHostOverlays,
+  redact,
+  sidebarEntryExpression,
+  sleep,
+  startIsolatedHost,
+  waitForValue,
+} from './lib/host-session.mjs'
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const outIndex = process.argv.indexOf('--out')
@@ -84,6 +91,7 @@ try {
     (value) => value === 'complete',
     '真实宿主页面加载',
   )
+  await dismissHostOverlays((expression) => session.evaluate(expression))
   const sidebar = await waitForValue(
     () => session.evaluate(sidebarEntryExpression()),
     (value) => value.found,

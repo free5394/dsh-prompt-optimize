@@ -6,7 +6,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { chmod, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { delimiter, join, resolve } from 'node:path'
+import { delimiter, dirname, join, resolve } from 'node:path'
 import { browserPath, sandboxArgs } from './chromium.mjs'
 
 export const redact = (value) =>
@@ -16,26 +16,122 @@ export const redact = (value) =>
 
 export const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
 
-/** 先判空再校验 package.json 与 lib/bin.js 均存在，避免空环境变量解析到当前目录。 */
-export function requireDshPackagePath(env = process.env) {
+function readCommandText(command, args, env) {
+  try {
+    const result = spawnSync(command, args, {
+      encoding: 'utf8',
+      env,
+      timeout: 5000,
+      shell: process.platform === 'win32',
+    })
+    return result.status === 0 ? String(result.stdout ?? '').trim() : ''
+  } catch {
+    return ''
+  }
+}
+
+/** 列出可能安装全局 @deepseek-ai/dsh 的根目录：npm/pnpm 全局根与当前 Node 安装前缀。 */
+export function dshGlobalRootCandidates(env = process.env) {
+  const roots = new Set()
+  const npmRoot = readCommandText(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['root', '-g'], env)
+  if (npmRoot) roots.add(npmRoot)
+  try {
+    const pnpm = resolvePnpm(env)
+    const pnpmRoot = readCommandText(pnpm.command, [...pnpm.prefix, 'root', '-g'], env)
+    if (pnpmRoot) roots.add(pnpmRoot)
+  } catch {
+    // pnpm 不可用时只使用 npm 与 Node 前缀。
+  }
+  roots.add(resolve(dirname(process.execPath), '..', 'lib', 'node_modules'))
+  return [...roots]
+}
+
+/**
+ * 解析 @deepseek-ai/dsh 安装根目录：优先 DSH_PACKAGE_PATH，缺省自动搜索 npm/pnpm 全局根。
+ * 先判空再校验 package.json 与 lib/bin.js 均存在，避免空环境变量解析到当前目录。
+ */
+export function requireDshPackagePath(env = process.env, { autoDetect = true, searchRoots = [] } = {}) {
   const raw = env.DSH_PACKAGE_PATH?.trim()
-  if (!raw) {
+  const roots = autoDetect ? [...searchRoots, ...dshGlobalRootCandidates(env)] : searchRoots
+  const candidates = raw ? [resolve(raw)] : roots.map((root) => resolve(root, '@deepseek-ai', 'dsh'))
+  if (candidates.length === 0) {
     throw new Error(
       '缺少 DSH_PACKAGE_PATH；请将其指向已安装的 @deepseek-ai/dsh 目录，例如：\n' +
         '  DSH_PACKAGE_PATH=$(npm root -g)/@deepseek-ai/dsh pnpm verify:host',
     )
   }
-  const installed = resolve(raw)
-  const pkgPath = join(installed, 'package.json')
-  const binPath = join(installed, 'lib', 'bin.js')
-  if (!existsSync(pkgPath) || !existsSync(binPath)) {
+  let installed = ''
+  let pkgPath = ''
+  let binPath = ''
+  for (const candidate of candidates) {
+    const nextPkgPath = join(candidate, 'package.json')
+    const nextBinPath = join(candidate, 'lib', 'bin.js')
+    if (existsSync(nextPkgPath) && existsSync(nextBinPath)) {
+      installed = candidate
+      pkgPath = nextPkgPath
+      binPath = nextBinPath
+      break
+    }
+  }
+  if (installed) return { installed, binPath, pkgPath }
+  if (raw) {
     throw new Error(
-      `DSH_PACKAGE_PATH 无效（缺少 package.json 或 lib/bin.js）：${installed}\n` +
+      `DSH_PACKAGE_PATH 无效（缺少 package.json 或 lib/bin.js）：${resolve(raw)}\n` +
         '  请确认指向 @deepseek-ai/dsh 安装根目录。',
     )
   }
-  return { installed, binPath, pkgPath }
+  throw new Error(
+    '缺少 DSH_PACKAGE_PATH，且未能在 npm/pnpm 全局根中找到 @deepseek-ai/dsh；请显式指定，例如：\n' +
+      `  DSH_PACKAGE_PATH=$(npm root -g)/@deepseek-ai/dsh pnpm verify:host\n` +
+      `  已尝试：${candidates.join('、')}`,
+  )
 }
+
+/** 关闭宿主首次运行的「预览版说明」等弹窗；返回是否确有弹窗被关闭。 */
+export async function dismissHostOverlays(evaluate, { maxRounds = 6, requireClear = false } = {}) {
+  const visibleModals = () =>
+    evaluate(
+      `[...document.querySelectorAll('[role="dialog"][aria-modal="true"], dialog[open]')].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 }).length`,
+    )
+  let clicked = false
+  for (let round = 0; round < maxRounds; round += 1) {
+    if ((await visibleModals()) === 0) return clicked
+    const didClick = await evaluate(dismissHostOverlaysExpression)
+    if (!didClick) break
+    clicked = true
+    await sleep(300)
+  }
+  const remaining = await visibleModals()
+  if (remaining > 0 && requireClear) {
+    throw new Error(`宿主首启弹窗未能关闭（剩余 ${remaining} 个）`)
+  }
+  return clicked
+}
+
+/** 在页面内点击「继续」或弹窗关闭按钮；返回是否点击成功。 */
+export const dismissHostOverlaysExpression = `(() => {
+  const norm = (value) => (value ?? '').replace(/\\s+/g, ' ').trim()
+  const clickButton = (predicate) => {
+    const hit = [...document.querySelectorAll('button, [role="button"]')].find(predicate)
+    if (!hit) return false
+    hit.click()
+    return true
+  }
+  let clicked = false
+  for (let i = 0; i < 6; i++) {
+    const dialogs = [...document.querySelectorAll('[role="dialog"], dialog')]
+    if (!dialogs.length) break
+    if (clickButton((element) => norm(element.textContent) === '继续')) { clicked = true; continue }
+    const close = dialogs.flatMap((dialog) => [...dialog.querySelectorAll('button')]).find((button) => {
+      const label = button.getAttribute('aria-label') ?? ''
+      const text = norm(button.textContent)
+      return label.includes('关闭') || label.toLowerCase().includes('close') || text === '×' || text === '✕' || text === 'Close'
+    })
+    if (close) { close.click(); clicked = true; continue }
+    break
+  }
+  return clicked
+})()`
 
 /** 跨平台解析 pnpm：优先复用 npm_execpath，其次搜索 PATH（兼容 Windows pnpm.cmd/exe）。 */
 export function resolvePnpm(env = process.env) {
@@ -154,6 +250,65 @@ export class Cdp {
   }
 }
 
+/** 启动无头 Chromium 并建立 CDP 连接；供 startIsolatedHost 与 manual-host 冒烟共用。 */
+export async function launchHeadlessChromium({ executable, profileDir, windowSize = '1280,900', extraArgs = [] } = {}) {
+  const browser = spawn(
+    executable,
+    [
+      '--headless=new',
+      ...sandboxArgs(),
+      '--disable-gpu',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-background-networking',
+      '--disable-component-update',
+      '--disable-extensions',
+      '--disable-sync',
+      '--metrics-recording-only',
+      '--mute-audio',
+      '--lang=zh-CN',
+      `--window-size=${windowSize}`,
+      `--user-data-dir=${profileDir}`,
+      '--remote-debugging-port=0',
+      ...extraArgs,
+      'about:blank',
+    ],
+    { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true },
+  )
+  let browserStderr = ''
+  const browserSocket = await new Promise((resolveSocket, rejectSocket) => {
+    const timer = setTimeout(() => rejectSocket(new Error('等待浏览器调试端口超时')), 20000)
+    browser.stderr.on('data', (chunk) => {
+      browserStderr = (browserStderr + chunk).slice(-20000)
+      const match = browserStderr.match(/DevTools listening on (ws:\/\/[^\s]+)/)
+      if (match) {
+        clearTimeout(timer)
+        resolveSocket(match[1])
+      }
+    })
+    browser.once('exit', () => {
+      clearTimeout(timer)
+      rejectSocket(new Error('浏览器提前退出'))
+    })
+  })
+  const debugPort = new URL(browserSocket).port
+  const target = await waitForValue(
+    async () => {
+      try {
+        const targets = await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json()
+        return targets.find((item) => item.type === 'page' && item.webSocketDebuggerUrl)
+      } catch {
+        return undefined
+      }
+    },
+    Boolean,
+    '浏览器页面 target',
+  )
+  const cdp = new Cdp()
+  await cdp.connect(target.webSocketDebuggerUrl)
+  return { browser, cdp }
+}
+
 /** 生成侧栏入口定位表达式；click 为 true 时点击入口。 */
 export const sidebarEntryExpression = ({ click = false } = {}) => `(() => {
   const wanted = '提示词工坊'
@@ -261,59 +416,11 @@ export async function startIsolatedHost({
     const origin = new URL(entry).origin
 
     const executable = browserPath()
-    browser = spawn(
+    ;({ browser, cdp } = await launchHeadlessChromium({
       executable,
-      [
-        '--headless=new',
-        ...sandboxArgs(),
-        '--disable-gpu',
-        '--no-first-run',
-        '--no-default-browser-check',
-        '--disable-background-networking',
-        '--disable-component-update',
-        '--disable-extensions',
-        '--disable-sync',
-        '--metrics-recording-only',
-        '--mute-audio',
-        '--lang=zh-CN',
-        '--window-size=1280,900',
-        `--user-data-dir=${browserProfile}`,
-        '--remote-debugging-port=0',
-        'about:blank',
-      ],
-      { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true },
-    )
-    let browserStderr = ''
-    const browserSocket = await new Promise((resolveSocket, rejectSocket) => {
-      const timer = setTimeout(() => rejectSocket(new Error('等待浏览器调试端口超时')), 20000)
-      browser.stderr.on('data', (chunk) => {
-        browserStderr = (browserStderr + chunk).slice(-20000)
-        const match = browserStderr.match(/DevTools listening on (ws:\/\/[^\s]+)/)
-        if (match) {
-          clearTimeout(timer)
-          resolveSocket(match[1])
-        }
-      })
-      browser.once('exit', () => {
-        clearTimeout(timer)
-        rejectSocket(new Error('浏览器提前退出'))
-      })
-    })
-    const debugPort = new URL(browserSocket).port
-    const target = await waitForValue(
-      async () => {
-        try {
-          const targets = await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json()
-          return targets.find((item) => item.type === 'page' && item.webSocketDebuggerUrl)
-        } catch {
-          return undefined
-        }
-      },
-      Boolean,
-      '浏览器页面 target',
-    )
-    cdp = new Cdp()
-    await cdp.connect(target.webSocketDebuggerUrl)
+      profileDir: browserProfile,
+      windowSize: '1280,900',
+    }))
     if (captureConsole) {
       cdp.on('Runtime.consoleAPICalled', (params) => {
         consoleEvents.push({

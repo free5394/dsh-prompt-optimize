@@ -19,7 +19,11 @@ function pushSegment(segments: DiffSegment[], type: DiffSegmentType, text: strin
   else segments.push({ type, text })
 }
 
-function diffByLcs(before: readonly string[], after: readonly string[]): DiffSegment[] {
+type Anchor = { a: number; b: number }
+type DiffOp = { type: DiffSegmentType; token: string }
+
+/** 共享 LCS 最短编辑脚本，供词/字级与行级差分复用。 */
+function lcsOps(before: readonly string[], after: readonly string[]): DiffOp[] {
   const n = before.length
   const m = after.length
   const width = m + 1
@@ -32,29 +36,32 @@ function diffByLcs(before: readonly string[], after: readonly string[]): DiffSeg
           : Math.max(table[(i + 1) * width + j]!, table[i * width + j + 1]!)
     }
   }
-  const segments: DiffSegment[] = []
+  const ops: DiffOp[] = []
   let i = 0
   let j = 0
   while (i < n && j < m) {
     if (before[i] === after[j]) {
-      pushSegment(segments, 'same', before[i]!)
+      ops.push({ type: 'same', token: before[i]! })
       i += 1
       j += 1
     } else if (table[(i + 1) * width + j]! >= table[i * width + j + 1]!) {
-      pushSegment(segments, 'del', before[i]!)
+      ops.push({ type: 'del', token: before[i]! })
       i += 1
     } else {
-      pushSegment(segments, 'add', after[j]!)
+      ops.push({ type: 'add', token: after[j]! })
       j += 1
     }
   }
-  while (i < n) pushSegment(segments, 'del', before[i++]!)
-  while (j < m) pushSegment(segments, 'add', after[j++]!)
-  return segments
+  while (i < n) ops.push({ type: 'del', token: before[i++]! })
+  while (j < m) ops.push({ type: 'add', token: after[j++]! })
+  return ops
 }
 
-type Anchor = { a: number; b: number }
-type DiffOp = { type: DiffSegmentType; token: string }
+function diffByLcs(before: readonly string[], after: readonly string[]): DiffSegment[] {
+  const segments: DiffSegment[] = []
+  for (const op of lcsOps(before, after)) pushSegment(segments, op.type, op.token)
+  return segments
+}
 
 /**
  * Myers O(ND) 最短编辑脚本（正向贪心 + 回溯表），按顺序返回逐 token 操作；编辑距离超过 maxD 时返回 null。
@@ -290,41 +297,12 @@ export type DiffLine = {
 type LineOp = { type: DiffLineType; text: string }
 
 function splitLogicalLines(text: string): string[] {
-  return text === '' ? [] : text.split('\n')
+  const normalized = text.replace(/\r\n?/g, '\n')
+  return normalized === '' ? [] : normalized.split('\n')
 }
 
 function lineOpsByLcs(before: readonly string[], after: readonly string[]): LineOp[] {
-  const n = before.length
-  const m = after.length
-  const width = m + 1
-  const table = new Uint32Array((n + 1) * width)
-  for (let i = n - 1; i >= 0; i -= 1) {
-    for (let j = m - 1; j >= 0; j -= 1) {
-      table[i * width + j] =
-        before[i] === after[j]
-          ? table[(i + 1) * width + j + 1]! + 1
-          : Math.max(table[(i + 1) * width + j]!, table[i * width + j + 1]!)
-    }
-  }
-  const ops: LineOp[] = []
-  let i = 0
-  let j = 0
-  while (i < n && j < m) {
-    if (before[i] === after[j]) {
-      ops.push({ type: 'same', text: before[i]! })
-      i += 1
-      j += 1
-    } else if (table[(i + 1) * width + j]! >= table[i * width + j + 1]!) {
-      ops.push({ type: 'del', text: before[i]! })
-      i += 1
-    } else {
-      ops.push({ type: 'add', text: after[j]! })
-      j += 1
-    }
-  }
-  while (i < n) ops.push({ type: 'del', text: before[i++]! })
-  while (j < m) ops.push({ type: 'add', text: after[j++]! })
-  return ops
+  return lcsOps(before, after).map((op) => ({ type: op.type, text: op.token }))
 }
 
 /** 行级差分：先剥公共前后缀行；中间区间小走精确 LCS，大区间走 Myers，编辑距离超预算才整块替换。 */

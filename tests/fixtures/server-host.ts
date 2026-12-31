@@ -7,6 +7,10 @@ export type ServerHostOverrides = Partial<PluginConfig>
 export type ServerHostOptions = {
   /** 覆盖宿主 LLM 服务，便于测试目录发现、流式事件与故障注入。 */
   llm?: Partial<ServerHostContext['llm']>
+  /** 注入宿主可选服务（storageDomain / configEditor 等），按 ctx.get(name) 读取。 */
+  services?: Record<string, unknown>
+  /** 模拟插件自身的 Loader 条目；默认给出带 prompt-optimize 标识的条目。 */
+  entry?: unknown
 }
 
 export type RegisteredFetchRoute = {
@@ -36,6 +40,8 @@ export type ServerHostContext = {
     listModels(provider: string): Promise<readonly { id: string; name?: string }[]>
     stream(options: Record<string, unknown>): AsyncIterable<{ type: string; [key: string]: unknown }>
   }
+  get?<T = unknown>(name: string): T | undefined
+  fiber?: { entry?: unknown }
 }
 
 export type ServerHost = {
@@ -95,6 +101,10 @@ export function createServerHost(overrides: ServerHostOverrides = {}, options: S
       stream: () => ({ [Symbol.asyncIterator]: async function* () {} }),
       ...options.llm,
     },
+    get<T = unknown>(name: string): T | undefined {
+      return options.services?.[name] as T | undefined
+    },
+    fiber: { entry: options.entry ?? { options: { id: 'prompt-optimize', name: '@free5394/dsh-prompt-optimize' } } },
   }
   let applyCount = 0
   return {

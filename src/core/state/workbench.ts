@@ -19,6 +19,7 @@ import {
   effectiveContent,
   findVersion,
   isEdited,
+  primaryOptimizeTemplateId,
   resetVersionEdit,
   type DiffBase,
   type VersionChain,
@@ -34,6 +35,12 @@ export type WorkbenchState = {
   mode: PromptMode
   templateId: string
   templatesByMode: Record<PromptMode, string>
+  /** 定向迭代使用的模板 id；与优化模板分开记忆，默认内置定向迭代模板。 */
+  iterationTemplateId: string
+  /** 按提示词模式分槽记忆的迭代模板 id。 */
+  iterationTemplatesByMode: Record<PromptMode, string>
+  /** 从历史记录恢复的只读快照态：禁用原地微调与迭代，需复制为新链后继续编辑。 */
+  readonlySnapshot: boolean
   input: string
   variables: Record<string, string>
   focusBrief: string
@@ -73,20 +80,23 @@ export type WorkbenchState = {
 export type WorkbenchAction =
   | { type: 'setMode'; mode: PromptMode; templateId?: string; variables?: Record<string, string> }
   | { type: 'setTemplate'; templateId: string; variables?: Record<string, string> }
+  | { type: 'setIterationTemplate'; templateId: string }
   | { type: 'setInput'; input: string }
   | { type: 'setVariable'; name: string; value: string }
   | { type: 'setFocusBrief'; focusBrief: string }
   | { type: 'setModel'; provider: string; model: string; reasoningEffort?: string | null }
-  | { type: 'start'; kind?: RunKind; now?: number; chainId?: string; feedback?: string }
+  | { type: 'start'; kind?: RunKind; now?: number; chainId?: string; feedback?: string; baseVersionId?: string }
   | { type: 'stream'; event: StreamEvent }
   | { type: 'error'; code: PromptErrorCode }
   | { type: 'selectVersion'; versionId: string }
   | { type: 'saveEdit'; versionId: string; text: string; now?: number }
   | { type: 'resetEdit'; versionId: string; now?: number }
   | { type: 'copyChain'; versionId: string; chainId: string; now: number }
+  | { type: 'restoreChain'; chain: VersionChain; versionId?: string; readonly?: boolean }
   | { type: 'setIterationFeedback'; feedback: string }
   | { type: 'toggleDiff'; open?: boolean }
   | { type: 'setDiffBase'; base: DiffBase }
+  | { type: 'clearInput' }
   | { type: 'reset' }
 
 /** 一次运行独占的字段；取消/复制新链/重置时统一回到这份初值，避免 16 个字段在多处重复书写。 */
@@ -151,6 +161,12 @@ export function createWorkbenchState(
     mode,
     templateId,
     templatesByMode,
+    iterationTemplateId: ITERATION_TEMPLATE_ID,
+    iterationTemplatesByMode: {
+      user: ITERATION_TEMPLATE_ID,
+      system: ITERATION_TEMPLATE_ID,
+    },
+    readonlySnapshot: false,
     input: '',
     variables: { ...defaults?.variables },
     focusBrief: '',
@@ -184,9 +200,11 @@ function startRun(state: WorkbenchState, action: Extract<WorkbenchAction, { type
   const kind: RunKind = action.kind ?? 'optimize'
   const now = action.now ?? Date.now()
   if (kind === 'iterate') {
+    if (state.readonlySnapshot) return state
     const chain = state.chain
-    const base =
-      chain && state.activeVersionId !== ORIGINAL_VERSION_ID ? findVersion(chain, state.activeVersionId) : undefined
+    const baseId =
+      action.baseVersionId ?? (state.activeVersionId !== ORIGINAL_VERSION_ID ? state.activeVersionId : undefined)
+    const base = chain && baseId ? findVersion(chain, baseId) : undefined
     const feedback = (action.feedback ?? state.iterationFeedback).trim()
     if (!chain || !base || !canAppendVersion(chain)) return state
     if (!isValidIterationFeedback(feedback)) return state
@@ -227,6 +245,7 @@ function beginRun(
   return {
     ...state,
     phase: 'running',
+    readonlySnapshot: false,
     output: '',
     reasoning: '',
     usage: null,
@@ -270,7 +289,7 @@ function finishRun(state: WorkbenchState, event: Extract<StreamEvent, { type: 'd
       kind === 'iterate' && state.streamingBaseVersionId ? findVersion(chain, state.streamingBaseVersionId) : undefined
     const appended = appendVersion(chain, {
       source: kind,
-      templateId: kind === 'iterate' ? ITERATION_TEMPLATE_ID : state.templateId,
+      templateId: kind === 'iterate' ? state.iterationTemplateId : state.templateId,
       generatedContent: state.output,
       aborted: event.stopped,
       usage: event.usage ?? state.usage,
@@ -281,6 +300,7 @@ function finishRun(state: WorkbenchState, event: Extract<StreamEvent, { type: 'd
       previousId: kind === 'iterate' ? (base ? base.id : null) : null,
       createdAt: state.startedAt ?? undefined,
       reasoning: state.reasoning,
+      feedback: kind === 'iterate' ? state.iterationFeedback : undefined,
     })
     if (appended) {
       nextChain = appended.chain
@@ -312,11 +332,13 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
     case 'setMode': {
       const templateId =
         action.templateId ?? state.templatesByMode[action.mode] ?? DEFAULT_TEMPLATE_BY_MODE[action.mode]
+      const iterationTemplateId = state.iterationTemplatesByMode[action.mode] ?? ITERATION_TEMPLATE_ID
       return {
         ...state,
         mode: action.mode,
         templateId,
         templatesByMode: { ...state.templatesByMode, [action.mode]: templateId },
+        iterationTemplateId,
         variables: action.variables ?? retainDeclaredVariables(templateId, state.variables),
       }
     }
@@ -326,6 +348,12 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
         templateId: action.templateId,
         templatesByMode: { ...state.templatesByMode, [state.mode]: action.templateId },
         variables: action.variables ?? retainDeclaredVariables(action.templateId, state.variables),
+      }
+    case 'setIterationTemplate':
+      return {
+        ...state,
+        iterationTemplateId: action.templateId,
+        iterationTemplatesByMode: { ...state.iterationTemplatesByMode, [state.mode]: action.templateId },
       }
     case 'setInput':
       return { ...state, input: action.input }
@@ -370,13 +398,15 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
       }
       return {
         ...state,
+        phase: state.phase === 'error' ? 'done' : state.phase,
+        errorCode: state.phase === 'error' ? null : state.errorCode,
         activeVersionId: target ? target.id : ORIGINAL_VERSION_ID,
         emptyStop: false,
         diffBase: normalizeDiffBase(state, target, true),
       }
     }
     case 'saveEdit': {
-      if (state.phase === 'running' || !state.chain) return state
+      if (state.phase === 'running' || state.readonlySnapshot || !state.chain) return state
       const before = findVersion(state.chain, state.activeVersionId)
       const chain = editVersion(state.chain, action.versionId, action.text, action.now)
       if (chain === state.chain) return state
@@ -387,7 +417,7 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
       }
     }
     case 'resetEdit': {
-      if (state.phase === 'running' || !state.chain) return state
+      if (state.phase === 'running' || state.readonlySnapshot || !state.chain) return state
       const chain = resetVersionEdit(state.chain, action.versionId, action.now)
       if (chain === state.chain) return state
       return { ...state, chain, diffBase: normalizeDiffBase(state, findVersion(chain, state.activeVersionId)) }
@@ -401,9 +431,35 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
         ...state,
         ...IDLE_RUN_STATE,
         phase: 'done',
+        readonlySnapshot: false,
         chain,
         activeVersionId: first.id,
         diffBase: 'previous',
+      }
+    }
+    case 'restoreChain': {
+      if (!action.chain || action.chain.versions.length === 0) return state
+      const chain = action.chain
+      const target =
+        action.versionId !== undefined
+          ? (chain.versions.find((version) => version.id === action.versionId) ??
+            chain.versions[chain.versions.length - 1]!)
+          : chain.versions[chain.versions.length - 1]!
+      const templateId = primaryOptimizeTemplateId(chain)
+      return {
+        ...state,
+        ...IDLE_RUN_STATE,
+        mode: chain.mode,
+        templateId,
+        templatesByMode: { ...state.templatesByMode, [chain.mode]: templateId },
+        iterationTemplateId: state.iterationTemplatesByMode[chain.mode] ?? ITERATION_TEMPLATE_ID,
+        variables: {},
+        input: chain.originalPrompt,
+        phase: 'done',
+        readonlySnapshot: action.readonly !== false,
+        chain,
+        activeVersionId: target.id,
+        diffBase: normalizeDiffBase({ ...state, diffBase: 'previous' }, target, true),
       }
     }
     case 'setIterationFeedback':
@@ -418,11 +474,14 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
       }
       return { ...state, diffBase: action.base, diffOpen: true }
     }
+    case 'clearInput':
+      return { ...state, input: '' }
     case 'reset':
       return {
         ...state,
         ...IDLE_RUN_STATE,
         phase: 'idle',
+        readonlySnapshot: false,
         chain: null,
         activeVersionId: ORIGINAL_VERSION_ID,
         diffBase: 'previous',
@@ -474,7 +533,7 @@ export function isChainAtCap(state: WorkbenchState): boolean {
 
 /** 是否可发起定向迭代：非运行中、当前查看的是某个版本、未达单链上限、反馈非空且未超长。 */
 export function canStartIteration(state: WorkbenchState): boolean {
-  if (state.phase === 'running') return false
+  if (state.phase === 'running' || state.readonlySnapshot) return false
   if (!state.chain || !activeVersion(state)) return false
   if (!canAppendVersion(state.chain)) return false
   return isValidIterationFeedback(state.iterationFeedback)

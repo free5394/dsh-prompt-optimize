@@ -19,6 +19,11 @@ export type TemplateDropdownProps = {
   selectedId: string
   selectedMeta: TemplateMeta | undefined
   onSelect: (templateId: string) => void
+  /** 按钮文案前缀；省略时只显示模板名（优化模板选择器不显示“优化模板”字样）。 */
+  label?: string
+  /** 无可见前缀时的无障碍名称。 */
+  ariaLabel?: string
+  disabled?: boolean
 }
 
 /** 带搜索的模板下拉选择器：打开聚焦搜索框、选中/Esc 归还焦点、显示 ✓ 与空态。 */
@@ -30,28 +35,43 @@ export function TemplateDropdown({
   selectedId,
   selectedMeta,
   onSelect,
+  label,
+  ariaLabel,
+  disabled = false,
 }: TemplateDropdownProps): ReactNode {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [alignRight, setAlignRight] = useState(false)
   const anchorRef = useRef<HTMLDivElement | null>(null)
   const buttonRef = useRef<HTMLButtonElement | null>(null)
+  const dropRef = useRef<HTMLDivElement | null>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
   const prevModeRef = useRef(mode)
 
   useEffect(() => {
     if (prevModeRef.current !== mode) {
       prevModeRef.current = mode
-      setOpen(false)
       setQuery('')
     }
   }, [mode])
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      setAlignRight(false)
+      return
+    }
+    const anchor = anchorRef.current
+    const drop = dropRef.current
+    const container = anchor?.closest('.po-root') ?? document.documentElement
+    if (anchor && drop && container) {
+      const containerRect = container.getBoundingClientRect()
+      const dropRect = drop.getBoundingClientRect()
+      if (dropRect.right > containerRect.right - 8) setAlignRight(true)
+    }
     searchRef.current?.focus()
     const onPointerDown = (event: MouseEvent): void => {
-      const anchor = anchorRef.current
-      if (anchor && event.target instanceof Node && !anchor.contains(event.target)) {
+      const currentAnchor = anchorRef.current
+      if (currentAnchor && event.target instanceof Node && !currentAnchor.contains(event.target)) {
         setOpen(false)
       }
     }
@@ -86,6 +106,7 @@ export function TemplateDropdown({
   }
 
   const handleToggle = (): void => {
+    if (disabled) return
     if (open) {
       setOpen(false)
     } else {
@@ -103,25 +124,31 @@ export function TemplateDropdown({
         type: 'button',
         ref: buttonRef,
         className: 'po-selectline po-opt-template-btn',
+        disabled,
         'aria-haspopup': 'listbox',
         'aria-expanded': open,
+        'aria-label': ariaLabel ?? label ?? t('templateLabel'),
         title: selectedMeta ? localize(selectedMeta.description, language) : undefined,
         onClick: handleToggle,
       },
       h(
         'span',
         { className: 'po-opt-template-text' },
-        t('templateSelected', {
-          label: t('templateLabel'),
-          name: selectedMeta ? localize(selectedMeta.name, language) : selectedId,
-        }),
+        label
+          ? t('templateSelected', {
+              label,
+              name: selectedMeta ? localize(selectedMeta.name, language) : selectedId,
+            })
+          : selectedMeta
+            ? localize(selectedMeta.name, language)
+            : selectedId,
       ),
       h('span', { 'aria-hidden': true }, '▾'),
     ),
     open
       ? h(
           'div',
-          { className: 'po-tpldrop' },
+          { ref: dropRef, className: alignRight ? 'po-tpldrop po-tpldrop-right' : 'po-tpldrop' },
           h(
             'div',
             { className: 'po-tpldropsearch' },

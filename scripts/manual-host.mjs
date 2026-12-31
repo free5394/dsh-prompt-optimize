@@ -1,16 +1,27 @@
 // 人工验收宿主：常驻隔离 DSH Web 实例（可选 mock LLM），供人工在浏览器里实测；无头门禁仍走 pnpm run verify:host。
-// 用法：node scripts/manual-host.mjs start [--mock] [--replies <file>] [--no-build]
+// 用法：node scripts/manual-host.mjs start [--mock] [--replies <file>] [--no-build] [--host <lan-ip>]
 //       node scripts/manual-host.mjs status
 //       node scripts/manual-host.mjs stop
 //       node scripts/manual-host.mjs smoke [--shot <file>]
 import { spawn, spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import {
+  chmodSync,
+  closeSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { networkInterfaces, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { browserPath, sandboxArgs } from './lib/chromium.mjs'
+import { browserPath } from './lib/chromium.mjs'
 import {
-  Cdp,
+  dismissHostOverlays,
+  launchHeadlessChromium,
   redact,
   requireDshPackagePath,
   resolvePnpm,
@@ -25,7 +36,24 @@ const statePath = join(repository, '.tmp', 'manual-host.json')
 const mockScript = join(repository, 'scripts', 'lib', 'accept-mock.mjs')
 const defaultReplies = join(repository, 'scripts', 'lib', 'accept-replies.json')
 const defaultShot = join(repository, '.tmp', 'manual-host-smoke.png')
-const entryPattern = /dsh web: (http:\/\/127\.0\.0\.1:\d+\/\?token=\S+)/
+const entryPattern = /dsh web: (https?:\/\/\S+\?token=\S+)/
+
+/** 默认绑定局域网 IPv4，方便人工从别的设备打开；无可用网卡时退回 127.0.0.1。 */
+function detectLanHost() {
+  const candidates = []
+  for (const list of Object.values(networkInterfaces())) {
+    for (const item of list ?? []) {
+      if (item.family === 'IPv4' && !item.internal) candidates.push(item.address)
+    }
+  }
+  return (
+    candidates.find((address) => address.startsWith('192.168.')) ??
+    candidates.find((address) => address.startsWith('10.')) ??
+    candidates.find((address) => /^172\.(1[6-9]|2\d|3[01])\./.test(address)) ??
+    candidates[0] ??
+    '127.0.0.1'
+  )
+}
 
 function parseFlags(argv) {
   const flags = new Set()
@@ -55,8 +83,8 @@ function readState() {
 
 function writeState(state) {
   mkdirSync(dirname(statePath), { recursive: true })
-  writeFileSync(statePath, JSON.stringify(state, null, 2), 'utf8')
-  writeFileSync(join(state.scratch, 'state.json'), JSON.stringify(state, null, 2), 'utf8')
+  writeFileSync(statePath, JSON.stringify(state, null, 2), { encoding: 'utf8', mode: 0o600 })
+  writeFileSync(join(state.scratch, 'state.json'), JSON.stringify(state, null, 2), { encoding: 'utf8', mode: 0o600 })
 }
 
 function alive(pid) {
@@ -101,6 +129,11 @@ function mockPatch(port) {
     '          - id: mock-chat',
     '            name: Mock Chat',
     '            contextWindow: 128000',
+    '            reasoningEfforts:',
+    '              off:',
+    '              low: low',
+    '              medium: medium',
+    '              high: high',
     '',
   ].join('\n')
 }
@@ -115,9 +148,15 @@ async function start(flags) {
   }
   const useMock = flags.has('--mock')
   const replies = resolve(flags.value('--replies') ?? defaultReplies)
+  const bindHost = flags.value('--host') ?? detectLanHost()
   const { binPath } = requireDshPackagePath()
   const pnpm = resolvePnpm()
   const scratch = mkdtempSync(join(tmpdir(), 'po-accept-'))
+  try {
+    chmodSync(scratch, 0o700)
+  } catch {
+    // Windows 上 chmod 可能无效，不影响使用。
+  }
   const runtimeDir = join(scratch, 'runtime')
   mkdirSync(runtimeDir, { recursive: true })
   try {
@@ -143,22 +182,26 @@ async function start(flags) {
     let mockPort
     let mockReplies
     if (useMock) {
-      const mockLog = openSync(join(scratch, 'mock.log'), 'a')
-      mock = spawn(
-        process.execPath,
-        [
-          mockScript,
-          '--port',
-          '0',
-          '--replies',
-          replies,
-          '--log',
-          join(scratch, 'mock-requests.jsonl'),
-          '--port-file',
-          join(scratch, 'mock-port.json'),
-        ],
-        { cwd: repository, detached: true, stdio: ['ignore', mockLog, mockLog], windowsHide: true },
-      )
+      const mockLog = openSync(join(scratch, 'mock.log'), 'a', 0o600)
+      try {
+        mock = spawn(
+          process.execPath,
+          [
+            mockScript,
+            '--port',
+            '0',
+            '--replies',
+            replies,
+            '--log',
+            join(scratch, 'mock-requests.jsonl'),
+            '--port-file',
+            join(scratch, 'mock-port.json'),
+          ],
+          { cwd: repository, detached: true, stdio: ['ignore', mockLog, mockLog], windowsHide: true },
+        )
+      } finally {
+        closeSync(mockLog)
+      }
       mock.unref()
       const portFile = join(scratch, 'mock-port.json')
       const info = await waitForValue(
@@ -193,14 +236,18 @@ async function start(flags) {
     if (useMock) writeFileSync(join(home, 'profiles', profile, 'cordis.patch.yml'), mockPatch(mockPort), 'utf8')
 
     const logFile = join(scratch, 'host.log')
-    const logFd = openSync(logFile, 'a')
-    host = spawn(process.execPath, [binPath, '--profile', profile, '--port', '0', '--no-open'], {
-      cwd: repository,
-      env,
-      detached: true,
-      stdio: ['ignore', logFd, logFd],
-      windowsHide: true,
-    })
+    const logFd = openSync(logFile, 'a', 0o600)
+    try {
+      host = spawn(process.execPath, [binPath, '--profile', profile, '--host', bindHost, '--port', '0', '--no-open'], {
+        cwd: repository,
+        env,
+        detached: true,
+        stdio: ['ignore', logFd, logFd],
+        windowsHide: true,
+      })
+    } finally {
+      closeSync(logFd)
+    }
     host.unref()
     let log = ''
     let entry
@@ -218,14 +265,16 @@ async function start(flags) {
       mockReplies: mockReplies ?? null,
       profile,
       origin: new URL(entry).origin,
+      bindHost,
       entry,
       scratch,
       repository,
       startedAt: new Date().toISOString(),
     }
     writeState(state)
-    writeFileSync(join(scratch, 'entry.txt'), entry, 'utf8')
+    writeFileSync(join(scratch, 'entry.txt'), entry, { encoding: 'utf8', mode: 0o600 })
     console.log(`入口: ${entry}`)
+    console.log(`监听: ${bindHost}（局域网内可直接打开上面的入口）`)
     console.log(`宿主 pid: ${host.pid} · profile: ${profile}`)
     console.log(`scratch: ${scratch}`)
     if (useMock) console.log(`mock LLM: http://127.0.0.1:${mockPort}/v1（pid ${mock.pid}，回复 ${mockReplies} 条）`)
@@ -282,56 +331,11 @@ async function smoke(flags) {
   const shotFile = resolve(flags.value('--shot') ?? defaultShot)
   mkdirSync(dirname(shotFile), { recursive: true })
   const profileDir = mkdtempSync(join(tmpdir(), 'po-smoke-browser-'))
-  const browser = spawn(
-    browserPath(),
-    [
-      '--headless=new',
-      ...sandboxArgs(),
-      '--disable-gpu',
-      '--no-first-run',
-      '--no-default-browser-check',
-      '--disable-background-networking',
-      '--disable-component-update',
-      '--disable-extensions',
-      '--disable-sync',
-      '--metrics-recording-only',
-      '--mute-audio',
-      '--lang=zh-CN',
-      '--window-size=1440,1000',
-      `--user-data-dir=${profileDir}`,
-      '--remote-debugging-port=0',
-      'about:blank',
-    ],
-    { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true },
-  )
-  let stderr = ''
-  const socketUrl = await new Promise((resolveSocket, rejectSocket) => {
-    const timer = setTimeout(() => rejectSocket(new Error('等待浏览器调试端口超时')), 20000)
-    browser.stderr.on('data', (chunk) => {
-      stderr += chunk
-      const match = stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/)
-      if (match) {
-        clearTimeout(timer)
-        resolveSocket(match[1])
-      }
-    })
-    browser.once('exit', () => rejectSocket(new Error('浏览器提前退出')))
+  const { browser, cdp } = await launchHeadlessChromium({
+    executable: browserPath(),
+    profileDir,
+    windowSize: '1440,1000',
   })
-  const port = new URL(socketUrl).port
-  const target = await waitForValue(
-    async () => {
-      try {
-        const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()
-        return targets.find((item) => item.type === 'page' && item.webSocketDebuggerUrl)
-      } catch {
-        return undefined
-      }
-    },
-    Boolean,
-    '页面 target',
-  )
-  const cdp = new Cdp()
-  await cdp.connect(target.webSocketDebuggerUrl)
   const consoleEvents = []
   cdp.on('Runtime.consoleAPICalled', (params) => {
     if (params.type === 'error' || params.type === 'warning') {
@@ -361,6 +365,8 @@ async function smoke(flags) {
       (value) => value === 'complete',
       '页面加载',
     )
+    // 宿主首次运行会弹「预览版说明」；先自动关闭，避免遮罩拦截真实指针点击。
+    await dismissHostOverlays(evaluate)
     const sidebar = await waitForValue(() => evaluate(sidebarEntryExpression()), Boolean, '侧栏条目')
     await evaluate(sidebarEntryExpression({ click: true }))
     const main = await waitForValue(
@@ -414,7 +420,7 @@ else if (command === 'stop') await stop()
 else if (command === 'smoke') await smoke(flags)
 else {
   console.error(
-    '用法: node scripts/manual-host.mjs <start [--mock] [--replies <file>] [--no-build] | status | stop | smoke [--shot <file>]>',
+    '用法: node scripts/manual-host.mjs <start [--mock] [--replies <file>] [--no-build] [--host <lan-ip>] | status | stop | smoke [--shot <file>]>',
   )
   process.exitCode = 1
 }

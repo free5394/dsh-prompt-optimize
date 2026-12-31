@@ -2,6 +2,7 @@ import { createElement as h, useMemo, type ReactNode } from 'react'
 import { diffTextByLines } from '../../core/diff/text-diff.ts'
 import {
   diffTextsFor,
+  findVersion,
   resolveDiffBase,
   type DiffBase,
   type VersionChain,
@@ -42,6 +43,8 @@ export function DiffPanel({ t, chain, version, edited, diffBase, onDiffBaseChang
   }, [chain, version, diffBase])
 
   const resolvedBase = resolveDiffBase(chain, version, diffBase)
+  // 首版没有上一节点：不展示「上一版本」选项，避免两个基准解析为同一侧、点击看似无反应。
+  const hasPrevious = !!version.previousId && !!findVersion(chain, version.previousId)
   const beforeLabel =
     resolvedBase.kind === 'original'
       ? t('versionOriginal')
@@ -58,11 +61,11 @@ export function DiffPanel({ t, chain, version, edited, diffBase, onDiffBaseChang
   )
   const noDiff = visibleLines.every((line) => line.type === 'same')
   // 未微调的版本不存在「生成原文」基准；状态层已拒绝切入，这里再做一层展示兜底。
-  const currentBase: DiffBase = !edited && diffBase === 'generated' ? 'previous' : diffBase
-  const options: { value: DiffBase; label: string }[] = [
-    { value: 'previous', label: t('diffBasePrevious') },
-    { value: 'original', label: t('diffBaseOriginal') },
-  ]
+  const normalizedBase: DiffBase = !edited && diffBase === 'generated' ? 'previous' : diffBase
+  const currentBase: DiffBase = !hasPrevious && normalizedBase === 'previous' ? 'original' : normalizedBase
+  const options: { value: DiffBase; label: string }[] = []
+  if (hasPrevious) options.push({ value: 'previous', label: t('diffBasePrevious') })
+  options.push({ value: 'original', label: t('diffBaseOriginal') })
   if (edited) options.push({ value: 'generated', label: t('diffBaseGenerated') })
 
   return h(

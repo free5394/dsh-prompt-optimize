@@ -1,46 +1,13 @@
-import { MAX_CHAIN_VERSIONS, type PromptMode, type UsageSummary } from '../../shared/contract.ts'
+import {
+  DEFAULT_TEMPLATE_BY_MODE,
+  MAX_CHAIN_VERSIONS,
+  type PromptMode,
+  type UsageSummary,
+} from '../../shared/contract.ts'
+import { findTemplateMeta } from '../../shared/template-meta.ts'
+import type { DiffBase, VersionChain, VersionNode, VersionSource } from '../../shared/versions.ts'
 
-/** 版本来源：首次优化、定向迭代，或从旧链复制的版本。 */
-export type VersionSource = 'optimize' | 'iterate' | 'copy'
-
-/** 不可变版本节点；generatedContent 一经写入不再修改，手工微调只写入 editedContent。 */
-export type VersionNode = {
-  id: string
-  chainId: string
-  /** 链内递增序号，从 1 开始。 */
-  version: number
-  /** 该版本的直接来源节点；首次优化为 null（来源即原文）。 */
-  previousId: string | null
-  source: VersionSource
-  templateId: string
-  mode: PromptMode
-  provider: string
-  model: string
-  generatedContent: string
-  /** 手工微调后的生效文本；未微调时不存在。 */
-  editedContent?: string
-  aborted: boolean
-  createdAt: number
-  usage: UsageSummary | null
-  durationMs: number | null
-  ttftMs: number | null
-  /** 生成该版本时的思考过程；仅模型生成/迭代产出时存在，复制新链不继承。 */
-  reasoning?: string
-  /** 仅 source === 'copy' 时存在：记录从哪条链的哪个版本复制而来。 */
-  copiedFrom?: { chainId: string; version: number }
-}
-
-export type VersionChain = {
-  id: string
-  originalPrompt: string
-  mode: PromptMode
-  versions: readonly VersionNode[]
-  createdAt: number
-  updatedAt: number
-}
-
-/** Diff 对比基准：上一版本（previousId 指向的节点或原文）、原文，或当前版本的生成原文。 */
-export type DiffBase = 'previous' | 'original' | 'generated'
+export type { DiffBase, VersionChain, VersionNode, VersionSource }
 
 /** 下游动作统一读取的生效文本：微调过用 editedContent，否则用 generatedContent。 */
 export function effectiveContent(version: VersionNode): string {
@@ -86,6 +53,8 @@ export type AppendVersionInput = {
   ttftMs: number | null
   /** 生成过程中的思考过程；为空时不写入节点。 */
   reasoning?: string
+  /** 触发本次迭代的用户修改意见；为空或非迭代时不写入节点。 */
+  feedback?: string
   provider: string
   model: string
   /** 不传时沿用链尾节点；显式传 null 表示来源为原文。 */
@@ -123,9 +92,10 @@ export function appendVersion(
     durationMs: input.durationMs,
     ttftMs: input.ttftMs,
     ...(input.reasoning ? { reasoning: input.reasoning } : {}),
+    ...(input.feedback ? { feedback: input.feedback } : {}),
   }
   return {
-    chain: { ...chain, versions: [...chain.versions, version], updatedAt: createdAt },
+    chain: { ...chain, versions: [...chain.versions, version], updatedAt: Math.max(chain.updatedAt, createdAt) },
     version,
   }
 }
@@ -145,7 +115,7 @@ export function editVersion(chain: VersionChain, versionId: string, editedText: 
   if ((next.editedContent ?? null) === (current.editedContent ?? null)) return chain
   const versions = chain.versions.slice()
   versions[index] = next
-  return { ...chain, versions, updatedAt: now ?? chain.updatedAt }
+  return { ...chain, versions, updatedAt: now !== undefined ? Math.max(chain.updatedAt, now) : chain.updatedAt }
 }
 
 /** 一键重置为生成原文：只移除当前版本的 editedContent，不改变版本号与生成原文。 */
@@ -158,7 +128,7 @@ export function resetVersionEdit(chain: VersionChain, versionId: string, now?: n
   delete next.editedContent
   const versions = chain.versions.slice()
   versions[index] = next
-  return { ...chain, versions, updatedAt: now ?? chain.updatedAt }
+  return { ...chain, versions, updatedAt: now !== undefined ? Math.max(chain.updatedAt, now) : chain.updatedAt }
 }
 
 /**
@@ -224,4 +194,14 @@ export function diffTextsFor(
   else if (resolved.kind === 'generated') before = version.generatedContent
   else before = effectiveContent(resolved.previous)
   return { before, after: effectiveContent(version) }
+}
+
+/** 查找版本链的主优化模板：倒序匹配 purpose === 'optimize' 且 mode 一致的节点，否则回退默认模板。 */
+export function primaryOptimizeTemplateId(chain: VersionChain): string {
+  for (let index = chain.versions.length - 1; index >= 0; index -= 1) {
+    const templateId = chain.versions[index]!.templateId
+    const meta = findTemplateMeta(templateId)
+    if (meta && meta.purpose === 'optimize' && meta.mode === chain.mode) return meta.id
+  }
+  return DEFAULT_TEMPLATE_BY_MODE[chain.mode]
 }

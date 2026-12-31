@@ -1,6 +1,6 @@
 import {
   createElement as h,
-  useEffect,
+  useLayoutEffect,
   useReducer,
   useRef,
   type ClipboardEvent,
@@ -81,14 +81,15 @@ function insertPlainText(el: HTMLElement, text: string): void {
 export function ResultText({ t, version, onSaveEdit }: ResultTextProps): ReactNode {
   const textRef = useRef<HTMLDivElement | null>(null)
   const focusedRef = useRef(false)
+  const composingRef = useRef(false)
   const [tick, forceRender] = useReducer((value: number) => value + 1, 0)
 
   const content = effectiveContent(version)
   const edited = isEdited(version)
   const segments = edited ? splitEdits(version.generatedContent, content) : null
 
-  // 失焦态由 React 逻辑驱动重建文本节点；聚焦态跳过，避免打断光标与输入法组合。
-  useEffect(() => {
+  // 失焦态由 React 逻辑驱动同步重建文本节点，避免首帧出现空白 div.po-resulttext；聚焦态跳过以免打断光标与输入法组合。
+  useLayoutEffect(() => {
     const el = textRef.current
     if (!el || focusedRef.current) return
     if (segments) {
@@ -112,13 +113,25 @@ export function ResultText({ t, version, onSaveEdit }: ResultTextProps): ReactNo
 
   const handleFocus = (): void => {
     focusedRef.current = true
+    composingRef.current = false
   }
 
   const handleInput = (event: FormEvent<HTMLDivElement>): void => {
+    if (composingRef.current || (event.nativeEvent as InputEvent | undefined)?.isComposing) return
+    commit(event.currentTarget.innerText ?? '')
+  }
+
+  const handleCompositionStart = (): void => {
+    composingRef.current = true
+  }
+
+  const handleCompositionEnd = (event: { currentTarget: HTMLDivElement }): void => {
+    composingRef.current = false
     commit(event.currentTarget.innerText ?? '')
   }
 
   const handleBlur = (event: FocusEvent<HTMLDivElement>): void => {
+    composingRef.current = false
     commit(event.currentTarget.innerText ?? '')
     focusedRef.current = false
     // 即使文本没有变化，也重建一次，把上次聚焦期间的任意残留还原成声明式视图。
@@ -148,6 +161,8 @@ export function ResultText({ t, version, onSaveEdit }: ResultTextProps): ReactNo
     onFocus: handleFocus,
     onBlur: handleBlur,
     onInput: handleInput,
+    onCompositionStart: handleCompositionStart,
+    onCompositionEnd: handleCompositionEnd,
     onPaste: handlePaste,
   })
 }

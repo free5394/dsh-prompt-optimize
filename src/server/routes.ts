@@ -176,10 +176,13 @@ export function parseStreamRequest(
     variables = body.variables
   }
 
-  for (const field of ['provider', 'model', 'reasoningEffort'] as const) {
+  for (const field of ['provider', 'model'] as const) {
     if (body[field] !== undefined && typeof body[field] !== 'string') {
       throw new PromptError(ERROR_CODES.invalidRequest, 400)
     }
+  }
+  if (body.reasoningEffort !== undefined && body.reasoningEffort !== null && typeof body.reasoningEffort !== 'string') {
+    throw new PromptError(ERROR_CODES.invalidRequest, 400)
   }
 
   return {

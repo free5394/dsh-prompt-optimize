@@ -4,19 +4,60 @@ import {
   resolveMaxInputChars,
   RPC_CHANNEL,
   RPC_ENDPOINT_CATALOG,
+  RPC_ENDPOINT_CONFIG_UPDATE,
+  RPC_ENDPOINT_HISTORY_CLEAR,
+  RPC_ENDPOINT_HISTORY_DELETE,
+  RPC_ENDPOINT_HISTORY_LIST,
+  RPC_ENDPOINT_HISTORY_SAVE,
   STREAM_CLIENT_URL,
   type CatalogModel,
+  type CatalogReasoningEffort,
   type CatalogResponse,
   type ErrorResponse,
   type ModelSelection,
   type PromptErrorCode,
   type PromptMode,
+  type PluginConfig,
   type PromptStreamRequest,
   type StreamEvent,
 } from '../shared/contract.ts'
+import {
+  chainRecordSchema,
+  evaluationRecordSchema,
+  type EvaluationRecord,
+  type HistorySnapshot,
+} from '../shared/history.ts'
 import { resolveDefaultTemplateId } from '../shared/template-meta.ts'
 import type { WorkbenchState } from '../core/state/workbench.ts'
+import type { VersionChain } from '../core/state/versions.ts'
+import type { Translate } from './locales.ts'
 import { readSseStream } from './sse.ts'
+
+export type ClientApiErrorKind = 'connectionUnavailable' | 'rpcError' | 'invalidPayload'
+
+/** 结构化客户端 API 错误：只携带脱敏 kind 与可选错误码，由界面按当前语言格式化。 */
+export class ClientApiError extends Error {
+  readonly kind: ClientApiErrorKind
+  readonly code?: string
+
+  constructor(kind: ClientApiErrorKind, code?: string) {
+    super(code ? `${kind}:${code}` : kind)
+    this.name = 'ClientApiError'
+    this.kind = kind
+    if (code) this.code = code
+  }
+}
+
+/** 按当前语言把客户端 API 错误格式化为用户可读提示；普通错误退回 message。 */
+export function formatClientApiError(error: unknown, t: Translate): string {
+  if (error instanceof ClientApiError) {
+    if (error.kind === 'connectionUnavailable') return t('apiErrorConnectionUnavailable')
+    if (error.kind === 'rpcError') return t('apiErrorRpc', { code: error.code ?? 'unknown' })
+    return t('apiErrorInvalidPayload')
+  }
+  if (error instanceof Error && error.message.trim().length > 0) return error.message.trim()
+  return t('errorInternal')
+}
 
 export type RpcCallResult = { ok: true; value: unknown } | { ok: false; error?: { code?: string; message?: string } }
 
@@ -63,9 +104,35 @@ function parseModel(value: unknown): CatalogModel | null {
   const providerName =
     typeof value.providerName === 'string' && value.providerName.length > 0 ? value.providerName : provider
   const description = typeof value.description === 'string' ? value.description : undefined
-  return description === undefined
-    ? { provider, providerName, model, name }
-    : { provider, providerName, model, name, description }
+  const item: CatalogModel =
+    description === undefined
+      ? { provider, providerName, model, name }
+      : { provider, providerName, model, name, description }
+  const reasoning = parseModelReasoning(value.reasoning)
+  if (reasoning) item.reasoning = reasoning
+  return item
+}
+
+/** 宿主推理元数据不可信，坏条目整块丢弃，避免菜单出现不可选等级。 */
+function parseModelReasoning(value: unknown): CatalogModel['reasoning'] {
+  if (!isRecord(value) || !Array.isArray(value.efforts)) return undefined
+  const efforts: CatalogReasoningEffort[] = []
+  for (const entry of value.efforts) {
+    if (!isRecord(entry)) continue
+    const id = readString(entry.id)
+    if (id === null) continue
+    const effort: CatalogReasoningEffort = {
+      id,
+      name: typeof entry.name === 'string' && entry.name.length > 0 ? entry.name : id,
+    }
+    if (typeof entry.description === 'string' && entry.description.length > 0) effort.description = entry.description
+    efforts.push(effort)
+  }
+  if (efforts.length === 0) return undefined
+  const defaultEffort = readString(value.defaultEffort)
+  return defaultEffort !== null && efforts.some((effort) => effort.id === defaultEffort)
+    ? { efforts, defaultEffort }
+    : { efforts }
 }
 
 /** 把宿主 RPC 返回值收敛成可信的目录结构；任何畸形字段都回退到安全默认。 */
@@ -85,26 +152,121 @@ export function parseCatalog(value: unknown): CatalogResponse | null {
     }
   }
   const defaultSelection = parseSelection(value.defaultSelection)
-  return { defaultSelection, models, maxInputChars, defaultMode, defaultTemplateId }
+  const persistHistory =
+    typeof value.persistHistory === 'boolean' ? value.persistHistory : CONFIG_DEFAULTS.persistHistory
+  return { defaultSelection, models, maxInputChars, defaultMode, defaultTemplateId, persistHistory }
 }
 
-/** 通过宿主连接层读取模型目录；失败时抛出脱敏中文原因，由界面降级展示。 */
+function rpcErrorCode(result: { error?: { code?: string; message?: string } }, fallback: string): string {
+  const code = result.error?.code
+  return typeof code === 'string' && /^[a-z0-9/_-]+$/i.test(code) ? code : fallback
+}
+
+/** 校验宿主返回的历史快照；坏记录整条跳过，不让单条畸形数据拖垮历史页。 */
+export function parseHistorySnapshot(value: unknown): HistorySnapshot | null {
+  if (!isRecord(value) || !Array.isArray(value.chains) || !Array.isArray(value.evaluations)) return null
+  const chains: VersionChain[] = []
+  for (const entry of value.chains) {
+    const parsed = chainRecordSchema.safeParse(entry)
+    if (parsed.success) chains.push(parsed.data)
+  }
+  const evaluations: EvaluationRecord[] = []
+  for (const entry of value.evaluations) {
+    const parsed = evaluationRecordSchema.safeParse(entry)
+    if (parsed.success) evaluations.push(parsed.data)
+  }
+  const skippedCorrupted =
+    typeof value.skippedCorrupted === 'number' &&
+    Number.isInteger(value.skippedCorrupted) &&
+    value.skippedCorrupted >= 0
+      ? value.skippedCorrupted
+      : 0
+  return { chains, evaluations, skippedCorrupted }
+}
+
+/** 读取历史版本链与评估摘要；宿主不可用时抛出脱敏错误码。 */
+export async function loadHistory(
+  connection: RpcConnection | undefined,
+  signal?: AbortSignal,
+): Promise<HistorySnapshot> {
+  const call = connection?.rpc?.call
+  if (!call) throw new ClientApiError('connectionUnavailable')
+  const result = await call(RPC_CHANNEL, RPC_ENDPOINT_HISTORY_LIST, null, signal)
+  if (!result.ok) throw new ClientApiError('rpcError', rpcErrorCode(result, 'prompt-studio/history-failed'))
+  const snapshot = parseHistorySnapshot(result.value)
+  if (!snapshot) throw new ClientApiError('invalidPayload')
+  return snapshot
+}
+
+/** 保存版本链并返回宿主落库后的记录。 */
+export async function saveHistoryChain(
+  connection: RpcConnection | undefined,
+  chain: VersionChain,
+): Promise<VersionChain> {
+  const call = connection?.rpc?.call
+  if (!call) throw new ClientApiError('connectionUnavailable')
+  const result = await call(RPC_CHANNEL, RPC_ENDPOINT_HISTORY_SAVE, { chain })
+  if (!result.ok) throw new ClientApiError('rpcError', rpcErrorCode(result, 'prompt-studio/history-failed'))
+  const parsed = chainRecordSchema.safeParse(isRecord(result.value) ? result.value.chain : result.value)
+  if (!parsed.success) throw new ClientApiError('invalidPayload')
+  return parsed.data
+}
+
+/** 删除单条历史版本链（宿主同时清理其关联评估）。 */
+export async function deleteHistoryChain(connection: RpcConnection | undefined, id: string): Promise<void> {
+  const call = connection?.rpc?.call
+  if (!call) throw new ClientApiError('connectionUnavailable')
+  const result = await call(RPC_CHANNEL, RPC_ENDPOINT_HISTORY_DELETE, { id })
+  if (!result.ok) throw new ClientApiError('rpcError', rpcErrorCode(result, 'prompt-studio/history-failed'))
+}
+
+/** 清空全部历史记录。 */
+export async function clearHistory(connection: RpcConnection | undefined): Promise<void> {
+  const call = connection?.rpc?.call
+  if (!call) throw new ClientApiError('connectionUnavailable')
+  const result = await call(RPC_CHANNEL, RPC_ENDPOINT_HISTORY_CLEAR, null)
+  if (!result.ok) throw new ClientApiError('rpcError', rpcErrorCode(result, 'prompt-studio/history-failed'))
+}
+
+/** 可经设置界面写回的四项运行配置（与 catalog 返回的同名）。 */
+export type RuntimeConfigPatch = Partial<PluginConfig>
+
+export type RuntimeConfig = Pick<
+  CatalogResponse,
+  'defaultMode' | 'defaultTemplateId' | 'maxInputChars' | 'persistHistory'
+>
+
+/** 把局部配置补丁经宿主 configEditor 写回并返回生效后的完整配置。 */
+export async function updateConfig(
+  connection: RpcConnection | undefined,
+  patch: RuntimeConfigPatch,
+): Promise<RuntimeConfig> {
+  const call = connection?.rpc?.call
+  if (!call) throw new ClientApiError('connectionUnavailable')
+  const result = await call(RPC_CHANNEL, RPC_ENDPOINT_CONFIG_UPDATE, patch)
+  if (!result.ok) throw new ClientApiError('rpcError', rpcErrorCode(result, 'prompt-studio/config-failed'))
+  const config = isRecord(result.value) && isRecord(result.value.config) ? result.value.config : null
+  if (!config) throw new ClientApiError('invalidPayload')
+  const mode = config.defaultMode === 'system' ? 'system' : 'user'
+  return {
+    defaultMode: mode,
+    defaultTemplateId: resolveDefaultTemplateId(mode, config.defaultTemplateId),
+    maxInputChars: resolveMaxInputChars(config.maxInputChars),
+    persistHistory: typeof config.persistHistory === 'boolean' ? config.persistHistory : CONFIG_DEFAULTS.persistHistory,
+  }
+}
+
+/** 通过宿主连接层读取模型目录；失败时抛出脱敏结构化错误，由界面按语言格式化。 */
 export async function loadCatalog(
   connection: RpcConnection | undefined,
   signal?: AbortSignal,
 ): Promise<CatalogResponse> {
   const call = connection?.rpc?.call
-  if (!call) throw new Error('宿主连接层未就绪')
+  if (!call) throw new ClientApiError('connectionUnavailable')
   const result = await call(RPC_CHANNEL, RPC_ENDPOINT_CATALOG, null, signal)
-  if (!result.ok) {
-    const code =
-      typeof result.error?.code === 'string' && /^[a-z0-9/_-]+$/i.test(result.error.code)
-        ? result.error.code
-        : 'catalog-failed'
-    throw new Error(`接口返回 ${code}`)
-  }
+  if (!result.ok) throw new ClientApiError('rpcError', rpcErrorCode(result, 'prompt-studio/catalog-failed'))
   const catalog = parseCatalog(result.value)
-  if (!catalog) throw new Error('模型目录格式无效')
+  if (!catalog) throw new ClientApiError('invalidPayload')
   return catalog
 }
 
@@ -145,7 +307,8 @@ export function buildStreamRequest(
   if (state.provider.length > 0 && state.model.length > 0) {
     request.provider = state.provider
     request.model = state.model
-    if (state.reasoningEffort) request.reasoningEffort = state.reasoningEffort
+    // 显式选择「模型默认」时发送 null，防止服务端回填宿主默认推理强度。
+    request.reasoningEffort = state.reasoningEffort ?? null
   }
   return request
 }

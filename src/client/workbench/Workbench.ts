@@ -1,12 +1,25 @@
 import { createElement as h, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ERROR_CODES, INPUT_LIMITS, type PromptErrorCode } from '../../shared/contract.ts'
-import { findTemplateMeta, TEMPLATE_META, templatesForMode } from '../../shared/template-meta.ts'
+import {
+  CONFIG_DEFAULTS,
+  DEFAULT_TEMPLATE_BY_MODE,
+  ERROR_CODES,
+  INPUT_LIMITS,
+  type PromptErrorCode,
+} from '../../shared/contract.ts'
+import {
+  findTemplateMeta,
+  iterationTemplatesForMode,
+  TEMPLATE_META,
+  templatesForMode,
+} from '../../shared/template-meta.ts'
 import { canStart, isFocusBriefOverLimit, isOverLimit, isRunning } from '../../core/state/workbench.ts'
-import type { RpcConnection } from '../api.ts'
+import type { RpcConnection, RuntimeConfig } from '../api.ts'
 import type { MessageKey, Translate } from '../locales.ts'
 import { Banner, Toast } from '../primitives/index.ts'
-import { BottomNav } from './BottomNav.ts'
+import { BottomNav, type WorkbenchPage } from './BottomNav.ts'
 import { ControlBar } from './ControlBar.ts'
+import { HistoryPage } from './HistoryPage.ts'
+import { SettingsDialog } from './SettingsDialog.ts'
 import { InputPane } from './InputPane.ts'
 import { ResultPane } from './ResultPane.ts'
 import { usePromptStream } from './usePromptStream.ts'
@@ -63,6 +76,7 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
     state,
     dispatch,
     catalog,
+    catalogLoading,
     catalogErrorReason,
     copyState,
     maxInputChars,
@@ -73,14 +87,29 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
     retryLastRun,
     copyChainFromVersion,
     stopOptimization,
-    clearAll,
+    clearInputOnly,
     pasteFromClipboard,
     handleCopy,
     selectMode,
     selectTemplate,
-  } = usePromptStream(language, connection)
+    selectIterationTemplate,
+    selectModel,
+    markUserTouchedMode,
+    restoreHistoryChain,
+    copyHistoryVersion,
+    saveConfig,
+    refreshCatalog,
+    flushPendingSave,
+    waitForPendingSaves,
+    historySaveError,
+  } = usePromptStream(language, connection, t)
+
+  const [page, setPage] = useState<WorkbenchPage>('workbench')
+  const [settingsOpen, setSettingsOpen] = useState(false)
 
   const templates = templatesForMode(state.mode)
+  const iterationTemplates = iterationTemplatesForMode(state.mode)
+  const iterationMeta = findTemplateMeta(state.iterationTemplateId) ?? iterationTemplates[0]
   const meta = findTemplateMeta(state.templateId) ?? templates[0] ?? TEMPLATE_META[0]
   const variables = meta?.variables ?? []
   const running = isRunning(state)
@@ -137,6 +166,25 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
       ),
     )
 
+  const settingsConfig: RuntimeConfig = catalog
+    ? {
+        defaultMode: catalog.defaultMode,
+        defaultTemplateId: catalog.defaultTemplateId,
+        maxInputChars: catalog.maxInputChars,
+        persistHistory: catalog.persistHistory,
+      }
+    : {
+        defaultMode: CONFIG_DEFAULTS.defaultMode,
+        defaultTemplateId: DEFAULT_TEMPLATE_BY_MODE[CONFIG_DEFAULTS.defaultMode],
+        maxInputChars: CONFIG_DEFAULTS.maxInputChars,
+        persistHistory: CONFIG_DEFAULTS.persistHistory,
+      }
+
+  const navigate = (nextPage: WorkbenchPage): void => {
+    setPage(nextPage)
+    refreshCatalog(false)
+  }
+
   return h(
     'main',
     { className: 'po-root', lang: language === 'en' ? 'en-US' : 'zh-CN' },
@@ -155,12 +203,22 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
         { className: 'po-topnav', 'aria-label': t('mainNavAria') },
         h(
           'button',
-          { type: 'button', className: 'po-navlink po-is-active', 'aria-current': 'page' },
+          {
+            type: 'button',
+            className: page === 'workbench' ? 'po-navlink po-is-active' : 'po-navlink',
+            'aria-current': page === 'workbench' ? 'page' : undefined,
+            onClick: () => navigate('workbench'),
+          },
           t('navWorkspace'),
         ),
         h(
           'button',
-          { type: 'button', className: 'po-navlink po-planned', disabled: true, title: t('plannedHint') },
+          {
+            type: 'button',
+            className: page === 'history' ? 'po-navlink po-is-active' : 'po-navlink',
+            'aria-current': page === 'history' ? 'page' : undefined,
+            onClick: () => navigate('history'),
+          },
           t('navHistory'),
         ),
         h(
@@ -174,94 +232,181 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
         { className: 'po-tb-right' },
         h(
           'button',
-          { type: 'button', className: 'po-ghostsmall po-planned', disabled: true, title: t('plannedHint') },
+          {
+            type: 'button',
+            className: 'po-ghostsmall po-settings-trigger',
+            disabled: !connection?.rpc?.call,
+            'aria-label': t('settings'),
+            title: t('settings'),
+            onClick: () => {
+              refreshCatalog(true)
+              setSettingsOpen(true)
+            },
+          },
+          '⚙ ',
+          t('settings'),
+        ),
+        h(
+          'button',
+          { type: 'button', className: 'po-ghostsmall po-opt po-planned', disabled: true, title: t('plannedHint') },
           t('shortcuts'),
           ' ',
           h('kbd', null, '?'),
         ),
       ),
     ),
-    h(
-      'div',
-      { className: 'po-scroll' },
-      h(
-        'div',
-        { className: 'po-scroll-body' },
-        h('div', { className: 'po-wb-head' }, h('p', { className: 'po-eyebrow' }, t('eyebrow'))),
-        h(ControlBar, {
-          t,
-          language,
-          mode: state.mode,
-          templates,
-          selectedTemplateId: state.templateId,
-          selectedTemplateMeta: meta,
-          models,
-          modelIndex,
-          defaultModel: catalog?.defaultSelection ?? null,
-          onSelectMode: selectMode,
-          onSelectTemplate: selectTemplate,
-          onModelChange: (selected) =>
-            dispatch({
-              type: 'setModel',
-              provider: selected?.provider ?? '',
-              model: selected?.model ?? '',
-              reasoningEffort: null,
-            }),
-        }),
-        catalogErrorReason
-          ? h(Banner, { tone: 'warn', role: 'status' }, t('catalogErrorWithReason', { reason: catalogErrorReason }))
-          : null,
-        h(
+    page === 'history'
+      ? h(
           'div',
-          { className: 'po-pageinner' },
+          { className: 'po-scroll' },
           h(
             'div',
-            { className: 'po-wb-grid' },
-            h(InputPane, {
+            { className: 'po-scroll-body' },
+            h(HistoryPage, {
               t,
               language,
-              state,
-              variables,
-              maxInputChars,
-              running,
-              overLimit,
-              focusTooLong,
-              startable,
-              samplePills: renderSamplePills('po-sample-row', t('sampleCapLeft')),
-              onInputChange: (input) => dispatch({ type: 'setInput', input }),
-              onVariableChange: (name, value) => dispatch({ type: 'setVariable', name, value }),
-              onFocusBriefChange: (focusBrief) => dispatch({ type: 'setFocusBrief', focusBrief }),
-              onPaste: pasteFromClipboard,
-              onClear: clearAll,
-              onStart: startOptimization,
-              onStop: stopOptimization,
-            }),
-            h(ResultPane, {
-              t,
-              state,
-              running,
-              errorCode,
-              errorMessage,
-              copyState,
-              samplePills: renderSamplePills('po-empty-pills', t('sampleCapRight')),
-              onRetry: retryLastRun,
-              onCopy: handleCopy,
-              onIterate: startIteration,
-              onIterationFeedbackChange: (feedback) => dispatch({ type: 'setIterationFeedback', feedback }),
-              onSelectVersion: (versionId) => dispatch({ type: 'selectVersion', versionId }),
-              onSaveEdit: (versionId, text) => dispatch({ type: 'saveEdit', versionId, text, now: Date.now() }),
-              onResetEdit: (versionId) => dispatch({ type: 'resetEdit', versionId, now: Date.now() }),
-              onCopyChain: copyChainFromVersion,
-              onToggleDiff: (open) => dispatch({ type: 'toggleDiff', open }),
-              onDiffBaseChange: (base) => dispatch({ type: 'setDiffBase', base }),
+              connection,
+              persistHistory: catalog?.persistHistory ?? true,
+              blocked: settingsOpen,
+              onBeforeLoad: waitForPendingSaves,
+              onLeave: () => navigate('workbench'),
+              onRestore: (chain, versionId) => {
+                restoreHistoryChain(chain, versionId)
+                navigate('workbench')
+              },
+              onCopyVersion: (chain, versionId) => {
+                const ok = copyHistoryVersion(chain, versionId)
+                if (ok) navigate('workbench')
+                return ok
+              },
               onNotify: notify,
             }),
           ),
-          h('p', { className: 'po-emptyfoot po-privacy' }, t('privacyNote')),
+        )
+      : h(
+          'div',
+          { className: 'po-scroll' },
+          h(
+            'div',
+            { className: 'po-scroll-body' },
+            h('div', { className: 'po-wb-head' }, h('p', { className: 'po-eyebrow' }, t('eyebrow'))),
+            h(ControlBar, {
+              t,
+              language,
+              mode: state.mode,
+              templates,
+              selectedTemplateId: state.templateId,
+              selectedTemplateMeta: meta,
+              models,
+              selectedModel: modelIndex >= 0 ? models[modelIndex] : undefined,
+              reasoningEffort: state.reasoningEffort,
+              onSelectMode: selectMode,
+              onSelectTemplate: selectTemplate,
+              onSelectModel: selectModel,
+            }),
+            catalogErrorReason
+              ? h(
+                  Banner,
+                  { tone: 'warn', role: 'status' },
+                  t('catalogErrorWithReason', { reason: catalogErrorReason }),
+                  ' ',
+                  h(
+                    'button',
+                    { type: 'button', className: 'po-linkbtn', onClick: () => refreshCatalog(true) },
+                    t('retry'),
+                  ),
+                )
+              : null,
+            historySaveError
+              ? h(Banner, { tone: 'warn', role: 'status' }, t('histSaveError', { reason: historySaveError }))
+              : null,
+            h(
+              'div',
+              { className: 'po-pageinner' },
+              h(
+                'div',
+                { className: 'po-wb-grid' },
+                h(InputPane, {
+                  t,
+                  language,
+                  state,
+                  variables,
+                  maxInputChars,
+                  running,
+                  overLimit,
+                  focusTooLong,
+                  startable,
+                  samplePills: renderSamplePills('po-sample-row', t('sampleCapLeft')),
+                  onInputChange: (input) => dispatch({ type: 'setInput', input }),
+                  onVariableChange: (name, value) => {
+                    markUserTouchedMode()
+                    dispatch({ type: 'setVariable', name, value })
+                  },
+                  onFocusBriefChange: (focusBrief) => dispatch({ type: 'setFocusBrief', focusBrief }),
+                  onPaste: () => {
+                    void pasteFromClipboard().then((status) => {
+                      if (status === 'unavailable') {
+                        notify(t('pasteUnavailable'))
+                        // 把焦点交回输入框，用户可直接按 Ctrl/⌘+V 手动粘贴。
+                        const input = document.getElementById('po-input')
+                        if (input instanceof HTMLTextAreaElement) input.focus()
+                      } else if (status === 'empty') {
+                        notify(t('pasteEmpty'))
+                      }
+                    })
+                  },
+                  onClear: clearInputOnly,
+                  onStart: startOptimization,
+                  onStop: stopOptimization,
+                }),
+                h(ResultPane, {
+                  t,
+                  language,
+                  state,
+                  running,
+                  errorCode,
+                  errorMessage,
+                  copyState,
+                  modalOpen: settingsOpen,
+                  samplePills: renderSamplePills('po-empty-pills', t('sampleCapRight')),
+                  onRetry: retryLastRun,
+                  onCopy: handleCopy,
+                  onIterate: () => startIteration(),
+                  onIterationFeedbackChange: (feedback) => dispatch({ type: 'setIterationFeedback', feedback }),
+                  iterationTemplates,
+                  iterationTemplateId: state.iterationTemplateId,
+                  iterationTemplateMeta: iterationMeta,
+                  onSelectIterationTemplate: selectIterationTemplate,
+                  onSelectVersion: (versionId) => {
+                    flushPendingSave()
+                    dispatch({ type: 'selectVersion', versionId })
+                  },
+                  onSaveEdit: (versionId, text) => dispatch({ type: 'saveEdit', versionId, text, now: Date.now() }),
+                  onResetEdit: (versionId) => dispatch({ type: 'resetEdit', versionId, now: Date.now() }),
+                  onCopyChain: copyChainFromVersion,
+                  onToggleDiff: (open) => dispatch({ type: 'toggleDiff', open }),
+                  onDiffBaseChange: (base) => dispatch({ type: 'setDiffBase', base }),
+                  onNotify: notify,
+                }),
+              ),
+              h('p', { className: 'po-emptyfoot po-privacy' }, t('privacyNote')),
+            ),
+          ),
         ),
-      ),
-    ),
-    h(BottomNav, { t }),
+    h(BottomNav, { t, page, onNavigate: navigate }),
+    h(SettingsDialog, {
+      t,
+      language,
+      open: settingsOpen,
+      config: settingsConfig,
+      catalogReady: catalog !== null,
+      catalogLoading,
+      catalogError: catalogErrorReason,
+      onRetryCatalog: () => refreshCatalog(true),
+      onClose: () => setSettingsOpen(false),
+      onSave: saveConfig,
+      onNotify: notify,
+    }),
     h(Toast, { open: toastMessage !== null, message: toastMessage ?? '' }),
   )
 }

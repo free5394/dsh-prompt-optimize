@@ -171,45 +171,29 @@ export async function checkEvidence(repository: string, { useGit = true } = {}):
     }
 
     if (file === 'agpl-dedup.json') {
-      const required = [
-        'reproduce',
-        'upstreamUrl',
-        'upstreamRevision',
-        'upstreamCommit',
-        'upstreamTarballSha256',
-        'comparisonTarget',
-        'conclusion',
-      ]
-      for (const field of required) {
+      for (const field of ['reproduce', 'comparisonTarget', 'conclusion']) {
         if (!isString(report[field])) errors.push(`${relative}: 缺少 AGPL 溯源字段 ${field}`)
       }
-      const digest = report.upstreamTarballSha256
-      if (isString(digest) && !/^[0-9a-f]{64}$/.test(digest))
-        errors.push(`${relative}: upstreamTarballSha256 应为小写 SHA-256`)
-      if (!isPositiveInteger(report.upstreamTarballBytes)) errors.push(`${relative}: upstreamTarballBytes 必须为正整数`)
-      if (report.scannedFileCount !== report.upstreamFilesScanned || !isPositiveInteger(report.scannedFileCount)) {
-        errors.push(`${relative}: scannedFileCount 必须为正整数且等于 upstreamFilesScanned`)
+      if (!isPositiveInteger(report.upstreamFilesScanned)) {
+        errors.push(`${relative}: upstreamFilesScanned 必须为正整数`)
       }
-      if (
-        report.candidateLiteralCount !== report.ownStringLiteralsChecked ||
-        !isPositiveInteger(report.candidateLiteralCount)
-      ) {
-        errors.push(`${relative}: candidateLiteralCount 必须为正整数且等于 ownStringLiteralsChecked`)
+      if (!isPositiveInteger(report.ownSourceFilesScanned)) {
+        errors.push(`${relative}: ownSourceFilesScanned 必须为正整数`)
+      }
+      if (!isPositiveInteger(report.ownStringLiteralsChecked)) {
+        errors.push(`${relative}: ownStringLiteralsChecked 必须为正整数`)
       }
       const upstream = asObject(report.upstream)
       if (!upstream) errors.push(`${relative}: 缺少 upstream 来源对象`)
       else {
-        if (upstream.sourceUrl !== report.upstreamUrl)
-          errors.push(`${relative}: upstream.sourceUrl 与 upstreamUrl 不一致`)
-        if (upstream.revision !== report.upstreamRevision)
-          errors.push(`${relative}: upstream.revision 与 upstreamRevision 不一致`)
-        if (upstream.commit !== report.upstreamCommit)
-          errors.push(`${relative}: upstream.commit 与 upstreamCommit 不一致`)
-        if (upstream.tarballSha256 !== report.upstreamTarballSha256) {
-          errors.push(`${relative}: upstream.tarballSha256 与 upstreamTarballSha256 不一致`)
+        for (const field of ['sourceUrl', 'revision', 'commit', 'tarballSha256']) {
+          if (!isString(upstream[field])) errors.push(`${relative}: upstream.${field} 必须为非空字符串`)
         }
-        if (upstream.tarballBytes !== report.upstreamTarballBytes) {
-          errors.push(`${relative}: upstream.tarballBytes 与 upstreamTarballBytes 不一致`)
+        if (isString(upstream.tarballSha256) && !/^[0-9a-f]{64}$/.test(upstream.tarballSha256)) {
+          errors.push(`${relative}: upstream.tarballSha256 应为小写 SHA-256`)
+        }
+        if (!isPositiveInteger(upstream.tarballBytes)) {
+          errors.push(`${relative}: upstream.tarballBytes 必须为正整数`)
         }
       }
       if (!Array.isArray(report.verbatimHits) || !Array.isArray(report.proseHits)) {
@@ -266,11 +250,13 @@ test('证据门禁：缺截图、缺脚本、出现控制台错误或缺 AGPL �
 
     const agplPath = path.join(directory, 'docs', 'evidence', 'agpl-dedup.json')
     const agpl = JSON.parse(await readFile(agplPath, 'utf8')) as JsonObject
-    delete agpl.upstreamTarballSha256
+    const upstream = { ...(agpl.upstream as JsonObject) }
+    delete upstream.tarballSha256
+    agpl.upstream = upstream
     await writeFile(agplPath, `${JSON.stringify(agpl, null, 2)}\n`)
     const missingProvenance = await checkEvidence(directory, { useGit: false })
     assert.ok(
-      missingProvenance.some((error) => error.includes('缺少 AGPL 溯源字段 upstreamTarballSha256')),
+      missingProvenance.some((error) => error.includes('upstream.tarballSha256')),
       missingProvenance.join('\n'),
     )
   } finally {

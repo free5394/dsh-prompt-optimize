@@ -93,9 +93,7 @@ export function VersionChainBar({
         `v${item.version} · ${nodeKindLabel(t, item)}`,
       ),
       h('span', { key: `origin-${item.id}`, className: 'po-origin' }, sourceLabel(t, item)),
-      item.aborted
-        ? h(Badge, { key: `aborted-${item.id}`, tone: 'warn', className: 'po-histaborted' }, t('badgeAborted'))
-        : null,
+      item.aborted ? h(Badge, { key: `aborted-${item.id}`, tone: 'warn' }, t('badgeAborted')) : null,
     )
   }
   nodes.push(h('span', { key: 'varstate', className: 'po-varstate' }, countText))

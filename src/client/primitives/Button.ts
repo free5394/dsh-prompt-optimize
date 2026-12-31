@@ -1,6 +1,6 @@
 import { createElement as h, type ButtonHTMLAttributes, type ReactNode, type Ref } from 'react'
 
-export type ButtonVariant = 'default' | 'primary' | 'ghost' | 'danger'
+export type ButtonVariant = 'default' | 'primary' | 'soft' | 'ghost' | 'danger'
 export type ButtonSize = 'default' | 'lg' | 'xs'
 
 export type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type'> & {

@@ -1,10 +1,11 @@
 /**
- * 离线 AGPL 查重：把本仓库 src 中的长字符串字面量与 prompt-optimizer@v2.19.4 全量文本做逐字比对。
+ * 离线 AGPL 查重：把本仓库 src 目录的 .ts、src/client/messages.json 与 locale 目录的 .json 中的长字符串字面量
+ * 与 prompt-optimizer@v2.19.4 全量文本做逐字比对。
  * 运行：pnpm run check:agpl -- --archive <上游 tar.gz>（先校验 SHA-256）或 --upstream <已解压目录>。
  * 全程不联网；上游归档来源与校验和记录在证据 JSON 中，供他人重新下载同一份归档复核。
  */
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
@@ -62,7 +63,10 @@ export function scanAgpl(upstreamDir) {
     }
   })
   const corpusAll = corpus.join('\n\u0001\n')
-  const sources = walk(join(root, 'src')).filter((file) => file.endsWith('.ts'))
+  const sources = [
+    ...walk(join(root, 'src')).filter((file) => file.endsWith('.ts') || file.endsWith('messages.json')),
+    ...(existsSync(join(root, 'locale')) ? walk(join(root, 'locale')).filter((file) => file.endsWith('.json')) : []),
+  ]
   const literals = []
   for (const file of sources) {
     const text = readFileSync(file, 'utf8')
@@ -95,13 +99,6 @@ export function scanAgpl(upstreamDir) {
     reproduce: `curl -L -o prompt-optimizer-2.19.4.tar.gz ${UPSTREAM.sourceUrl} && pnpm run check:agpl -- --archive prompt-optimizer-2.19.4.tar.gz`,
     comparisonTarget: `prompt-optimizer@${UPSTREAM.revision}（${UPSTREAM.repository} 源码归档，本地离线解包）`,
     upstream: UPSTREAM,
-    upstreamUrl: UPSTREAM.sourceUrl,
-    upstreamRevision: UPSTREAM.revision,
-    upstreamCommit: UPSTREAM.commit,
-    upstreamTarballSha256: UPSTREAM.tarballSha256,
-    upstreamTarballBytes: UPSTREAM.tarballBytes,
-    scannedFileCount: upstreamFiles.length,
-    candidateLiteralCount: checked.length,
     upstreamFilesScanned: upstreamFiles.length,
     ownSourceFilesScanned: sources.length,
     ownStringLiteralsChecked: checked.length,

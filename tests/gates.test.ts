@@ -162,10 +162,26 @@ test('两门禁 CLI 以非零状态退出且不泄露原文', async () => {
   }
 })
 
-test('requireDshPackagePath 拒绝空或无效路径，redact 脱敏 token 与 Bearer', () => {
-  assert.throws(() => requireDshPackagePath({}), /缺少 DSH_PACKAGE_PATH/)
-  assert.throws(() => requireDshPackagePath({ DSH_PACKAGE_PATH: '   ' }), /缺少 DSH_PACKAGE_PATH/)
+test('requireDshPackagePath 拒绝空或无效路径，可自动搜索全局根，redact 脱敏 token 与 Bearer', async () => {
+  assert.throws(() => requireDshPackagePath({}, { autoDetect: false }), /缺少 DSH_PACKAGE_PATH/)
+  assert.throws(
+    () => requireDshPackagePath({ DSH_PACKAGE_PATH: '   ' }, { autoDetect: false }),
+    /缺少 DSH_PACKAGE_PATH/,
+  )
   assert.throws(() => requireDshPackagePath({ DSH_PACKAGE_PATH: 'Z:\\NoSuchDsh' }), /DSH_PACKAGE_PATH 无效/)
+  const globalRoot = await mkdtemp(path.join(tmpdir(), 'po-dsh-root-'))
+  const packageDir = path.join(globalRoot, '@deepseek-ai', 'dsh')
+  await mkdir(path.join(packageDir, 'lib'), { recursive: true })
+  await writeFile(path.join(packageDir, 'package.json'), '{"name":"@deepseek-ai/dsh"}')
+  await writeFile(path.join(packageDir, 'lib', 'bin.js'), '')
+  try {
+    const found = requireDshPackagePath({}, { searchRoots: [globalRoot] })
+    assert.equal(found.installed, packageDir)
+    assert.equal(found.pkgPath, path.join(packageDir, 'package.json'))
+    assert.equal(found.binPath, path.join(packageDir, 'lib', 'bin.js'))
+  } finally {
+    await rm(globalRoot, { recursive: true, force: true })
+  }
   assert.equal(
     redact('http://127.0.0.1:1234/?token=secret123&foo=bar Bearer tok_abc'),
     'http://127.0.0.1:1234/?token=[redacted]&foo=bar Bearer [redacted]',
@@ -220,4 +236,10 @@ test('CI 检出完整提交历史，证据门禁才能校验提交与树对象',
     /uses:\s*actions\/checkout@v7\s*\n\s*with:\s*\n(?:\s*#.*\n)*\s*fetch-depth:\s*0\b/,
     'checkout 步骤必须设置 fetch-depth: 0，浅克隆会缺少证据引用的提交与树对象',
   )
+})
+
+test('九项门禁脚本名为 check，不与 pnpm 内建 ci 重名', async () => {
+  const manifest = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
+  assert.equal(manifest.scripts.check, 'node scripts/ci.mjs')
+  assert.equal(manifest.scripts.ci, undefined, '脚本名 ci 会被 pnpm 内建 ci（按锁文件重装依赖）遮蔽')
 })
