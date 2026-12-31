@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-31T11:55:47.017Z",
+  "generatedAt": "2026-12-31T12:04:21.034Z",
   "script": "scripts/capture-eval.mjs",
   "command": "pnpm capture:eval",
-  "commit": "47e8a852af05dcf4968de574efc14f041ef6d566ddc4617fa11b530f326c3add",
-  "tree": "15c89e5d2bdabf57cd8fb16d2fccdd8110d10f050fcdb156847fa3f17c0b2185",
+  "commit": "7ab2b83c00fef1c4afea010fbb34b46eabb4c8b73d6c478a7319975df66fe288",
+  "tree": "a06600012b4b780e991e062d3e78606de61da0bb8b76aa1de0454ca24620d3ff",
   "worktreeDirty": false,
   "hostVersion": "0.3.0-rc.5",
   "runtime": "Web（独立临时 DSH_HOME + 打包产物 + 本地 mock OpenAI 兼容端点）",
