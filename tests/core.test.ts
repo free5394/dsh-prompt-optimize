@@ -1185,3 +1185,84 @@ test('迭代模板与优化模板分列表：迭代模板只出现在迭代选�
   assert.equal(active?.templateId, 'builtin-iterate-targeted')
   assert.equal(active?.source, 'iterate')
 })
+
+test('Phase 2 回归：只读快照、运行中恢复抢占、时钟回拨、CRLF Diff 与 clearInput', () => {
+  // 时钟回拨下 updatedAt 单调递增
+  const base = createChain({ id: 'clock', originalPrompt: '原文', mode: 'user', now: 5000 })
+  const older = appendVersion(base, {
+    source: 'optimize',
+    templateId: 'builtin-optimize-user',
+    generatedContent: '结果',
+    aborted: false,
+    usage: null,
+    durationMs: 1,
+    ttftMs: 1,
+    provider: 'p',
+    model: 'm',
+    createdAt: 4000,
+  })!
+  assert.equal(older.chain.updatedAt, 5000)
+  assert.equal(editVersion(older.chain, older.version.id, '微调后', 3000).updatedAt, 5000)
+  const editedChain = editVersion(older.chain, older.version.id, '微调后', 6000)
+  assert.equal(resetVersionEdit(editedChain, older.version.id, 4000).updatedAt, 6000)
+
+  // 运行中派发 restoreChain 不死锁，且进入只读快照并自动选 generated 基准
+  let state = createWorkbenchState()
+  state = reduceWorkbench(state, { type: 'setInput', input: '当前输入' })
+  state = reduceWorkbench(state, { type: 'start', kind: 'optimize', now: 100, chainId: 'run-1' })
+  assert.equal(state.phase, 'running')
+  state = reduceWorkbench(state, {
+    type: 'restoreChain',
+    chain: editedChain,
+    versionId: editedChain.versions[0]!.id,
+  })
+  assert.equal(state.phase, 'done')
+  assert.equal(state.readonlySnapshot, true)
+  assert.equal(state.diffBase, 'generated')
+
+  // 只读快照下禁止 saveEdit / resetEdit / canStartIteration
+  state = reduceWorkbench(state, { type: 'setIterationFeedback', feedback: '改短一点' })
+  assert.equal(canStartIteration(state), false)
+  const afterBlockedEdit = reduceWorkbench(state, {
+    type: 'saveEdit',
+    versionId: editedChain.versions[0]!.id,
+    text: '试图覆盖',
+  })
+  assert.equal(afterBlockedEdit, state)
+  const afterBlockedReset = reduceWorkbench(state, {
+    type: 'resetEdit',
+    versionId: editedChain.versions[0]!.id,
+  })
+  assert.equal(afterBlockedReset, state)
+
+  // 复制为新链后退出只读态
+  state = reduceWorkbench(state, {
+    type: 'copyChain',
+    versionId: editedChain.versions[0]!.id,
+    chainId: 'new-copy',
+    now: 7000,
+  })
+  assert.equal(state.readonlySnapshot, false)
+  state = reduceWorkbench(state, { type: 'setIterationFeedback', feedback: '改短一点' })
+  assert.equal(canStartIteration(state), true)
+
+  // clearInput 仅清空输入文本而保留版本链
+  const chainBeforeClear = state.chain
+  state = reduceWorkbench(state, { type: 'clearInput' })
+  assert.equal(state.input, '')
+  assert.equal(state.chain, chainBeforeClear)
+
+  // 出错后切换版本清除 error 状态
+  state = reduceWorkbench(state, { type: 'error', code: 'PROVIDER_ERROR' })
+  assert.equal(state.phase, 'error')
+  state = reduceWorkbench(state, { type: 'selectVersion', versionId: 'original' })
+  assert.equal(state.phase, 'done')
+  assert.equal(state.errorCode, null)
+
+  // CRLF / LF 混合 Diff 零假差异
+  const crlf = diffTextByLines('第一行\r\n第二行\r第三行', '第一行\n第二行\n第三行')
+  assert.equal(
+    crlf.every((line) => line.type === 'same'),
+    true,
+  )
+})

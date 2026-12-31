@@ -1,4 +1,5 @@
-import { MAX_CHAIN_VERSIONS, type PromptMode, type UsageSummary } from '../../shared/contract.ts'
+import { DEFAULT_TEMPLATE_BY_MODE, MAX_CHAIN_VERSIONS, type PromptMode, type UsageSummary } from '../../shared/contract.ts'
+import { findTemplateMeta } from '../../shared/template-meta.ts'
 import type { DiffBase, VersionChain, VersionNode, VersionSource } from '../../shared/versions.ts'
 
 export type { DiffBase, VersionChain, VersionNode, VersionSource }
@@ -89,7 +90,7 @@ export function appendVersion(
     ...(input.feedback ? { feedback: input.feedback } : {}),
   }
   return {
-    chain: { ...chain, versions: [...chain.versions, version], updatedAt: createdAt },
+    chain: { ...chain, versions: [...chain.versions, version], updatedAt: Math.max(chain.updatedAt, createdAt) },
     version,
   }
 }
@@ -109,7 +110,7 @@ export function editVersion(chain: VersionChain, versionId: string, editedText: 
   if ((next.editedContent ?? null) === (current.editedContent ?? null)) return chain
   const versions = chain.versions.slice()
   versions[index] = next
-  return { ...chain, versions, updatedAt: now ?? chain.updatedAt }
+  return { ...chain, versions, updatedAt: now !== undefined ? Math.max(chain.updatedAt, now) : chain.updatedAt }
 }
 
 /** 一键重置为生成原文：只移除当前版本的 editedContent，不改变版本号与生成原文。 */
@@ -122,7 +123,7 @@ export function resetVersionEdit(chain: VersionChain, versionId: string, now?: n
   delete next.editedContent
   const versions = chain.versions.slice()
   versions[index] = next
-  return { ...chain, versions, updatedAt: now ?? chain.updatedAt }
+  return { ...chain, versions, updatedAt: now !== undefined ? Math.max(chain.updatedAt, now) : chain.updatedAt }
 }
 
 /**
@@ -188,4 +189,14 @@ export function diffTextsFor(
   else if (resolved.kind === 'generated') before = version.generatedContent
   else before = effectiveContent(resolved.previous)
   return { before, after: effectiveContent(version) }
+}
+
+/** 查找版本链的主优化模板：倒序匹配 purpose === 'optimize' 且 mode 一致的节点，否则回退默认模板。 */
+export function primaryOptimizeTemplateId(chain: VersionChain): string {
+  for (let index = chain.versions.length - 1; index >= 0; index -= 1) {
+    const templateId = chain.versions[index]!.templateId
+    const meta = findTemplateMeta(templateId)
+    if (meta && meta.purpose === 'optimize' && meta.mode === chain.mode) return meta.id
+  }
+  return DEFAULT_TEMPLATE_BY_MODE[chain.mode]
 }
