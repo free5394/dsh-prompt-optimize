@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-30T14:30:34.089Z",
+  "generatedAt": "2026-12-31T12:18:00.844Z",
   "script": "scripts/check-agpl.mjs",
   "command": "pnpm run check:agpl -- --archive <prompt-optimizer-2.19.4.tar.gz>",
-  "commit": "324ef0e2851ecefd7fae0bff9c5d5fa3e29da7c4b5da2fb9f174d4f98bb20e4d",
-  "tree": "d92720c41354571aad42b492e77ad50525c28690139bf92af7c363c3c30da625",
+  "commit": "b4e1d8eed938b873e5b9167ce186613771222285d7d68e7ad25edc2e9b6f5b12",
+  "tree": "8f3ca3bddfa717d9dd6fb1104d2da948dfc92e2f39ec287cbd876bd330735aff",
   "worktreeDirty": false,
   "reproduce": "curl -L -o prompt-optimizer-2.19.4.tar.gz https://github.com/linshenkx/prompt-optimizer/archive/refs/tags/v2.19.4.tar.gz && pnpm run check:agpl -- --archive prompt-optimizer-2.19.4.tar.gz",
   "comparisonTarget": "prompt-optimizer@v2.19.4（linshenkx/prompt-optimizer 源码归档，本地离线解包）",
@@ -17,16 +17,9 @@
     "tarballSha256": "9f1a535b53bd2e21318e33910704aeb8e10dc7dac9c1f5b131ec5bf4030a936e",
     "tarballBytes": 46556856
   },
-  "upstreamUrl": "https://github.com/linshenkx/prompt-optimizer/archive/refs/tags/v2.19.4.tar.gz",
-  "upstreamRevision": "v2.19.4",
-  "upstreamCommit": "d8f8d6242be8f90c110f5d954a8dba522730a38f",
-  "upstreamTarballSha256": "9f1a535b53bd2e21318e33910704aeb8e10dc7dac9c1f5b131ec5bf4030a936e",
-  "upstreamTarballBytes": 46556856,
-  "scannedFileCount": 2109,
-  "candidateLiteralCount": 311,
   "upstreamFilesScanned": 2109,
-  "ownSourceFilesScanned": 41,
-  "ownStringLiteralsChecked": 311,
+  "ownSourceFilesScanned": 65,
+  "ownStringLiteralsChecked": 1164,
   "verbatimHits": [
     {
       "file": "src/client/api.ts",
@@ -47,6 +40,131 @@
       "file": "src/client/index.ts",
       "value": "currentColor",
       "kind": "generic-token"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "System prompt",
+      "kind": "allowlisted"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "templateLabel",
+      "kind": "generic-token"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "templateSelected",
+      "kind": "generic-token"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "Search templates",
+      "kind": "allowlisted"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "Reasoning effort",
+      "kind": "allowlisted"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "Model default",
+      "kind": "allowlisted"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "Original prompt",
+      "kind": "allowlisted"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "inputPlaceholder",
+      "kind": "generic-token"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "variablesTitle",
+      "kind": "generic-token"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "Template variables",
+      "kind": "allowlisted"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "focusPlaceholder",
+      "kind": "generic-token"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "Optimized result",
+      "kind": "allowlisted"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "{count} characters",
+      "kind": "allowlisted"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "Version chain",
+      "kind": "allowlisted"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "iteratePlaceholder",
+      "kind": "generic-token"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "No models available",
+      "kind": "allowlisted"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "{count} tokens",
+      "kind": "allowlisted"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "Optimization failed",
+      "kind": "allowlisted"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "Search history",
+      "kind": "allowlisted"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "Iteration note",
+      "kind": "allowlisted"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "History cleared",
+      "kind": "allowlisted"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "settingsTitle",
+      "kind": "generic-token"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "Close settings",
+      "kind": "allowlisted"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "Settings saved",
+      "kind": "allowlisted"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "Default template",
+      "kind": "allowlisted"
     },
     {
       "file": "src/client/primitives/Panel.ts",
@@ -80,47 +198,17 @@
     },
     {
       "file": "src/client/workbench/InputPane.ts",
-      "value": "inputPlaceholder",
-      "kind": "generic-token"
-    },
-    {
-      "file": "src/client/workbench/InputPane.ts",
       "value": "aria-describedby",
       "kind": "generic-token"
     },
     {
-      "file": "src/client/workbench/InputPane.ts",
-      "value": "variablesTitle",
-      "kind": "generic-token"
-    },
-    {
-      "file": "src/client/workbench/InputPane.ts",
-      "value": "focusPlaceholder",
-      "kind": "generic-token"
-    },
-    {
-      "file": "src/client/workbench/IterationBar.ts",
-      "value": "iteratePlaceholder",
-      "kind": "generic-token"
-    },
-    {
-      "file": "src/client/workbench/TemplateDropdown.ts",
+      "file": "src/client/workbench/ModelPicker.ts",
       "value": "aria-haspopup",
       "kind": "generic-token"
     },
     {
-      "file": "src/client/workbench/TemplateDropdown.ts",
+      "file": "src/client/workbench/ModelPicker.ts",
       "value": "aria-expanded",
-      "kind": "generic-token"
-    },
-    {
-      "file": "src/client/workbench/TemplateDropdown.ts",
-      "value": "templateSelected",
-      "kind": "generic-token"
-    },
-    {
-      "file": "src/client/workbench/TemplateDropdown.ts",
-      "value": "templateLabel",
       "kind": "generic-token"
     },
     {
@@ -129,9 +217,54 @@
       "kind": "generic-token"
     },
     {
+      "file": "src/client/workbench/history-view.ts",
+      "value": "system prompt",
+      "kind": "allowlisted"
+    },
+    {
+      "file": "src/core/evaluation/meta.ts",
+      "value": "instructionCompleteness",
+      "kind": "generic-token"
+    },
+    {
+      "file": "src/core/evaluation/meta.ts",
+      "value": "structuralExecutability",
+      "kind": "generic-token"
+    },
+    {
+      "file": "src/core/evaluation/meta.ts",
+      "value": "ambiguityControl",
+      "kind": "generic-token"
+    },
+    {
+      "file": "src/core/evaluation/meta.ts",
+      "value": "goalAchievement",
+      "kind": "generic-token"
+    },
+    {
+      "file": "src/core/evaluation/meta.ts",
+      "value": "outputQuality",
+      "kind": "generic-token"
+    },
+    {
+      "file": "src/core/evaluation/meta.ts",
+      "value": "promptEffectiveness",
+      "kind": "generic-token"
+    },
+    {
       "file": "src/core/state/workbench.ts",
       "value": "finishReason",
       "kind": "generic-token"
+    },
+    {
+      "file": "src/core/static/constraint-diff.ts",
+      "value": ") const open =",
+      "kind": "code-fragment"
+    },
+    {
+      "file": "src/core/static/constraint-diff.ts",
+      "value": "const close =",
+      "kind": "code-fragment"
     },
     {
       "file": "src/server/routes.ts",
@@ -170,6 +303,11 @@
     },
     {
       "file": "src/shared/contract.ts",
+      "value": "config/update",
+      "kind": "generic-token"
+    },
+    {
+      "file": "src/shared/contract.ts",
       "value": "INVALID_REQUEST",
       "kind": "generic-token"
     },
@@ -192,10 +330,27 @@
       "file": "src/shared/contract.ts",
       "value": "INTERNAL_ERROR",
       "kind": "generic-token"
+    },
+    {
+      "file": "src/shared/history.ts",
+      "value": "outputTokens",
+      "kind": "generic-token"
+    },
+    {
+      "file": "src/shared/history.ts",
+      "value": "reasoningTokens",
+      "kind": "generic-token"
+    },
+    {
+      "file": "src/shared/history.ts",
+      "value": "originalPrompt",
+      "kind": "generic-token"
     }
   ],
-  "genericTokenHits": 33,
+  "genericTokenHits": 44,
+  "codeFragmentHits": 2,
+  "allowlistedHits": 19,
   "proseHits": [],
-  "conclusion": "未发现任何自然语言文案/提示词片段与上游 v2.19.4 逐字相同；命中的均为通用技术标识符（HTTP 头、ARIA 属性、i18n key 片段、错误码、字段名、MIME 类型声明），不构成 AGPL 文案复制。",
+  "conclusion": "未发现任何自然语言文案/提示词片段与上游 v2.19.4 逐字相同；命中的为通用技术标识符（HTTP 头、ARIA 属性、i18n key 片段、错误码、字段名、MIME 类型声明）、代码片段与白名单通用 UI 短标签，不构成 AGPL 文案复制。",
   "limits": "仅逐字比对字符串字面量；不覆盖改名后的算法结构相似性；通用技术词（如 JSON 字段名）若命中会在 verbatimHits 中列出供人工判断。"
 }
