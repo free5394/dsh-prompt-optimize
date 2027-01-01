@@ -150,8 +150,6 @@ export type EvaluationRecord = {
   versionId?: string
   target?: EvaluationTarget
   contentFingerprint?: string
-  /** 对比评估完整输入（提示词、实测输入输出、裁判选型与档位）的摘要，用于跨实例重试时校验能否复用成对评判。 */
-  compareInputFingerprint?: string
   judge?: EvaluationJudge
   status?: EvaluationStatus
   score?: number | null

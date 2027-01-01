@@ -229,9 +229,6 @@ export const evaluationRecordSchema: RecordSchema<EvaluationRecord> = makeSchema
   if (value.contentFingerprint !== undefined) {
     requireString(value, 'contentFingerprint', '评估记录内容指纹')
   }
-  if (value.compareInputFingerprint !== undefined) {
-    requireString(value, 'compareInputFingerprint', '评估记录对比输入指纹')
-  }
   if (value.rawOutput !== undefined) requireString(value, 'rawOutput', '评估记录原始输出', true)
   if (value.persisted !== undefined && typeof value.persisted !== 'boolean') {
     fail('评估记录 persisted 必须是布尔值')

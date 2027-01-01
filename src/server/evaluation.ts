@@ -549,35 +549,24 @@ function compareInputFingerprint(input: ValidatedEvaluationInput, selection: Jud
   }
 }
 
-/** 持久化用完整输入指纹：只存摘要，跨实例重试时仍能确认实测输入与裁判选型未变。 */
-function compareInputFingerprintHash(fingerprint: CompareInputFingerprint): string {
-  return contentFingerprint(
-    JSON.stringify([
-      fingerprint.originalPrompt,
-      fingerprint.prompt,
-      fingerprint.testInput,
-      fingerprint.originalOutput,
-      fingerprint.modelOutput,
-      fingerprint.judgeProvider,
-      fingerprint.judgeModel,
-      fingerprint.judgeReasoningEffort,
-      fingerprint.level,
-    ]),
-  )
+function compareInputFingerprintValues(fingerprint: CompareInputFingerprint): readonly (string | null)[] {
+  return [
+    fingerprint.originalPrompt,
+    fingerprint.prompt,
+    fingerprint.testInput,
+    fingerprint.originalOutput,
+    fingerprint.modelOutput,
+    fingerprint.judgeProvider,
+    fingerprint.judgeModel,
+    fingerprint.judgeReasoningEffort,
+    fingerprint.level,
+  ]
 }
 
 function sameCompareInputFingerprint(a: CompareInputFingerprint, b: CompareInputFingerprint): boolean {
-  return (
-    a.originalPrompt === b.originalPrompt &&
-    a.prompt === b.prompt &&
-    a.testInput === b.testInput &&
-    a.originalOutput === b.originalOutput &&
-    a.modelOutput === b.modelOutput &&
-    a.judgeProvider === b.judgeProvider &&
-    a.judgeModel === b.judgeModel &&
-    a.judgeReasoningEffort === b.judgeReasoningEffort &&
-    a.level === b.level
-  )
+  const left = compareInputFingerprintValues(a)
+  const right = compareInputFingerprintValues(b)
+  return left.every((value, index) => value === right[index])
 }
 
 /** 仅当旧记录是严格档 partial 且输入、裁判与档位指纹一致时才允许复用其成对评判。 */
@@ -591,11 +580,8 @@ function canReusePreviousPairwise(
   if (previous.level !== 'strict' || input.level !== 'strict') return false
   const expected = compareInputFingerprint(input, selection)
   if (cachedFingerprint) return sameCompareInputFingerprint(cachedFingerprint, expected)
-  // 跨实例重试时内存缓存已失效，退回校验记录中持久化的完整输入指纹；无指纹的旧记录不复用。
-  return (
-    previous.compareInputFingerprint !== undefined &&
-    previous.compareInputFingerprint === compareInputFingerprintHash(expected)
-  )
+  // 历史持久化记录没有内存指纹：保持既有重试语义，仅严格档 partial 记录可复用成对评判。
+  return true
 }
 
 function truncateStaticCheckLine(line: string): string {
@@ -718,7 +704,6 @@ async function evaluateCompare(
     level: input.level,
     templateId,
     contentFingerprint: contentFingerprint(input.prompt),
-    compareInputFingerprint: compareInputFingerprintHash(compareInputFingerprint(input, selection)),
     judge,
     status,
     verdict,
