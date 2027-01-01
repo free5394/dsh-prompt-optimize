@@ -285,9 +285,10 @@ async function ensureE2eEnv(): Promise<{ browser: Browser; origin: string }> {
         maxInputChars: scenario === 'tiny-limit' ? 120 : 20000,
         persistHistory: true,
       }
-      const historyStore = []
+      const historyStore: any[] = []
+      const historyEvaluations: any[] = []
       const calls = []
-      ;(window as any).studioProbe = { historyStore, calls, runtime }
+      ;(window as any).studioProbe = { historyStore, historyEvaluations, calls, runtime }
       const connection = {
         rpc: {
           call: async (_channel: string, endpoint: string, payload: any) => {
@@ -364,10 +365,43 @@ async function ensureE2eEnv(): Promise<{ browser: Browser; origin: string }> {
               const index = historyStore.findIndex((item: any) => item.id === chain.id)
               if (index === -1) historyStore.push(chain)
               else historyStore[index] = chain
+              if (scenario === 'history-evals' && historyEvaluations.length === 0 && chain.versions?.[0]) {
+                const versionId = chain.versions[0].id
+                historyEvaluations.push(
+                  {
+                    id: 'hist-eval-1',
+                    chainId: chain.id,
+                    createdAt: Date.now() - 2000,
+                    mode: 'compare',
+                    target: 'version',
+                    versionId,
+                    status: 'complete',
+                    score: 80,
+                    dimensions: [],
+                    advice: [],
+                    rawOutput: '',
+                    judge: { provider: 'deepseek', model: 'chat' },
+                  },
+                  {
+                    id: 'hist-eval-2',
+                    chainId: chain.id,
+                    createdAt: Date.now() - 1000,
+                    mode: 'compare',
+                    target: 'version',
+                    versionId,
+                    status: 'complete',
+                    score: 95,
+                    dimensions: [],
+                    advice: [],
+                    rawOutput: '',
+                    judge: { provider: 'deepseek', model: 'chat' },
+                  },
+                )
+              }
               return { ok: true, value: { chain } }
             }
             if (endpoint === 'history/list') {
-              return { ok: true, value: { chains: [...historyStore], evaluations: [] } }
+              return { ok: true, value: { chains: [...historyStore], evaluations: [...historyEvaluations] } }
             }
             if (endpoint === 'history/delete') {
               const index = historyStore.findIndex((item: any) => item.id === payload.id)
@@ -1088,6 +1122,7 @@ test('E2E: 版本链自动保存进历史，历史页可搜索、查看详情、
     const card = page.locator('.po-histcard').first()
     assert.ok((await card.textContent())?.includes('帮我把周报需求写给团队'))
     assert.ok((await card.textContent())?.includes('v1'))
+    assert.ok((await card.textContent())?.includes('未评估'))
 
     // 点击卡片打开详情，焦点进入详情；Escape 关闭并把焦点还给卡片
     await card.click()
@@ -1973,6 +2008,7 @@ test('对比实测面板：测试模型选择器解除禁用并渲染继承项�
       readonly: false,
       chainAtCap: false,
       nextVersionNumber: 1,
+      currentRefLabel: 'v1',
       testInput: '',
       onTestInputChange: noop,
       rightOverride: false,
@@ -2044,6 +2080,7 @@ test('对比实测面板：缺陷回流按是否成链切换默认动作，成�
         readonly: false,
         chainAtCap: false,
         nextVersionNumber: 1,
+        currentRefLabel: 'v1',
         testInput: '',
         onTestInputChange: noop,
         rightOverride: false,
@@ -2122,6 +2159,7 @@ test('对比实测面板：partial 横幅列出失败子项错误码并内嵌重
       readonly: false,
       chainAtCap: false,
       nextVersionNumber: 1,
+      currentRefLabel: 'v1',
       testInput: '',
       onTestInputChange: noop,
       rightOverride: false,
@@ -2172,6 +2210,7 @@ test('对比实测面板：提示词含变量时渲染折叠变量输入区并�
       readonly: false,
       chainAtCap: false,
       nextVersionNumber: 1,
+      currentRefLabel: 'v1',
       testInput: '',
       onTestInputChange: noop,
       rightOverride: false,
@@ -2300,6 +2339,7 @@ test('对比实测面板：左侧先 done 仍展示停止按钮并禁用送评�
     readonly: false,
     chainAtCap: false,
     nextVersionNumber: 1,
+    currentRefLabel: 'v1',
     testInput: '测试',
     onTestInputChange: noop,
     rightOverride: false,
@@ -2361,25 +2401,27 @@ test('对比实测面板：左侧先 done 仍展示停止按钮并禁用送评�
   assert.ok(!doneSend.includes('disabled'))
 })
 
+const renderIterationBar = (output: string, running: boolean): string =>
+  renderToStaticMarkup(
+    React.createElement(IterationBar, {
+      t: translateZh,
+      language: 'zh',
+      state: { ...createWorkbenchState(), output, phase: running ? 'running' : 'done' },
+      atCap: false,
+      viewingOriginal: false,
+      canIterate: true,
+      templates: [],
+      selectedTemplateId: 'default-optimize',
+      selectedTemplateMeta: undefined,
+      onIterationFeedbackChange: noop,
+      onSelectTemplate: noop,
+      onIterate: noop,
+      onEvaluate: noop,
+    }),
+  )
+
 test('结果区「发起评估」按钮：有内容且非运行中可点击，空内容或运行中禁用', () => {
-  const renderBar = (output: string, running: boolean): string =>
-    renderToStaticMarkup(
-      React.createElement(IterationBar, {
-        t: translateZh,
-        language: 'zh',
-        state: { ...createWorkbenchState(), output, phase: running ? 'running' : 'done' },
-        atCap: false,
-        viewingOriginal: false,
-        canIterate: true,
-        templates: [],
-        selectedTemplateId: 'default-optimize',
-        selectedTemplateMeta: undefined,
-        onIterationFeedbackChange: noop,
-        onSelectTemplate: noop,
-        onIterate: noop,
-        onEvaluate: noop,
-      }),
-    )
+  const renderBar = renderIterationBar
   const readyHtml = renderBar('生成的提示词内容', false)
   const readyButton = readyHtml.match(/<button[^>]*>[\s\S]*?发起评估[\s\S]*?<\/button>/)?.[0] ?? ''
   assert.ok(readyButton.length > 0)
@@ -2492,6 +2534,255 @@ test('E2E: 应用补丁与启动评估驱动重写都会切回优化页签', asy
       () => document.querySelector('[data-testid="tab-optimize"]')?.getAttribute('aria-selected') === 'true',
     )
     await page.waitForFunction(() => document.querySelectorAll('.po-vnode').length === 4)
+  } finally {
+    await page.close()
+  }
+})
+
+test('对比与评估面板：容器样式、胜出配色、严格档标识与页脚信息', () => {
+  const css = shellStyles()
+  assert.match(css, /\.po-dimname\s*\{[^}]*min-width:\s*112px/)
+  assert.match(css, /\.po-dimname\s*\{[^}]*flex:\s*0 0 116px/)
+  assert.doesNotMatch(css, /@media \(max-width: 520px\)/)
+  assert.doesNotMatch(css, /max-width: 640px/)
+  assert.match(css, /@container po-appframe \(max-width: 760px\)\s*\{[\s\S]*?\.po-cmpgrid\s*\{[^}]*1fr/)
+  assert.match(css, /\.po-verdict-ok\s*\{[^}]*state-success-primary/)
+  assert.match(css, /\.po-verdict-warn\s*\{[^}]*state-warn-primary/)
+  assert.match(css, /\.po-seg \.po-mult\s*\{[^}]*10px/)
+
+  const models = [
+    { provider: 'p', providerName: 'P', model: 'main', name: 'Main Model' },
+    { provider: 'p', providerName: 'P', model: 'alt', name: 'Alt Model' },
+  ]
+  const emptyStats = { durationMs: 0, ttftMs: null, usage: null }
+  const baseEvaluation: EvaluationRecord = {
+    id: 'eval-ui-1',
+    chainId: 'eval-ui-1',
+    createdAt: 1000,
+    mode: 'compare',
+    level: 'strict',
+    status: 'complete',
+    score: 82,
+    dimensions: [],
+    advice: ['缺陷一：结论缺依据'],
+    rawOutput: '',
+    judge: { provider: 'deepseek', model: 'chat' },
+    verdict: {
+      winner: 'current',
+      summary: '当前版本更清晰',
+      stopRecommendation: 'continue',
+      confidence: 'high',
+      conflictSignals: [],
+      stopSignals: [],
+    },
+  }
+  const comparePaneProps = {
+    t: translateZh,
+    language: 'zh' as const,
+    level: 'strict' as const,
+    onLevelChange: noop,
+    models,
+    mainSelection: { provider: 'p', model: 'main', reasoningEffort: null },
+    readonly: false,
+    chainAtCap: false,
+    nextVersionNumber: 1,
+    currentRefLabel: 'v3',
+    testInput: '测试',
+    onTestInputChange: noop,
+    rightOverride: false,
+    onRightOverrideChange: noop,
+    rightSelection: {},
+    onRightSelectionChange: noop,
+    testSelection: {},
+    onTestSelectionChange: noop,
+    originalPrompt: '原始',
+    currentPrompt: '当前',
+    variableDefaults: {},
+    compareVariables: {},
+    onCompareVariableChange: noop,
+    compare: {
+      phase: 'done' as const,
+      sidePhase: { original: 'done' as const, current: 'done' as const },
+      output: { original: '原版输出', current: '当前输出' },
+      reasoning: { original: '', current: '' },
+      stats: {
+        original: { ...emptyStats, durationMs: 2000, ttftMs: 200 },
+        current: { ...emptyStats, durationMs: 3000, ttftMs: 300 },
+      },
+    },
+    evaluation: baseEvaluation,
+    evaluating: false,
+    error: null,
+    onRun: noop,
+    onStop: noop,
+    onSend: noop,
+    onBringDefect: noop,
+  }
+  const okHtml = renderToStaticMarkup(React.createElement(ComparePane, comparePaneProps))
+  assert.ok(okHtml.includes('class="po-pane po-evalpane" data-testid="compare-pane"'))
+  assert.ok(okHtml.includes('po-cmpcard po-is-win'))
+  assert.ok(okHtml.includes('v3 ✓'))
+  assert.match(okHtml, /class="po-verdict po-verdict-ok"/)
+  assert.ok(okHtml.includes('3× Judge'))
+  assert.ok(okHtml.includes('po-linkbtn'))
+  assert.match(okHtml, /class="po-btn" data-testid="cmp-send"/)
+  assert.ok(!okHtml.includes('右列：'))
+
+  const overrideHtml = renderToStaticMarkup(
+    React.createElement(ComparePane, {
+      ...comparePaneProps,
+      rightOverride: true,
+      rightSelection: { provider: 'p', model: 'alt' },
+    }),
+  )
+  assert.ok(overrideHtml.includes('右列：Alt Model'))
+
+  const warnHtml = renderToStaticMarkup(
+    React.createElement(ComparePane, {
+      ...comparePaneProps,
+      evaluation: {
+        ...baseEvaluation,
+        verdict: {
+          winner: 'tie',
+          summary: '两版各有得失',
+          stopRecommendation: 'stop',
+          confidence: 'low',
+          conflictSignals: [{ id: 'score-gap', description: '分差较小' }],
+          stopSignals: [],
+        },
+      },
+    }),
+  )
+  assert.match(warnHtml, /class="po-verdict po-verdict-warn"/)
+  assert.ok(!warnHtml.includes('po-cmpcard po-is-win'))
+  assert.ok(!warnHtml.includes('✓'))
+
+  const resultEval: EvaluationRecord = {
+    id: 'eval-result-1',
+    chainId: 'eval-result-1',
+    createdAt: 1000,
+    mode: 'result',
+    level: 'strict',
+    status: 'complete',
+    score: 77,
+    dimensions: [{ id: 'clarity', level: 4, quote: '', rationale: '结构清楚' }],
+    advice: [],
+    patchPlan: [],
+    rawOutput: '',
+    judge: { provider: 'deepseek', model: 'chat' },
+    durationMs: 2400,
+    usage: { inputTokens: 10, outputTokens: 20, totalTokens: 1234 },
+  }
+  const evaluationProps = {
+    t: translateZh,
+    language: 'zh' as const,
+    evalMode: 'result' as const,
+    onModeChange: noop,
+    level: 'strict' as const,
+    onLevelChange: noop,
+    onRetryCompare: noop,
+    judge: { override: false, provider: '', model: '', reasoningEffort: null },
+    onJudgeChange: noop,
+    mainSelection: { provider: 'deepseek', model: 'chat', reasoningEffort: null },
+    models,
+    testInput: '',
+    onTestInputChange: noop,
+    modelOutput: '结果输出',
+    onModelOutputChange: noop,
+    evaluation: resultEval,
+    evaluating: false,
+    error: null,
+    stale: false,
+    target: { text: '帮我写周报', target: 'input' as const, refLabel: 'input' },
+    evaluationTarget: { text: '帮我写周报', target: 'input' as const, refLabel: 'input' },
+    precheck: {
+      ok: false,
+      issues: [{ code: 'unbound_variable' as const, severity: 'warn' as const, detail: { name: 'x' } }],
+      structure: { ok: true, unclosedFence: false, unclosedPlaceholder: false },
+      variables: { used: ['x'], bound: [], unbound: ['x'] },
+      injectRisks: [],
+      chars: 6,
+      maxChars: 20000,
+      overLimit: false,
+    },
+    onRun: noop,
+    onStop: noop,
+    onNotify: noop,
+    targetText: '帮我写周报',
+    targetVersionId: null,
+    nextVersionNumber: 1,
+    atCap: false,
+    readonly: false,
+    rewriting: false,
+    onApplyPatches: noop,
+    onRewrite: noop,
+  }
+  const resultHtml = renderToStaticMarkup(React.createElement(EvaluationPane, evaluationProps))
+  assert.ok(resultHtml.includes('耗时 2.4s'))
+  assert.ok(resultHtml.includes('1234 Token'))
+  assert.ok(resultHtml.includes('3× Judge'))
+  assert.ok(resultHtml.includes('po-dimname'))
+  assert.ok(resultHtml.indexOf('data-testid="eval-precheck"') < resultHtml.indexOf('data-testid="eval-footer"'))
+
+  const readonlyHtml = renderToStaticMarkup(React.createElement(EvaluationPane, { ...evaluationProps, readonly: true }))
+  assert.ok(readonlyHtml.includes('data-testid="eval-readonly-summary"'))
+  assert.ok(readonlyHtml.includes('77'))
+  assert.ok(!readonlyHtml.includes('data-testid="eval-run"'))
+  assert.ok(!readonlyHtml.includes('data-testid="eval-patch-apply"'))
+  assert.ok(!readonlyHtml.includes('data-testid="eval-scorecard"'))
+  const readonlyEmptyHtml = renderToStaticMarkup(
+    React.createElement(EvaluationPane, { ...evaluationProps, readonly: true, evaluation: null }),
+  )
+  assert.ok(readonlyEmptyHtml.includes('data-testid="eval-readonly-empty"'))
+  assert.ok(readonlyEmptyHtml.includes('尚未评估这条历史记录'))
+  assert.ok(!readonlyEmptyHtml.includes('data-testid="eval-empty"'))
+})
+
+test('E2E: 补丁预览支持 Escape 收起且不误关对话框', async () => {
+  const { browser, origin } = await ensureE2eEnv()
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  page.setDefaultTimeout(4000)
+  try {
+    await page.goto(`${origin}/?scenario=patch-eval`)
+    await page.locator('#po-input').fill('帮我写周报')
+    await page.getByRole('button', { name: /开始优化/ }).click()
+    await page.waitForSelector('.po-verline')
+    await page.locator('[data-testid="tab-evaluate"]').click()
+    await page.locator('[data-testid="eval-run"]').click()
+    await page.waitForSelector('[data-testid="eval-patch-preview"]')
+    await page.locator('[data-testid="eval-patch-preview"]').click()
+    await page.waitForSelector('[data-testid="eval-patch-preview-panel"]')
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="eval-patch-preview-panel"]') === null,
+      undefined,
+      { timeout: 2000 },
+    )
+    assert.equal(await page.locator('[data-testid="eval-patch-preview"]').getAttribute('aria-expanded'), 'false')
+  } finally {
+    await page.close()
+  }
+})
+
+test('E2E: 历史页卡片与详情按最新完整评估展示分数与引用版本', async () => {
+  const { browser, origin } = await ensureE2eEnv()
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  page.setDefaultTimeout(4000)
+  try {
+    streamMode = 'normal'
+    await page.goto(`${origin}/?scenario=history-evals`)
+    await page.locator('#po-input').fill('帮我把周报需求写给团队')
+    await page.getByRole('button', { name: /开始优化/ }).click()
+    await page.waitForSelector('.po-verline')
+    await page.waitForFunction(() => ((window as any).studioProbe?.historyStore?.length ?? 0) === 1)
+    await page.locator('.po-topnav .po-navlink').nth(1).click()
+    await page.waitForSelector('.po-histcard')
+    const card = page.locator('.po-histcard').first()
+    assert.ok((await card.textContent())?.includes('评估 95（引用 v1）'))
+    await card.click()
+    await page.waitForSelector('.po-histdetail')
+    assert.ok((await page.locator('.po-histdhead').textContent())?.includes('评估 95（引用 v1）'))
+    assert.ok((await page.locator('.po-histvcard').textContent())?.includes('评估 95'))
   } finally {
     await page.close()
   }
