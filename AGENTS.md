@@ -12,6 +12,11 @@ Default five-role vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `
 
 Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+## Git 与分支纪律
+
+1. 一次提交只表达一个 `type`：`fix` 不混入 `refactor`、`perf`、`style` 或 `docs`；混合改动必须拆成可独立编译、测试通过的提交。type 定义见 `~/.agents/docs/git-commit-guidelines.md`。
+2. 推送（push）只在用户明确指示后执行；未获指示只做本地提交。
+
 ## 文档同更与快照纪律
 
 1. 改对外配置、Agent 工具、Skill、共享术语、视觉规范或架构决策时，在同一个 PR 更新相应的四份活文档。
