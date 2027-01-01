@@ -292,31 +292,33 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
       'div',
       { key: 'cmpacts', className: 'po-cmpacts' },
       running
-        ? Button({ variant: 'default', testId: 'cmp-stop', onClick: props.onStop, children: t('evalStopCompare') })
-        : Button({
-            variant: 'primary',
-            testId: 'cmp-run',
-            disabled: props.testInput.trim().length === 0,
-            onClick: props.onRun,
-            children: t('evalRunCompare'),
-          }),
-      Button({
-        variant: 'soft',
-        testId: 'cmp-send',
-        disabled: running || !ran || !hasBothOutputs,
-        onClick: props.onSend,
-        children: props.level === 'strict' ? t('evalSendCompareStrict') : t('evalSendCompareStd'),
-      }),
+        ? h(Button, { variant: 'default', testId: 'cmp-stop', onClick: props.onStop }, t('evalStopCompare'))
+        : h(
+            Button,
+            {
+              variant: 'primary',
+              testId: 'cmp-run',
+              disabled: props.testInput.trim().length === 0,
+              onClick: props.onRun,
+            },
+            t('evalRunCompare'),
+          ),
+      h(
+        Button,
+        {
+          variant: 'soft',
+          testId: 'cmp-send',
+          disabled: running || !ran || !hasBothOutputs,
+          onClick: props.onSend,
+        },
+        props.level === 'strict' ? t('evalSendCompareStrict') : t('evalSendCompareStd'),
+      ),
     ),
   )
 
   if (props.error) {
     children.push(
-      h(
-        'div',
-        { key: 'cmp-error' },
-        Banner({ tone: 'error', role: 'alert', testId: 'cmp-error', children: props.error }),
-      ),
+      h('div', { key: 'cmp-error' }, h(Banner, { tone: 'error', role: 'alert', testId: 'cmp-error' }, props.error)),
     )
   }
 
@@ -384,22 +386,28 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
           'div',
           { className: 'po-defectshead' },
           t('evalDefectsHead', { count: defects.length }),
-          Button({
-            variant: 'soft',
-            size: 'xs',
-            testId: 'cmp-bring-all',
-            disabled: props.chainAtCap,
-            onClick: () => props.onBringDefect(defects.join('\n')),
-            children: t(props.hasChain === false ? 'evalBringFocusAll' : 'evalBringAll'),
-          }),
+          h(
+            Button,
+            {
+              variant: 'soft',
+              size: 'xs',
+              testId: 'cmp-bring-all',
+              disabled: props.chainAtCap,
+              onClick: () => props.onBringDefect(defects.join('\n')),
+            },
+            t(props.hasChain === false ? 'evalBringFocusAll' : 'evalBringAll'),
+          ),
           props.hasChain !== false && props.onBringDefectToFocus
-            ? Button({
-                variant: 'soft',
-                size: 'xs',
-                testId: 'cmp-bring-focus-all',
-                onClick: () => props.onBringDefectToFocus?.(defects.join('\n')),
-                children: t('evalBringFocusAll'),
-              })
+            ? h(
+                Button,
+                {
+                  variant: 'soft',
+                  size: 'xs',
+                  testId: 'cmp-bring-focus-all',
+                  onClick: () => props.onBringDefectToFocus?.(defects.join('\n')),
+                },
+                t('evalBringFocusAll'),
+              )
             : null,
         ),
         h(
@@ -410,22 +418,28 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
               'li',
               { key: `defect-${index}` },
               defect,
-              Button({
-                variant: 'ghost',
-                size: 'xs',
-                testId: `cmp-bring-defect-${index}`,
-                disabled: props.chainAtCap,
-                onClick: () => props.onBringDefect(defect),
-                children: t(props.hasChain === false ? 'evalBringFocusOne' : 'evalBringOne'),
-              }),
+              h(
+                Button,
+                {
+                  variant: 'ghost',
+                  size: 'xs',
+                  testId: `cmp-bring-defect-${index}`,
+                  disabled: props.chainAtCap,
+                  onClick: () => props.onBringDefect(defect),
+                },
+                t(props.hasChain === false ? 'evalBringFocusOne' : 'evalBringOne'),
+              ),
               props.hasChain !== false && props.onBringDefectToFocus
-                ? Button({
-                    variant: 'ghost',
-                    size: 'xs',
-                    testId: `cmp-bring-focus-${index}`,
-                    onClick: () => props.onBringDefectToFocus?.(defect),
-                    children: t('evalBringFocusOne'),
-                  })
+                ? h(
+                    Button,
+                    {
+                      variant: 'ghost',
+                      size: 'xs',
+                      testId: `cmp-bring-focus-${index}`,
+                      onClick: () => props.onBringDefectToFocus?.(defect),
+                    },
+                    t('evalBringFocusOne'),
+                  )
                 : null,
             ),
           ),
