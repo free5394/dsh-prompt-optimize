@@ -20,7 +20,12 @@ import { Badge, Banner, Button, Collapsible, SegmentedControl } from '../primiti
 import { PrecheckRow } from './PrecheckRow.ts'
 import { decodeModelKey, encodeModelKey } from '../../shared/model-key.ts'
 import type { JudgePreference } from './useEvaluation.ts'
-import { CompareDefectsSection, CompareVerdictCard, formatPartialItems } from './CompareSummaryBlocks.ts'
+import {
+  COMPARE_WINNER_KEYS,
+  CompareDefectsSection,
+  CompareVerdictCard,
+  formatPartialItems,
+} from './CompareSummaryBlocks.ts'
 import { PatchPlanSection } from './PatchPlanSection.ts'
 
 export type EvaluationPaneProps = {
@@ -713,7 +718,7 @@ export function EvaluationPane({
                     null,
                     t('evalPairwiseItem', {
                       order: record.order === 'ab' ? 'AB' : 'BA',
-                      winner: t(('evalVerdict-' + record.winner) as Parameters<Translate>[0]),
+                      winner: t(COMPARE_WINNER_KEYS[record.winner]),
                     }),
                   ),
                   record.rationale ? h('p', { className: 'po-evidencerationale' }, record.rationale) : null,

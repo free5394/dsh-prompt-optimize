@@ -1,7 +1,40 @@
 import { createElement as h, type ReactNode } from 'react'
-import type { CompareVerdict, EvaluationRecord } from '../../shared/evaluation.ts'
-import type { Translate } from '../locales.ts'
+import type {
+  CompareConfidence,
+  CompareFailedItem,
+  CompareStopRecommendation,
+  CompareVerdict,
+  CompareWinner,
+  EvaluationRecord,
+} from '../../shared/evaluation.ts'
+import type { MessageKey, Translate } from '../locales.ts'
 import { Badge, Button } from '../primitives/index.ts'
+
+export const COMPARE_WINNER_KEYS: Record<CompareWinner, MessageKey> = {
+  current: 'evalVerdict-current',
+  original: 'evalVerdict-original',
+  tie: 'evalVerdict-tie',
+  uncertain: 'evalVerdict-uncertain',
+}
+
+export const COMPARE_RECOMMENDATION_KEYS: Record<CompareStopRecommendation, MessageKey> = {
+  stop: 'evalRecommendation-stop',
+  continue: 'evalRecommendation-continue',
+  review: 'evalRecommendation-review',
+}
+
+export const COMPARE_CONFIDENCE_KEYS: Record<CompareConfidence, MessageKey> = {
+  low: 'evalConfidence-low',
+  medium: 'evalConfidence-medium',
+  high: 'evalConfidence-high',
+}
+
+export const COMPARE_FAILED_ITEM_KEYS: Record<CompareFailedItem['item'], MessageKey> = {
+  'pairwise-ab': 'compareItem-pairwise-ab',
+  'pairwise-ba': 'compareItem-pairwise-ba',
+  summary: 'compareItem-summary',
+  standard: 'compareItem-standard',
+}
 
 /** 将对比评估局部失败子项格式化为可读列表（Tab 2 与 Tab 3 共用）。 */
 export function formatPartialItems(
@@ -12,7 +45,7 @@ export function formatPartialItems(
   return (failed ?? [])
     .map((item) =>
       t('evalPartialItem', {
-        name: t(('compareItem-' + item.item) as Parameters<Translate>[0]),
+        name: t(COMPARE_FAILED_ITEM_KEYS[item.item]),
         code: item.reason,
       }),
     )
@@ -30,8 +63,8 @@ export type CompareVerdictCardProps = {
 
 /** 对比结论条：按记录档位渲染严格档翻转说明，并统一展示冲突/停止信号数量。 */
 export function CompareVerdictCard({ t, verdict, level, prefix }: CompareVerdictCardProps): ReactNode {
-  const recommendation = t(('evalRecommendation-' + verdict.stopRecommendation) as Parameters<Translate>[0])
-  const confidence = t(('evalConfidence-' + verdict.confidence) as Parameters<Translate>[0])
+  const recommendation = t(COMPARE_RECOMMENDATION_KEYS[verdict.stopRecommendation])
+  const confidence = t(COMPARE_CONFIDENCE_KEYS[verdict.confidence])
   const tail =
     level === 'strict'
       ? t('evalVerdictTailStrict', {
@@ -54,7 +87,7 @@ export function CompareVerdictCard({ t, verdict, level, prefix }: CompareVerdict
       className: verdictClass,
       'data-testid': prefix === 'cmp' ? 'cmp-verdict' : 'eval-compare-verdict',
     },
-    h('strong', null, t(('evalVerdict-' + verdict.winner) as Parameters<Translate>[0])),
+    h('strong', null, t(COMPARE_WINNER_KEYS[verdict.winner])),
     h('span', null, tail),
     h('p', { className: 'po-verdictsummary' }, verdict.summary),
     h(
