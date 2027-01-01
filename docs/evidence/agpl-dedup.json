@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-01T15:30:31.458Z",
+  "generatedAt": "2027-01-01T16:40:48.745Z",
   "script": "scripts/check-agpl.mjs",
   "command": "pnpm run check:agpl -- --archive <prompt-optimizer-2.19.4.tar.gz>",
-  "commit": "abb4ee0494ded769b61a8cd4513f062efcee8fa505050e5fa207681e4822b252",
-  "tree": "98430f2cdacfb81fd16f7c4ea3ad55127b2275b04d688688b6c67532ef45e4b6",
+  "commit": "6ee2c31d13f6f01ad42efa52d96264fb1e40d7f71b684936de0a929916ec0451",
+  "tree": "d0a3915e185fd080348b99b5bdbf7c10f7965666e7a8289a11150528a4c02ed2",
   "worktreeDirty": false,
   "reproduce": "curl -L -o prompt-optimizer-2.19.4.tar.gz https://github.com/linshenkx/prompt-optimizer/archive/refs/tags/v2.19.4.tar.gz && pnpm run check:agpl -- --archive prompt-optimizer-2.19.4.tar.gz",
   "comparisonTarget": "prompt-optimizer@v2.19.4（linshenkx/prompt-optimizer 源码归档，本地离线解包）",
@@ -19,7 +19,7 @@
   },
   "upstreamFilesScanned": 2109,
   "ownSourceFilesScanned": 72,
-  "ownStringLiteralsChecked": 1610,
+  "ownStringLiteralsChecked": 1614,
   "verbatimHits": [
     {
       "file": "src/client/api.ts",

@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-01T15:33:08.541Z",
+  "generatedAt": "2027-01-01T16:43:25.692Z",
   "script": "scripts/capture-eval.mjs",
   "command": "pnpm capture:eval",
-  "commit": "abb4ee0494ded769b61a8cd4513f062efcee8fa505050e5fa207681e4822b252",
-  "tree": "98430f2cdacfb81fd16f7c4ea3ad55127b2275b04d688688b6c67532ef45e4b6",
+  "commit": "6ee2c31d13f6f01ad42efa52d96264fb1e40d7f71b684936de0a929916ec0451",
+  "tree": "d0a3915e185fd080348b99b5bdbf7c10f7965666e7a8289a11150528a4c02ed2",
   "worktreeDirty": false,
   "hostVersion": "0.3.0-rc.5",
   "runtime": "Web（独立临时 DSH_HOME + 打包产物 + 本地 mock OpenAI 兼容端点）",
@@ -127,7 +127,7 @@
     {
       "name": "compare-light-390.png",
       "width": 390,
-      "height": 1326,
+      "height": 1351,
       "dark": false,
       "fullPage": true,
       "horizontalOverflow": false
@@ -135,7 +135,7 @@
     {
       "name": "compare-dark-390.png",
       "width": 390,
-      "height": 1326,
+      "height": 1351,
       "dark": true,
       "fullPage": true,
       "horizontalOverflow": false
