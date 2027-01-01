@@ -28,6 +28,7 @@ import {
   computeLengthInflation,
   aggregateCompareResult,
   mapWinnerToIdentity,
+  toCompareEvidenceInput,
 } from '../core/evaluation/compare.ts'
 import {
   buildCorrectionMessage,
@@ -258,16 +259,7 @@ async function runPairwise(
   timeoutMs: number,
   signal: AbortSignal | undefined,
 ): Promise<PairwiseAttempt> {
-  const evidence = buildCompareEvidence(
-    {
-      testInput: input.testInput!,
-      originalPrompt: input.originalPrompt!,
-      currentPrompt: input.prompt,
-      originalOutput: input.originalOutput!,
-      currentOutput: input.modelOutput!,
-    },
-    order,
-  )
+  const evidence = buildCompareEvidence(toCompareEvidenceInput(input), order)
   const item = order === 'ab' ? 'pairwise-ab' : 'pairwise-ba'
   const startedAt = Date.now()
   const system = buildPairwiseSystemPrompt(input.language)
@@ -365,16 +357,7 @@ async function runCompareSummary(
   if (!template) {
     return { ok: false, reason: ERROR_CODES.templateNotFound, retryCount: 0, usage: null, rawText: '', failedLevel: 5 }
   }
-  const evidence = buildCompareSummaryEvidence(
-    {
-      testInput: input.testInput!,
-      originalPrompt: input.originalPrompt!,
-      currentPrompt: input.prompt,
-      originalOutput: input.originalOutput!,
-      currentOutput: input.modelOutput!,
-    },
-    pairwise,
-  )
+  const evidence = buildCompareSummaryEvidence(toCompareEvidenceInput(input), pairwise)
   const system = template.body[input.language]
   const messages = [{ role: 'user' as const, content: [{ type: 'text' as const, text: evidence }] }]
   let usage: UsageSummary | null = null
@@ -448,13 +431,7 @@ async function evaluateCompare(
   const startedAt = Date.now()
   const timeoutMs = deps.compareItemTimeoutMs ?? DEFAULT_COMPARE_ITEM_TIMEOUT_MS
   const inflation = computeLengthInflation(input.originalPrompt!, input.prompt)
-  const staticChecks = buildCompareStaticChecks({
-    testInput: input.testInput!,
-    originalPrompt: input.originalPrompt!,
-    currentPrompt: input.prompt,
-    originalOutput: input.originalOutput!,
-    currentOutput: input.modelOutput!,
-  })
+  const staticChecks = buildCompareStaticChecks(toCompareEvidenceInput(input))
   const staticChecksSummary = [
     ...staticChecks.originalIssues.map((line) => `original: ${line}`),
     ...staticChecks.currentIssues.map((line) => `current: ${line}`),

@@ -97,6 +97,16 @@ export function renderTemplate(
   })
 }
 
+/** 把任意证据负载序列化为不可逃逸的 <evidence> JSON 块，供渲染、评估与对比证据共用。 */
+export function wrapEvidenceJson(payload: unknown): string {
+  const escaped = JSON.stringify(payload).replace(/[<>&]/g, (character) => {
+    if (character === '<') return '\\u003c'
+    if (character === '>') return '\\u003e'
+    return '\\u0026'
+  })
+  return `<evidence>\n${escaped}\n</evidence>`
+}
+
 /**
  * 把用户输入与聚焦说明（或定向迭代的本轮反馈）序列化为不可逃逸的数据块，
  * 避免内容被当成指令标签。
@@ -113,11 +123,5 @@ export function buildEvidenceBlock(payload: {
       : payload.feedback === undefined
         ? { input: payload.input, focusBrief: payload.focusBrief ?? '' }
         : { input: payload.input, feedback: payload.feedback }
-  const payloadJson = JSON.stringify(body)
-  const escaped = payloadJson.replace(/[<>&]/g, (character) => {
-    if (character === '<') return '\\u003c'
-    if (character === '>') return '\\u003e'
-    return '\\u0026'
-  })
-  return `<evidence>\n${escaped}\n</evidence>`
+  return wrapEvidenceJson(body)
 }

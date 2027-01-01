@@ -12,6 +12,7 @@ import {
 } from '../../shared/evaluation.ts'
 import { constraintDiff } from '../static/constraint-diff.ts'
 import { precheckLines, runStaticPrecheck } from '../static/precheck.ts'
+import { wrapEvidenceJson } from '../template/render.ts'
 
 /** 对比实测输入：两份提示词 + 同一测试输入 + 各自实测输出。 */
 export type CompareEvidenceInput = {
@@ -22,12 +23,21 @@ export type CompareEvidenceInput = {
   currentOutput: string
 }
 
-export type ComparePairwiseEvidenceInput = {
-  testInput: string
-  originalPrompt: string
-  currentPrompt: string
-  originalOutput: string
-  currentOutput: string
+/** 从评估入参投影出对比证据输入，集中处理可选字段的默认值。 */
+export function toCompareEvidenceInput(source: {
+  prompt: string
+  testInput?: string
+  originalPrompt?: string
+  originalOutput?: string
+  modelOutput?: string
+}): CompareEvidenceInput {
+  return {
+    testInput: source.testInput ?? '',
+    originalPrompt: source.originalPrompt ?? '',
+    currentPrompt: source.prompt,
+    originalOutput: source.originalOutput ?? '',
+    currentOutput: source.modelOutput ?? '',
+  }
 }
 
 export type CompareStaticChecks = {
@@ -76,7 +86,6 @@ type CandidateEvidence = {
   prompt: string
   output: string
   outputTruncated: boolean
-  staticIssues: string[]
 }
 
 function truncateOutput(text: string): { text: string; truncated: boolean } {
@@ -93,19 +102,9 @@ function candidatesFor(input: CompareEvidenceInput, order: 'ab' | 'ba'): Candida
   const currentSide = { prompt: input.currentPrompt, output: current.text, outputTruncated: current.truncated }
   const [first, second] = order === 'ab' ? [originalSide, currentSide] : [currentSide, originalSide]
   return [
-    { label: 'Candidate A', ...first, staticIssues: [] },
-    { label: 'Candidate B', ...second, staticIssues: [] },
+    { label: 'Candidate A', ...first },
+    { label: 'Candidate B', ...second },
   ]
-}
-
-function escapeEvidence(payload: unknown): string {
-  const json = JSON.stringify(payload)
-  const escaped = json.replace(/[<>&]/g, (character) => {
-    if (character === '<') return '\\u003c'
-    if (character === '>') return '\\u003e'
-    return '\\u0026'
-  })
-  return `<evidence>\n${escaped}\n</evidence>`
 }
 
 /**
@@ -119,7 +118,7 @@ export function buildCompareEvidence(input: CompareEvidenceInput, order: 'ab' | 
     order === 'ab'
       ? { 'Candidate A': checks.originalIssues, 'Candidate B': checks.currentIssues }
       : { 'Candidate A': checks.currentIssues, 'Candidate B': checks.originalIssues }
-  return escapeEvidence({
+  return wrapEvidenceJson({
     testInput: input.testInput,
     candidates: candidates.map((candidate) => ({
       label: candidate.label,
@@ -136,11 +135,6 @@ export function buildCompareEvidence(input: CompareEvidenceInput, order: 'ab' | 
       penalty: checks.inflation.penalty,
     },
   })
-}
-
-/** 严格档成对评判证据：只给匿名候选与静态检查，不含任何身份标签。 */
-export function buildPairwiseEvidence(input: ComparePairwiseEvidenceInput, order: 'ab' | 'ba'): string {
-  return buildCompareEvidence(input, order)
 }
 
 /** 把匿名 A/B 胜负映射回真实身份。 */
@@ -164,7 +158,7 @@ export function buildCompareSummaryEvidence(
 ): string {
   const checks = buildCompareStaticChecks(input)
   const candidates = candidatesFor(input, 'ab')
-  return escapeEvidence({
+  return wrapEvidenceJson({
     testInput: input.testInput,
     candidates: candidates.map((candidate, index) => ({
       label: candidate.label,

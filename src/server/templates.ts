@@ -2,7 +2,7 @@ import type { TemplateDefinition } from '../core/template/render.ts'
 import type { TemplateId } from '../shared/contract.ts'
 import { TEMPLATE_META, type LocalizedText } from '../shared/template-meta.ts'
 
-/** 内置原创模板正文（四条优化模板 + 一条定向迭代模板）；元数据统一来自 TEMPLATE_META，避免双处手工维护。 */
+/** 内置原创模板正文（四条优化模板 + 一条定向迭代模板 + 一条评估驱动重写模板）；元数据统一来自 TEMPLATE_META，避免双处手工维护。 */
 const TEMPLATE_BODIES: Readonly<Record<TemplateId, LocalizedText>> = {
   'builtin-optimize-user': {
     zh: `你是提示词工程顾问，任务是把下面的原始需求改写成清晰、可直接执行的提示词，同时忠于原意。

@@ -374,7 +374,6 @@
     "compareItem-summary": "Summary judge",
     "compareItem-standard": "Standard level",
     "evalCompareResultTitle": "Comparison report · five dimensions",
-    "evalCompareRerun": "Re-run comparison",
     "evalRetryCompare": "↻ Retry failed items"
   },
   "zh": {
@@ -752,7 +751,6 @@
     "compareItem-summary": "汇总裁判",
     "compareItem-standard": "标准档",
     "evalCompareResultTitle": "对比评估 · 五维报告",
-    "evalCompareRerun": "重新对比评估",
     "evalRetryCompare": "↻ 重试失败项"
   }
 }
