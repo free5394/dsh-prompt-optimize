@@ -1,6 +1,6 @@
 import { createElement as h, useMemo, type ReactNode } from 'react'
 import { diffTextByLines } from '../../core/diff/text-diff.ts'
-import { DiffLines } from './DiffLines.ts'
+import { DiffLines, filterVisibleDiffLines } from './DiffLines.ts'
 import {
   diffTextsFor,
   findVersion,
@@ -39,13 +39,7 @@ export function DiffPanel({ t, chain, version, edited, diffBase, onDiffBaseChang
         ? t('diffBaseGenerated')
         : `v${resolvedBase.previous.version}`
   const afterLabel = `v${version.version}${edited ? ` · ${t('badgeEdited')}` : ''}`
-  // 只隐藏「形态上无实际增删」的行：纯插入行不显示空删行，纯删除行不显示空增行，
-  // 避免一句追加改动被渲染成「整行删除 + 整行新增」的噪音。核心 diff 数据保持可还原原文，仅在展示层过滤。
-  const visibleLines = lines.filter(
-    (line) =>
-      (line.type !== 'del' || line.segments.some((segment) => segment.type === 'del')) &&
-      (line.type !== 'add' || line.segments.some((segment) => segment.type === 'add')),
-  )
+  const visibleLines = filterVisibleDiffLines(lines)
   const noDiff = visibleLines.every((line) => line.type === 'same')
   // 未微调的版本不存在「生成原文」基准；状态层已拒绝切入，这里再做一层展示兜底。
   const normalizedBase: DiffBase = !edited && diffBase === 'generated' ? 'previous' : diffBase
@@ -71,6 +65,6 @@ export function DiffPanel({ t, chain, version, edited, diffBase, onDiffBaseChang
     ),
     noDiff
       ? h('p', { className: 'po-diffempty' }, t('diffEmpty'))
-      : h(DiffLines, { t, lines: visibleLines, ariaLabel: t('diffAria') }),
+      : h(DiffLines, { t, lines: visibleLines, ariaLabel: t('diffAria'), filtered: true }),
   )
 }

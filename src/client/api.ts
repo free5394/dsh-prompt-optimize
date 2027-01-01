@@ -487,13 +487,17 @@ export async function runCompareStream(
   if (!posted.ok) return posted.outcome
   let outcome: StreamOutcome = { status: 'error', code: ERROR_CODES.internalError }
   const doneSides = new Set<'original' | 'current'>()
+  let anyStopped = false
+  let hasError = false
   try {
     await readCompareSseStream(posted.body, (event) => {
       options.onEvent(event)
       if (event.type === 'done') {
+        anyStopped ||= event.stopped
         doneSides.add(event.side)
-        if (doneSides.size >= 2) outcome = { status: event.stopped ? 'stopped' : 'done' }
+        if (doneSides.size >= 2 && !hasError) outcome = { status: anyStopped ? 'stopped' : 'done' }
       } else if (event.type === 'error') {
+        hasError = true
         outcome = { status: 'error', code: event.code }
       }
     })

@@ -336,6 +336,8 @@ export function useEvaluation({
     currentOutput: string
     testInput: string
   } | null>(null)
+  const [hasCompareInput, setHasCompareInput] = useState(false)
+  const historyAbortRef = useRef<AbortController | null>(null)
   const [evaluation, setEvaluation] = useState<EvaluationRecord | null>(null)
   const [evaluating, setEvaluating] = useState(false)
   const [evalError, setEvalError] = useState<string | null>(null)
@@ -425,13 +427,18 @@ export function useEvaluation({
       abortRef.current = null
       compareAbortRef.current?.abort()
       compareAbortRef.current = null
+      historyAbortRef.current?.abort()
+      historyAbortRef.current = null
     }
   }, [])
 
   // 读取宿主持久化的评估记录：恢复历史链时按链 id 回填最新一份报告。
   const refreshHistoryEvaluations = useCallback((): void => {
     if (!connection?.rpc?.call) return
+    // 连续刷新时中止上一次在途请求，避免慢响应覆盖较新的历史结果。
+    historyAbortRef.current?.abort()
     const controller = new AbortController()
+    historyAbortRef.current = controller
     loadHistory(connection, controller.signal)
       .then((snapshot) => {
         if (!mountedRef.current || controller.signal.aborted) return
@@ -446,6 +453,9 @@ export function useEvaluation({
       .catch(() => {
         // 历史读取失败不影响当前评估，历史页会给出独立错误提示。
       })
+      .finally(() => {
+        if (historyAbortRef.current === controller) historyAbortRef.current = null
+      })
   }, [connection])
 
   useEffect(() => {
@@ -455,19 +465,25 @@ export function useEvaluation({
   // 切换到另一条版本链时同步对应评估报告；同一链内保持当前报告（微调后由 stale 提示过期）。
   useEffect(() => {
     const chainId = state.chain?.id ?? null
-    if (chainId === lastChainIdRef.current) return
-    lastChainIdRef.current = chainId
-    setEvalError(null)
-    if (!chainId) {
-      setEvaluation(null)
-      return
+    const chainChanged = chainId !== lastChainIdRef.current
+    if (chainChanged) {
+      lastChainIdRef.current = chainId
+      // 对比实测输入只在当前链内存有效，切链后不得拿旧链输入重跑 compare。
+      lastCompareInputRef.current = null
+      setHasCompareInput(false)
+      setEvalError(null)
+      if (!chainId) {
+        setEvaluation(null)
+        return
+      }
+      setEvaluation((current) => {
+        if (current && current.chainId === chainId) return current
+        return pickLatestForChain(historyEvaluationsRef.current, chainId)
+      })
     }
-    setEvaluation((current) => {
-      if (current && current.chainId === chainId) return current
-      return pickLatestForChain(historyEvaluationsRef.current, chainId)
-    })
-    refreshHistoryEvaluations()
-  }, [state.chain?.id, refreshHistoryEvaluations])
+    // 恢复同一链的历史快照时 chain id 不变，但只读态切换仍需回读宿主最新评估。
+    if (chainChanged || state.readonlySnapshot) refreshHistoryEvaluations()
+  }, [state.chain?.id, state.readonlySnapshot, refreshHistoryEvaluations])
 
   const stopEvaluation = useCallback((): void => {
     const controller = abortRef.current
@@ -584,7 +600,10 @@ export function useEvaluation({
       }
       const compareInput =
         options?.compare ?? (mode === 'compare' ? (lastCompareInputRef.current ?? undefined) : undefined)
-      if (compareInput) lastCompareInputRef.current = compareInput
+      if (compareInput) {
+        lastCompareInputRef.current = compareInput
+        setHasCompareInput(true)
+      }
       if (
         mode === 'compare' &&
         (!compareInput ||
@@ -663,6 +682,10 @@ export function useEvaluation({
     [connection, notify, waitForPendingSaves],
   )
 
+  const rerunCompare = useCallback(async (): Promise<void> => {
+    await runEvaluation({ mode: 'compare' })
+  }, [runEvaluation])
+
   const sendCompare = useCallback(async (): Promise<void> => {
     const current = stateRef.current
     const originalPrompt = current.chain?.originalPrompt ?? current.input
@@ -680,6 +703,7 @@ export function useEvaluation({
   }, [runEvaluation, compare.output.original, compare.output.current])
 
   const mainSelection = { provider: state.provider, model: state.model, reasoningEffort: state.reasoningEffort }
+  const canRerunCompare = hasCompareInput && !state.readonlySnapshot
 
   return {
     tab,
@@ -711,6 +735,8 @@ export function useEvaluation({
     runCompare,
     stopCompare,
     sendCompare,
+    canRerunCompare,
+    rerunCompare,
     evaluation,
     evaluationTarget,
     evaluating,

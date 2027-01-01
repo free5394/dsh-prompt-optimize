@@ -22,17 +22,25 @@ export type DiffLinesProps = {
   t: Translate
   lines: readonly DiffLine[]
   ariaLabel?: string
+  /** 调用方已用 filterVisibleDiffLines 过滤过时传入 true，避免重复过滤。 */
+  filtered?: boolean
 }
 
 /** 共享语义化差异行：整行淡底色 + 行首符号 + ins/del 词级高亮 + 屏幕阅读器增删提示。 */
-export function DiffLines({ t, lines, ariaLabel }: DiffLinesProps): ReactNode {
-  // 只隐藏「形态上无实际增删」的行：纯插入行不显示空删行，纯删除行不显示空增行，
-  // 避免一句追加改动被渲染成「整行删除 + 整行新增」的噪音。核心 diff 数据保持可还原原文，仅在展示层过滤。
-  const visibleLines = lines.filter(
+/**
+ * 只隐藏「形态上无实际增删」的行：纯插入行不显示空删行，纯删除行不显示空增行，
+ * 避免一句追加改动被渲染成「整行删除 + 整行新增」的噪音。核心 diff 数据保持可还原原文，仅在展示层过滤。
+ */
+export function filterVisibleDiffLines(lines: readonly DiffLine[]): DiffLine[] {
+  return lines.filter(
     (line) =>
       (line.type !== 'del' || line.segments.some((segment) => segment.type === 'del')) &&
       (line.type !== 'add' || line.segments.some((segment) => segment.type === 'add')),
   )
+}
+
+export function DiffLines({ t, lines, ariaLabel, filtered }: DiffLinesProps): ReactNode {
+  const visibleLines = filtered ? lines : filterVisibleDiffLines(lines)
   if (visibleLines.length === 0) return null
   return h(
     'div',

@@ -24,7 +24,6 @@ export type PatchPlanSectionProps = {
   patchPlan: readonly PatchSuggestion[]
   selectedIds: readonly string[]
   previewOpen: boolean
-  readonly: boolean
   atCap: boolean
   busy: boolean
   targetText: string
@@ -44,7 +43,6 @@ export function PatchPlanSection({
   patchPlan,
   selectedIds,
   previewOpen,
-  readonly,
   atCap,
   busy,
   targetText,
@@ -94,6 +92,8 @@ export function PatchPlanSection({
         {
           key: 'patch-preview',
           className: 'po-pppreview',
+          role: 'region',
+          'aria-label': t('diffAria'),
           'data-testid': 'eval-patch-preview-panel',
         },
         selectedIds.length === 0
@@ -104,6 +104,7 @@ export function PatchPlanSection({
                 key: 'lines',
                 t,
                 lines: diffTextByLines(targetText, result.text),
+                ariaLabel: t('diffAria'),
               }),
             ],
       )
@@ -134,7 +135,6 @@ export function PatchPlanSection({
           type: 'checkbox',
           'data-testid': `eval-patch-${patch.id}`,
           checked: selectedIds.includes(patch.id),
-          disabled: readonly,
           onChange: (event: ChangeEvent<HTMLInputElement>) => onTogglePatch(patch.id, event.currentTarget.checked),
         }),
         h(
@@ -146,32 +146,30 @@ export function PatchPlanSection({
       ),
     ),
     preview,
-    readonly
-      ? null
-      : h(
-          'div',
-          { className: 'po-ppfoot' },
-          h(
-            Button,
-            {
-              variant: 'primary',
-              onClick: handleApply,
-              disabled: selectedIds.length === 0 || atCap || busy,
-              testId: 'eval-patch-apply',
-            },
-            t('evalPatchApply'),
-          ),
-          h(
-            'span',
-            { className: 'po-dim' },
-            atCap
-              ? t('evalPatchCap', { max: MAX_CHAIN_VERSIONS })
-              : t('evalPatchSelected', {
-                  selected: selectedIds.length,
-                  total: patchPlan.length,
-                  target: nextVersionNumber,
-                }),
-          ),
-        ),
+    h(
+      'div',
+      { className: 'po-ppfoot' },
+      h(
+        Button,
+        {
+          variant: 'primary',
+          onClick: handleApply,
+          disabled: selectedIds.length === 0 || atCap || busy,
+          testId: 'eval-patch-apply',
+        },
+        t('evalPatchApply'),
+      ),
+      h(
+        'span',
+        { className: 'po-dim' },
+        atCap
+          ? t('evalPatchCap', { max: MAX_CHAIN_VERSIONS })
+          : t('evalPatchSelected', {
+              selected: selectedIds.length,
+              total: patchPlan.length,
+              target: nextVersionNumber,
+            }),
+      ),
+    ),
   )
 }

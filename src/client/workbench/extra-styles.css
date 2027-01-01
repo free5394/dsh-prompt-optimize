@@ -1351,9 +1351,6 @@
 }
 
 @container po-appframe (max-width: 760px) {
-  .po-cmpgrid {
-    grid-template-columns: 1fr;
-  }
   .po-evalbar {
     gap: 6px;
   }
@@ -1507,4 +1504,11 @@
 .po-btn.po-linkbtn:hover:not(:disabled) {
   background: transparent;
   text-decoration: underline;
+}
+
+/* 对比双栏折列：必须位于 .po-cmpgrid 基础规则之后，避免同优先级被覆盖。 */
+@container po-appframe (max-width: 760px) {
+  .po-cmpgrid {
+    grid-template-columns: 1fr;
+  }
 }

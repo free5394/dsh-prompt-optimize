@@ -29,8 +29,9 @@ import {
   writeComparePreference,
 } from '../src/client/workbench/useEvaluation.ts'
 import { EVALUATION_TEMPLATE_IDS, type EvaluationRecord } from '../src/shared/evaluation.ts'
-import { createStreamHandler } from '../src/server/routes.ts'
-import { PANEL_ID, STREAM_ROUTE_PATH } from '../src/shared/contract.ts'
+import { createCompareStreamHandler, createStreamHandler } from '../src/server/routes.ts'
+import type { GatewayDeps } from '../src/server/gateway.ts'
+import { COMPARE_STREAM_ROUTE_PATH, PANEL_ID, STREAM_ROUTE_PATH } from '../src/shared/contract.ts'
 import { browserPath, sandboxArgs } from '../scripts/lib/chromium.mjs'
 import { createClientHost } from './fixtures/client-host.ts'
 
@@ -258,6 +259,15 @@ let streamMode: 'normal' | 'slow-abortable' | 'slow-empty' = 'normal'
 let lastUpstreamAborted = false
 let releaseSlowStream: (() => void) | null = null
 
+function testConfig() {
+  return {
+    defaultMode: 'user' as const,
+    defaultTemplateId: 'builtin-optimize-user',
+    maxInputChars: 120,
+    persistHistory: true,
+  }
+}
+
 async function ensureE2eEnv(): Promise<{ browser: Browser; origin: string }> {
   if (e2eBrowser && e2eServer) return { browser: e2eBrowser, origin: e2eOrigin }
 
@@ -288,10 +298,35 @@ async function ensureE2eEnv(): Promise<{ browser: Browser; origin: string }> {
       const historyStore: any[] = []
       const historyEvaluations: any[] = []
       const calls = []
-      ;(window as any).studioProbe = { historyStore, historyEvaluations, calls, runtime }
+      const historyAbortProbe = { calls: 0, signals: [] as any[], slowResolved: false }
+      let releaseSlowHistoryList: (() => void) | null = null
+      ;(window as any).studioProbe = {
+        historyStore,
+        historyEvaluations,
+        calls,
+        runtime,
+        historyAbort: historyAbortProbe,
+      }
+      const historyEvalRecord = (id: string, score: number, createdAt: number) => {
+        const chain = historyStore[0]
+        return {
+          id,
+          chainId: chain?.id,
+          createdAt,
+          mode: 'compare',
+          target: 'version',
+          versionId: chain?.versions?.[0]?.id,
+          status: 'complete',
+          score,
+          dimensions: [],
+          advice: [],
+          rawOutput: '',
+          judge: { provider: 'deepseek', model: 'chat' },
+        }
+      }
       const connection = {
         rpc: {
-          call: async (_channel: string, endpoint: string, payload: any) => {
+          call: async (_channel: string, endpoint: string, payload: any, signal?: AbortSignal) => {
             calls.push({ endpoint, payload })
             if (endpoint === 'evaluate') {
               if (scenario === 'patch-eval') {
@@ -401,6 +436,35 @@ async function ensureE2eEnv(): Promise<{ browser: Browser; origin: string }> {
               return { ok: true, value: { chain } }
             }
             if (endpoint === 'history/list') {
+              if (scenario === 'history-abort') {
+                historyAbortProbe.calls += 1
+                historyAbortProbe.signals.push(signal)
+                const listIndex = historyAbortProbe.calls
+                if (listIndex === 1) {
+                  await new Promise<void>((resolve) => {
+                    releaseSlowHistoryList = resolve
+                    setTimeout(resolve, 5000)
+                  })
+                  historyAbortProbe.slowResolved = true
+                  return {
+                    ok: true,
+                    value: {
+                      chains: [...historyStore],
+                      evaluations: historyStore[0] ? [historyEvalRecord('eval-slow', 11, Date.now() + 1000)] : [],
+                    },
+                  }
+                }
+                if (listIndex === 2) {
+                  let waited = 0
+                  while (!historyStore[0] && waited < 1000) {
+                    await new Promise((resolve) => setTimeout(resolve, 10))
+                    waited += 10
+                  }
+                  const fastEvaluations = historyStore[0] ? [historyEvalRecord('eval-fast', 22, Date.now())] : []
+                  setTimeout(() => releaseSlowHistoryList?.(), 80)
+                  return { ok: true, value: { chains: [...historyStore], evaluations: fastEvaluations } }
+                }
+              }
               return { ok: true, value: { chains: [...historyStore], evaluations: [...historyEvaluations] } }
             }
             if (endpoint === 'history/delete') {
@@ -483,79 +547,76 @@ async function ensureE2eEnv(): Promise<{ browser: Browser; origin: string }> {
   })
   e2eBundle = built.outputFiles[0]!.text
 
-  const streamHandler = createStreamHandler(
-    {
-      llm: {
-        listProviders: () => [{ id: 'deepseek', name: 'DeepSeek' }],
-        listModels: async () => [{ id: 'chat', name: 'Chat' }],
-        stream(options) {
-          streamCalls += 1
-          lastUpstreamAborted = false
-          const signal = options.signal as AbortSignal
-          signal.addEventListener(
-            'abort',
-            () => {
-              lastUpstreamAborted = true
-              releaseSlowStream?.()
-            },
-            { once: true },
-          )
-          if (streamMode === 'slow-abortable') {
-            return {
-              async *[Symbol.asyncIterator]() {
-                yield { type: 'text-delta', text: '部分已生成正文' }
-                await new Promise<void>((resolve) => {
-                  releaseSlowStream = resolve
-                  setTimeout(resolve, 5000)
-                })
-              },
-            }
-          }
-          // 空中断：先挂起、不产出任何正文，用于验证停止后不产生碎片版本。
-          if (streamMode === 'slow-empty') {
-            return {
-              async *[Symbol.asyncIterator]() {
-                await new Promise<void>((resolve) => {
-                  releaseSlowStream = resolve
-                  setTimeout(resolve, 5000)
-                })
-                yield* []
-              },
-            }
-          }
-          // 定向迭代请求返回不同的正文，便于端到端断言版本内容与 Diff。
-          if (lastStreamBody?.templateId === 'builtin-iterate-targeted') {
-            return {
-              async *[Symbol.asyncIterator]() {
-                yield { type: 'reasoning-delta', text: '迭代思考。' }
-                yield { type: 'text-delta', text: '迭代后的第二版结果' }
-                yield { type: 'usage', usage: { inputTokens: 30, outputTokens: 10, totalTokens: 40 } }
-                yield { type: 'finish', reason: { kind: 'stop' } }
-              },
-            }
-          }
+  const gatewayDeps: GatewayDeps = {
+    llm: {
+      listProviders: () => [{ id: 'deepseek', name: 'DeepSeek' }],
+      listModels: async () => [
+        { id: 'chat', name: 'Chat' },
+        { id: 'reasoner', name: 'Reasoner' },
+      ],
+      stream(options) {
+        streamCalls += 1
+        lastUpstreamAborted = false
+        const signal = options.signal as AbortSignal
+        signal.addEventListener(
+          'abort',
+          () => {
+            lastUpstreamAborted = true
+            releaseSlowStream?.()
+          },
+          { once: true },
+        )
+        if (streamMode === 'slow-abortable') {
           return {
             async *[Symbol.asyncIterator]() {
-              yield { type: 'reasoning-delta', text: '原生思考。' }
-              yield { type: 'text-delta', text: '你好<thi' }
-              await new Promise((r) => setTimeout(r, 15))
-              yield { type: 'text-delta', text: 'nk>标签思考</thi' }
-              yield { type: 'text-delta', text: 'nk>最终改写结果' }
-              yield { type: 'usage', usage: { inputTokens: 12, outputTokens: 8, totalTokens: 20 } }
+              yield { type: 'text-delta', text: '部分已生成正文' }
+              await new Promise<void>((resolve) => {
+                releaseSlowStream = resolve
+                setTimeout(resolve, 5000)
+              })
+            },
+          }
+        }
+        // 空中断：先挂起、不产出任何正文，用于验证停止后不产生碎片版本。
+        if (streamMode === 'slow-empty') {
+          return {
+            async *[Symbol.asyncIterator]() {
+              await new Promise<void>((resolve) => {
+                releaseSlowStream = resolve
+                setTimeout(resolve, 5000)
+              })
+              yield* []
+            },
+          }
+        }
+        // 定向迭代请求返回不同的正文，便于端到端断言版本内容与 Diff。
+        if (lastStreamBody?.templateId === 'builtin-iterate-targeted') {
+          return {
+            async *[Symbol.asyncIterator]() {
+              yield { type: 'reasoning-delta', text: '迭代思考。' }
+              yield { type: 'text-delta', text: '迭代后的第二版结果' }
+              yield { type: 'usage', usage: { inputTokens: 30, outputTokens: 10, totalTokens: 40 } }
               yield { type: 'finish', reason: { kind: 'stop' } }
             },
           }
-        },
+        }
+        return {
+          async *[Symbol.asyncIterator]() {
+            yield { type: 'reasoning-delta', text: '原生思考。' }
+            yield { type: 'text-delta', text: '你好<thi' }
+            await new Promise((r) => setTimeout(r, 15))
+            yield { type: 'text-delta', text: 'nk>标签思考</thi' }
+            yield { type: 'text-delta', text: 'nk>最终改写结果' }
+            yield { type: 'usage', usage: { inputTokens: 12, outputTokens: 8, totalTokens: 20 } }
+            yield { type: 'finish', reason: { kind: 'stop' } }
+          },
+        }
       },
-      defaultModel: { currentSelection: () => ({ provider: 'deepseek', model: 'chat' }) },
     },
-    () => ({
-      defaultMode: 'user',
-      defaultTemplateId: 'builtin-optimize-user',
-      maxInputChars: 120,
-      persistHistory: true,
-    }),
-  )
+    defaultModel: { currentSelection: () => ({ provider: 'deepseek', model: 'chat' }) },
+  }
+  const streamHandler = createStreamHandler(gatewayDeps, testConfig)
+  const compareHandler = createCompareStreamHandler(gatewayDeps, testConfig)
 
   e2eServer = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1')
@@ -564,7 +625,7 @@ async function ensureE2eEnv(): Promise<{ browser: Browser; origin: string }> {
       res.end(e2eBundle)
       return
     }
-    if (url.pathname === STREAM_ROUTE_PATH && req.method === 'POST') {
+    if ((url.pathname === STREAM_ROUTE_PATH || url.pathname === COMPARE_STREAM_ROUTE_PATH) && req.method === 'POST') {
       const chunks: Buffer[] = []
       for await (const chunk of req) chunks.push(chunk as Buffer)
       const raw = Buffer.concat(chunks)
@@ -583,7 +644,7 @@ async function ensureE2eEnv(): Promise<{ browser: Browser; origin: string }> {
         body: raw,
         signal: abortController.signal,
       })
-      const response = await streamHandler(request)
+      const response = await (url.pathname === COMPARE_STREAM_ROUTE_PATH ? compareHandler : streamHandler)(request)
       res.writeHead(response.status, Object.fromEntries(response.headers.entries()))
       if (response.body) {
         const nodeStream = Readable.fromWeb(response.body as import('node:stream/web').ReadableStream<Uint8Array>)
@@ -1895,6 +1956,192 @@ test('评估面板：compare 报告展示裁决、成对证据、静态检查与
   assert.ok(!degradedHtml.includes('data-testid="eval-partial-banner"'))
 })
 
+test('二轮评审回归：CSS 折列顺序、超限禁用、档位尾注、TTFT 缺失占位、缺陷链接按钮与只读摘要状态', () => {
+  const css = shellStyles()
+  const baseIdx = css.indexOf('.po-cmpgrid{display:grid')
+  const foldIdx = css.lastIndexOf('.po-cmpgrid{grid-template-columns:1fr}')
+  assert.ok(baseIdx !== -1 && foldIdx > baseIdx)
+
+  const precheck = {
+    ok: true,
+    issues: [],
+    structure: { ok: true, unclosedFence: false, unclosedPlaceholder: false },
+    variables: { used: [], bound: [], unbound: [] },
+    injectRisks: [],
+    chars: 6,
+    maxChars: 20,
+    overLimit: false,
+  }
+  const target = { text: '帮我写周报', target: 'input' as const, refLabel: 'input' }
+  const compareEval: EvaluationRecord = {
+    id: 'eval-r2-1',
+    chainId: 'chain-r2',
+    createdAt: 1000,
+    mode: 'compare',
+    level: 'standard',
+    status: 'complete',
+    score: 78,
+    dimensions: [],
+    advice: ['缺陷甲：结论缺依据'],
+    rawOutput: '',
+    judge: { provider: 'deepseek', model: 'chat' },
+    verdict: {
+      winner: 'tie',
+      summary: '各有得失',
+      stopRecommendation: 'continue',
+      confidence: 'high',
+      conflictSignals: [],
+      stopSignals: [],
+    },
+  }
+  const evalProps = {
+    t: translateZh,
+    language: 'zh' as const,
+    evalMode: 'compare' as const,
+    onModeChange: noop,
+    level: 'standard' as const,
+    onLevelChange: noop,
+    onRetryCompare: noop,
+    judge: { override: false, provider: '', model: '', reasoningEffort: null },
+    onJudgeChange: noop,
+    mainSelection: { provider: 'deepseek', model: 'chat', reasoningEffort: null },
+    models: [],
+    testInput: '',
+    onTestInputChange: noop,
+    modelOutput: '',
+    onModelOutputChange: noop,
+    evaluation: compareEval,
+    evaluating: false,
+    error: null,
+    stale: false,
+    target,
+    evaluationTarget: target,
+    precheck,
+    onRun: noop,
+    onStop: noop,
+    onNotify: noop,
+    targetText: '帮我写周报',
+    targetVersionId: null,
+    nextVersionNumber: 2,
+    atCap: false,
+    readonly: false,
+    rewriting: false,
+    onApplyPatches: noop,
+    onRewrite: noop,
+    hasChain: true,
+    onBringDefect: noop,
+    onBringDefectToFocus: noop,
+  }
+  const renderEval = (overrides: Record<string, unknown>): string =>
+    renderToStaticMarkup(React.createElement(EvaluationPane, { ...evalProps, ...overrides }))
+
+  const overHtml = renderEval({ precheck: { ...precheck, overLimit: true, chars: 21 } })
+  const runTag = overHtml.match(/<button[^>]*data-testid="eval-run"[^>]*>/)?.[0] ?? ''
+  assert.ok(runTag.includes('disabled'))
+
+  const noRerunHtml = renderEval({})
+  assert.ok(!noRerunHtml.includes('data-testid="eval-compare-rerun"'))
+  assert.ok(noRerunHtml.includes('data-testid="eval-run"'))
+  const evalBringAll = noRerunHtml.match(/<button[^>]*data-testid="eval-bring-all"[^>]*>/)?.[0] ?? ''
+  assert.ok(evalBringAll.includes('po-linkbtn'))
+  const evalBringOne = noRerunHtml.match(/<button[^>]*data-testid="eval-bring-defect-0"[^>]*>/)?.[0] ?? ''
+  assert.ok(evalBringOne.includes('po-linkbtn'))
+  assert.ok(noRerunHtml.includes('缺陷甲：结论缺依据'))
+  assert.ok(noRerunHtml.includes(' — '))
+
+  const readonlyPartial = renderEval({
+    readonly: true,
+    evaluation: {
+      ...compareEval,
+      status: 'partial',
+      score: null,
+      failedItems: [{ item: 'pairwise-ba', reason: 'TIMEOUT' }],
+    },
+  })
+  assert.ok(readonlyPartial.includes(translateZh('evalScoreLabelPartial')))
+  assert.ok(readonlyPartial.includes(translateZh('evalBadgePartial')))
+  const readonlyDegraded = renderEval({
+    readonly: true,
+    evalMode: 'result',
+    evaluation: {
+      ...compareEval,
+      mode: 'result',
+      level: undefined,
+      status: 'degraded',
+      score: null,
+    },
+  })
+  assert.ok(readonlyDegraded.includes(translateZh('evalScoreLabelUnavailable')))
+  assert.ok(readonlyDegraded.includes(translateZh('evalBadgeDegraded')))
+
+  const compareProps = {
+    t: translateZh,
+    language: 'zh' as const,
+    level: 'strict' as const,
+    onLevelChange: noop,
+    models: [],
+    mainSelection: { provider: 'deepseek', model: 'chat', reasoningEffort: 'high' },
+    readonly: false,
+    chainAtCap: false,
+    nextVersionNumber: 2,
+    currentRefLabel: 'v2',
+    testInput: '',
+    onTestInputChange: noop,
+    rightOverride: false,
+    onRightOverrideChange: noop,
+    rightSelection: {},
+    onRightSelectionChange: noop,
+    testSelection: {},
+    onTestSelectionChange: noop,
+    originalPrompt: '原始',
+    currentPrompt: '当前',
+    variableDefaults: {},
+    compareVariables: {},
+    onCompareVariableChange: noop,
+    compare: {
+      phase: 'done' as const,
+      sidePhase: { original: 'done' as const, current: 'done' as const },
+      output: { original: '原版输出', current: '当前输出' },
+      reasoning: { original: '', current: '' },
+      stats: {
+        original: { durationMs: 1000, ttftMs: 250, usage: null },
+        current: { durationMs: 1000, ttftMs: null, usage: null },
+      },
+    },
+    evaluation: compareEval,
+    error: null,
+    onRun: noop,
+    onStop: noop,
+    onSend: noop,
+    onBringDefect: noop,
+    hasChain: true,
+    onBringDefectToFocus: noop,
+  }
+  const renderCompare = (overrides: Record<string, unknown> = {}): string =>
+    renderToStaticMarkup(React.createElement(ComparePane, { ...compareProps, ...overrides }))
+  const compareHtml = renderCompare()
+  const verdictBlock = compareHtml.match(/data-testid="cmp-verdict"[\s\S]*?<\/p>/)?.[0] ?? ''
+  assert.ok(verdictBlock.includes('1 次综合 Judge'))
+  assert.ok(!verdictBlock.includes('3× Judge'))
+  assert.ok(compareHtml.includes('TTFT 0.25s / —'))
+  assert.ok(!compareHtml.includes('—s'))
+  const nullTtftHtml = renderCompare({
+    compare: {
+      ...compareProps.compare,
+      stats: {
+        original: { durationMs: 1000, ttftMs: null, usage: null },
+        current: { durationMs: 1000, ttftMs: 250, usage: null },
+      },
+    },
+  })
+  assert.ok(nullTtftHtml.includes('TTFT — / 0.25s'))
+  const cmpBringAll = compareHtml.match(/<button[^>]*data-testid="cmp-bring-all"[^>]*>/)?.[0] ?? ''
+  assert.ok(cmpBringAll.includes('po-linkbtn'))
+  const cmpBringOne = compareHtml.match(/<button[^>]*data-testid="cmp-bring-defect-0"[^>]*>/)?.[0] ?? ''
+  assert.ok(cmpBringOne.includes('po-linkbtn'))
+  assert.ok(compareHtml.includes(' — '))
+})
+
 test('历史评估恢复：pickLatestForChain 不再跳过 compare 记录', () => {
   const records: EvaluationRecord[] = [
     { id: 'e1', chainId: 'c1', createdAt: 1000, mode: 'result' },
@@ -2783,6 +3030,204 @@ test('E2E: 历史页卡片与详情按最新完整评估展示分数与引用版
     await page.waitForSelector('.po-histdetail')
     assert.ok((await page.locator('.po-histdhead').textContent())?.includes('评估 95（引用 v1）'))
     assert.ok((await page.locator('.po-histvcard').textContent())?.includes('评估 95'))
+  } finally {
+    await page.close()
+  }
+})
+
+test('E2E: 对比评估重跑沿用 compare 档位，切 prompt-only 后发起评估按 prompt-only 发送', async () => {
+  const { browser, origin } = await ensureE2eEnv()
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  page.setDefaultTimeout(5000)
+  try {
+    await page.goto(`${origin}/?scenario=normal`)
+    await page.locator('#po-input').fill('帮我写周报')
+    await page.getByRole('button', { name: /开始优化/ }).click()
+    await page.waitForSelector('.po-verline')
+    await page.locator('[data-testid="tab-compare"]').click()
+    await page.locator('[data-testid="cmp-input"]').fill('测试输入')
+    await page.locator('[data-testid="cmp-run"]').click()
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="cmp-send"]')?.hasAttribute('disabled') === false,
+    )
+    await page.locator('[data-testid="cmp-send"]').click()
+    await page.waitForSelector('[data-testid="eval-compare-verdict"]')
+    assert.equal(await page.locator('[data-testid="tab-evaluate"]').getAttribute('aria-selected'), 'true')
+    const evalCalls = (): Promise<Array<{ payload: { mode?: string; level?: string } }>> =>
+      page.evaluate(() => (window as any).studioProbe.calls.filter((call: any) => call.endpoint === 'evaluate'))
+    const first = await evalCalls()
+    assert.equal(first.length, 1)
+    assert.equal(first[0]?.payload.mode, 'compare')
+    assert.equal(first[0]?.payload.level, 'standard')
+    assert.equal(await page.locator('[data-testid="eval-compare-rerun"]').count(), 1)
+
+    await page.locator('[data-testid="eval-level-strict"]').click()
+    await page.locator('[data-testid="eval-compare-rerun"]').click()
+    await page.waitForFunction(
+      () => (window as any).studioProbe.calls.filter((call: any) => call.endpoint === 'evaluate').length === 2,
+    )
+    const second = await evalCalls()
+    assert.equal(second[1]?.payload.mode, 'compare')
+    assert.equal(second[1]?.payload.level, 'strict')
+
+    await page.locator('[data-testid="eval-mode-prompt-only"]').click()
+    await page.locator('[data-testid="eval-run"]').click()
+    await page.waitForFunction(
+      () => (window as any).studioProbe.calls.filter((call: any) => call.endpoint === 'evaluate').length === 3,
+    )
+    const third = await evalCalls()
+    assert.equal(third[2]?.payload.mode, 'prompt-only')
+  } finally {
+    await page.close()
+  }
+})
+
+test('E2E: 历史恢复的 compare 报告不显示重跑按钮', async () => {
+  const { browser, origin } = await ensureE2eEnv()
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  page.setDefaultTimeout(5000)
+  try {
+    streamMode = 'normal'
+    await page.goto(`${origin}/?scenario=history-evals`)
+    await page.locator('#po-input').fill('帮我把周报需求写给团队')
+    await page.getByRole('button', { name: /开始优化/ }).click()
+    await page.waitForSelector('.po-verline')
+    await page.waitForFunction(() => ((window as any).studioProbe?.historyStore?.length ?? 0) === 1)
+    await page.locator('.po-topnav .po-navlink').nth(1).click()
+    await page.waitForSelector('.po-histcard')
+    await page.locator('.po-histcard').first().click()
+    await page.waitForSelector('.po-histdetail')
+    await page.locator('.po-histuse').first().click()
+    await page.waitForSelector('[data-testid="tab-evaluate"]')
+    await page.locator('[data-testid="tab-evaluate"]').click()
+    await page.waitForSelector('[data-testid="eval-readonly-summary"]')
+    assert.ok((await page.locator('[data-testid="eval-readonly-summary"]').textContent())?.includes('95'))
+    assert.equal(await page.locator('[data-testid="eval-compare-rerun"]').count(), 0)
+    assert.equal(await page.locator('[data-testid="eval-run"]').count(), 0)
+
+    // 复制为新链后不携带任何内存对比输入，点 eval-run 按当前 Tab 模式发起评估且不报错
+    await page.locator('.po-topnav .po-navlink').nth(1).click()
+    await page.waitForSelector('.po-histcard')
+    await page.locator('.po-histcard').first().click()
+    await page.waitForSelector('.po-histdetail')
+    await page.locator('.po-histcopy').first().click()
+    await page.waitForSelector('[data-testid="tab-evaluate"]')
+    await page.locator('[data-testid="tab-evaluate"]').click()
+    await page.locator('[data-testid="eval-run"]').click()
+    await page.waitForFunction(
+      () => (window as any).studioProbe.calls.filter((call: any) => call.endpoint === 'evaluate').length >= 1,
+    )
+    const payload = await page.evaluate(
+      () => (window as any).studioProbe.calls.filter((call: any) => call.endpoint === 'evaluate')[0]?.payload,
+    )
+    assert.equal(payload?.mode, 'prompt-only')
+    assert.equal(await page.locator('[data-testid="eval-compare-rerun"]').count(), 0)
+  } finally {
+    await page.close()
+  }
+})
+
+test('E2E: 连续历史刷新中止首次请求且慢响应不覆盖最新结果', async () => {
+  const { browser, origin } = await ensureE2eEnv()
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  page.setDefaultTimeout(6000)
+  try {
+    await page.goto(`${origin}/?scenario=history-abort`)
+    await page.locator('#po-input').fill('帮我写周报')
+    await page.getByRole('button', { name: /开始优化/ }).click()
+    await page.waitForSelector('.po-verline')
+    await page.waitForFunction(() => {
+      const probe = (window as any).studioProbe
+      return probe?.historyAbort?.calls >= 2 && probe.historyAbort.slowResolved === true
+    })
+    const aborted = await page.evaluate(() => (window as any).studioProbe.historyAbort.signals[0]?.aborted === true)
+    assert.equal(aborted, true)
+    await page.locator('[data-testid="tab-evaluate"]').click()
+    await page.waitForSelector('[data-testid="eval-scorecard"]')
+    const scoreText = await page.locator('[data-testid="eval-scorecard"]').textContent()
+    assert.ok(scoreText?.includes('22'))
+    assert.ok(!scoreText?.includes('11'))
+  } finally {
+    await page.close()
+  }
+})
+
+test('E2E: 双栏实测右列选型联动清空、清空覆写与默认推理强度', async () => {
+  const { browser, origin } = await ensureE2eEnv()
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  page.setDefaultTimeout(5000)
+  try {
+    await page.goto(`${origin}/?scenario=normal`)
+    await page.locator('#po-input').fill('帮我写周报')
+    await page.getByRole('button', { name: /开始优化/ }).click()
+    await page.waitForSelector('.po-verline')
+    await page.locator('[data-testid="tab-compare"]').click()
+    await page.locator('[data-testid="cmp-override-toggle"]').check()
+    const right = page.locator('[data-testid="cmp-right-model"]')
+    const left = page.locator('[data-testid="cmp-test-model"]')
+    await right.selectOption('deepseek\u0000reasoner')
+    assert.equal(await right.inputValue(), 'deepseek\u0000reasoner')
+    await left.selectOption('deepseek\u0000reasoner')
+    assert.equal(await right.inputValue(), '')
+    await right.selectOption('deepseek\u0000chat')
+    assert.equal(await right.inputValue(), 'deepseek\u0000chat')
+    await right.selectOption('')
+    assert.equal(await right.inputValue(), '')
+    // 左列回到主模型后右列才可重新选择 reasoner，用于校验默认推理强度。
+    await left.selectOption('')
+    await right.selectOption('deepseek\u0000reasoner')
+    await page.locator('[data-testid="cmp-input"]').fill('测试输入')
+    await page.locator('[data-testid="cmp-run"]').click()
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="cmp-send"]')?.hasAttribute('disabled') === false,
+    )
+    const body = lastStreamBody as {
+      right?: { provider?: string; model?: string; reasoningEffort?: string | null }
+      rightOverride?: boolean
+    }
+    assert.equal(body?.rightOverride, true)
+    assert.equal(body?.right?.provider, 'deepseek')
+    assert.equal(body?.right?.model, 'reasoner')
+    assert.equal(body?.right?.reasoningEffort, 'medium')
+    await left.selectOption('deepseek\u0000reasoner')
+    assert.equal(await right.inputValue(), '')
+  } finally {
+    await page.close()
+  }
+})
+
+test('E2E: 补丁预览面板语义与设置弹窗打开时 Escape 不误关预览', async () => {
+  const { browser, origin } = await ensureE2eEnv()
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  page.setDefaultTimeout(4000)
+  try {
+    await page.goto(`${origin}/?scenario=patch-eval`)
+    await page.locator('#po-input').fill('帮我写周报')
+    await page.getByRole('button', { name: /开始优化/ }).click()
+    await page.waitForSelector('.po-verline')
+    await page.locator('[data-testid="tab-evaluate"]').click()
+    await page.locator('[data-testid="eval-run"]').click()
+    await page.waitForSelector('[data-testid="eval-patch-preview"]')
+    await page.locator('[data-testid="eval-patch-preview"]').click()
+    const panel = page.locator('[data-testid="eval-patch-preview-panel"]')
+    await panel.waitFor()
+    assert.equal(await panel.getAttribute('role'), 'region')
+    const label = await panel.getAttribute('aria-label')
+    assert.ok(label && label.trim().length > 0)
+
+    await page.locator('.po-settings-trigger').click()
+    await page.waitForSelector('.po-settings-dialog')
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => document.querySelector('.po-settings-dialog') === null)
+    assert.equal(await panel.count(), 1)
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="eval-patch-preview-panel"]') === null,
+      undefined,
+      {
+        timeout: 2000,
+      },
+    )
   } finally {
     await page.close()
   }

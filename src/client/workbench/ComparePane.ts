@@ -5,6 +5,7 @@ import { VARIABLE_PATTERN } from '../../core/static/precheck.ts'
 import { decodeModelKey, encodeModelKey } from '../../shared/model-key.ts'
 import type { Translate } from '../locales.ts'
 import { Banner, Button, Collapsible, SegmentedControl } from '../primitives/index.ts'
+import { CompareDefectsSection, CompareVerdictCard, formatPartialItems } from './CompareSummaryBlocks.ts'
 import type { CompareRunState } from './useEvaluation.ts'
 
 export type ComparePaneProps = {
@@ -60,6 +61,10 @@ function extractVariableNames(...prompts: string[]): string[] {
   return names
 }
 
+function ttftLabel(ttftMs: number | null): string {
+  return ttftMs === null ? '—' : `${(ttftMs / 1000).toFixed(2)}s`
+}
+
 function sideLabel(stats: CompareRunState['stats']['original']): string {
   const seconds = (stats.durationMs / 1000).toFixed(1)
   const tokens = stats.usage ? `${stats.usage.totalTokens.toLocaleString('en-US')}` : '—'
@@ -69,15 +74,10 @@ function sideLabel(stats: CompareRunState['stats']['original']): string {
 function partialNotice(t: Translate, language: 'zh' | 'en', evaluation: EvaluationRecord | null): string | null {
   if (evaluation?.mode !== 'compare' || evaluation.status !== 'partial') return null
   const failed = evaluation.failedItems ?? []
-  const items = failed
-    .map((item) =>
-      t('evalPartialItem', {
-        name: t(('compareItem-' + item.item) as Parameters<Translate>[0]),
-        code: item.reason,
-      }),
-    )
-    .join(language === 'zh' ? '、' : ', ')
-  return t('evalPartialBannerCompare', { count: failed.length, items })
+  return t('evalPartialBannerCompare', {
+    count: failed.length,
+    items: formatPartialItems(t, language, failed),
+  })
 }
 
 /** Tab 3：同输入双栏实测 + compare 评估报告（对齐冻结原型 compare / compare-override / evaluate-partial）。 */
@@ -129,16 +129,27 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
           value: testModelKey,
           onChange: (event: { target: { value: string } }) => {
             const decoded = decodeModelKey(event.target.value)
+            const nextLeftKey = decoded
+              ? encodeModelKey(decoded.provider, decoded.model)
+              : encodeModelKey(mainSelection.provider, mainSelection.model)
             if (!decoded) {
               props.onTestSelectionChange({})
-              return
+            } else {
+              const picked = models.find((item) => item.provider === decoded.provider && item.model === decoded.model)
+              props.onTestSelectionChange({
+                provider: decoded.provider,
+                model: decoded.model,
+                reasoningEffort: picked?.reasoning?.defaultEffort ?? null,
+              })
             }
-            const picked = models.find((item) => item.provider === decoded.provider && item.model === decoded.model)
-            props.onTestSelectionChange({
-              provider: decoded.provider,
-              model: decoded.model,
-              reasoningEffort: picked?.reasoning?.defaultEffort ?? null,
-            })
+            // 左列切到与右列覆写相同的模型时清空右列，避免下拉显示「同主模型」但实际仍传旧模型。
+            if (
+              props.rightSelection.provider &&
+              props.rightSelection.model &&
+              encodeModelKey(props.rightSelection.provider, props.rightSelection.model) === nextLeftKey
+            ) {
+              props.onRightSelectionChange({})
+            }
           },
         },
         h('option', { value: '' }, t('evalInheritMain')),
@@ -174,11 +185,15 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
               : '',
           onChange: (event: { target: { value: string } }) => {
             const decoded = decodeModelKey(event.target.value)
-            if (!decoded) return
+            if (!decoded) {
+              props.onRightSelectionChange({})
+              return
+            }
+            const picked = models.find((item) => item.provider === decoded.provider && item.model === decoded.model)
             props.onRightSelectionChange({
               provider: decoded.provider,
               model: decoded.model,
-              reasoningEffort: props.mainSelection.reasoningEffort,
+              reasoningEffort: picked?.reasoning?.defaultEffort ?? null,
             })
           },
         },
@@ -191,7 +206,7 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
           ),
         ),
       ),
-      SegmentedControl<EvaluationLevel>({
+      h(SegmentedControl<EvaluationLevel>, {
         label: t('evalLevelAria'),
         value: props.level,
         testId: 'cmp-level',
@@ -358,34 +373,14 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
   }
 
   if (verdict) {
-    const recommendation = t(('evalRecommendation-' + verdict.stopRecommendation) as Parameters<Translate>[0])
-    const tail =
-      props.level === 'strict'
-        ? t('evalVerdictTailStrict', {
-            flip: verdict.conflictSignals.some((signal) => signal.id === 'order-flip')
-              ? t('evalVerdictFlipYes')
-              : t('evalVerdictFlipNo'),
-            confidence: t(('evalConfidence-' + verdict.confidence) as Parameters<Translate>[0]),
-            recommendation,
-          })
-        : t('evalVerdictTailStd', {
-            confidence: t(('evalConfidence-' + verdict.confidence) as Parameters<Translate>[0]),
-            recommendation,
-          })
-    const verdictClass =
-      verdict.winner === 'current' && verdict.conflictSignals.length === 0 && verdict.stopRecommendation !== 'review'
-        ? 'po-verdict po-verdict-ok'
-        : verdict.conflictSignals.length > 0 || verdict.stopRecommendation === 'review'
-          ? 'po-verdict po-verdict-warn'
-          : 'po-verdict'
     children.push(
-      h(
-        'div',
-        { key: 'cmp-verdict', className: verdictClass, 'data-testid': 'cmp-verdict' },
-        h('strong', null, t(('evalVerdict-' + verdict.winner) as Parameters<Translate>[0])),
-        h('span', null, tail),
-        h('p', { className: 'po-verdictsummary' }, verdict.summary),
-      ),
+      h(CompareVerdictCard, {
+        key: 'cmp-verdict',
+        t,
+        verdict,
+        level: evaluation?.level ?? 'standard',
+        prefix: 'cmp',
+      }),
     )
   }
 
@@ -393,80 +388,19 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
   const defects = evaluation?.mode === 'compare' ? (evaluation.advice ?? []) : []
   if (defects.length > 0) {
     children.push(
-      h(
-        'div',
-        { key: 'cmp-defects', className: 'po-defects', 'data-testid': 'cmp-defects' },
-        h(
-          'div',
-          { className: 'po-defectshead' },
-          t('evalDefectsHead', { count: defects.length }),
-          h(
-            Button,
-            {
-              variant: 'ghost',
-              size: 'xs',
-              className: 'po-linkbtn',
-              testId: 'cmp-bring-all',
-              disabled: props.chainAtCap,
-              onClick: () => props.onBringDefect(defects.join('\n')),
-            },
-            t(props.hasChain === false ? 'evalBringFocusAll' : 'evalBringAll'),
-          ),
-          props.hasChain !== false && props.onBringDefectToFocus
-            ? h(
-                Button,
-                {
-                  variant: 'ghost',
-                  size: 'xs',
-                  className: 'po-linkbtn',
-                  testId: 'cmp-bring-focus-all',
-                  onClick: () => props.onBringDefectToFocus?.(defects.join('\n')),
-                },
-                t('evalBringFocusAll'),
-              )
-            : null,
-        ),
-        h(
-          'ul',
-          { className: 'po-advicelist' },
-          defects.map((defect, index) =>
-            h(
-              'li',
-              { key: `defect-${index}` },
-              defect,
-              ' — ',
-              h(
-                Button,
-                {
-                  variant: 'ghost',
-                  size: 'xs',
-                  className: 'po-linkbtn',
-                  testId: `cmp-bring-defect-${index}`,
-                  disabled: props.chainAtCap,
-                  onClick: () => props.onBringDefect(defect),
-                },
-                t(props.hasChain === false ? 'evalBringFocusOne' : 'evalBringOne'),
-              ),
-              props.hasChain !== false && props.onBringDefectToFocus
-                ? [
-                    ' · ',
-                    h(
-                      Button,
-                      {
-                        variant: 'ghost',
-                        size: 'xs',
-                        className: 'po-linkbtn',
-                        testId: `cmp-bring-focus-${index}`,
-                        onClick: () => props.onBringDefectToFocus?.(defect),
-                      },
-                      t('evalBringFocusOne'),
-                    ),
-                  ]
-                : null,
-            ),
-          ),
-        ),
-      ),
+      h(CompareDefectsSection, {
+        key: 'cmp-defects',
+        t,
+        prefix: 'cmp',
+        defects,
+        defectActions: {
+          hasChain: props.hasChain,
+          atCap: props.chainAtCap,
+          busy: running,
+          onBringDefect: props.onBringDefect,
+          onBringDefectToFocus: props.onBringDefectToFocus,
+        },
+      }),
     )
   }
 
@@ -497,8 +431,8 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
         null,
         compare.stats.original.ttftMs !== null || compare.stats.current.ttftMs !== null
           ? t('evalTtft', {
-              left: compare.stats.original.ttftMs === null ? '—' : (compare.stats.original.ttftMs / 1000).toFixed(2),
-              right: compare.stats.current.ttftMs === null ? '—' : (compare.stats.current.ttftMs / 1000).toFixed(2),
+              left: ttftLabel(compare.stats.original.ttftMs),
+              right: ttftLabel(compare.stats.current.ttftMs),
             })
           : '',
       ),
