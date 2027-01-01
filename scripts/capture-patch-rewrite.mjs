@@ -198,8 +198,16 @@ try {
         const rewriteExists = await session.evaluate(`Boolean(document.querySelector('[data-testid="eval-rewrite"]'))`)
         assert(rewriteExists, '评估报告提供定向重写入口')
         await session.evaluate(`document.querySelector('[data-testid="eval-rewrite"]').click()`)
+        await waitForValue(
+          () =>
+            session.evaluate(
+              `document.querySelector('[data-testid="tab-optimize"]')?.getAttribute('aria-selected') === 'true'`,
+            ),
+          Boolean,
+          '应用评估驱动重写后自动切回优化页签',
+          5000,
+        )
         await sleep(600)
-        await session.evaluate(`document.querySelector('[data-testid="tab-optimize"]').click()`)
         await waitForValue(
           () => session.evaluate(`document.querySelector('.po-verchain')?.textContent.includes('重写')`),
           Boolean,
@@ -254,8 +262,16 @@ try {
         const planText2 = await text('[data-testid="eval-patch-plan"]')
         assert(planText2.includes('1 / 2'), '重写版勾选子集后计数显示 1 / 2')
         await session.evaluate(`document.querySelector('[data-testid="eval-patch-apply"]').click()`)
+        await waitForValue(
+          () =>
+            session.evaluate(
+              `document.querySelector('[data-testid="tab-optimize"]')?.getAttribute('aria-selected') === 'true'`,
+            ),
+          Boolean,
+          '应用补丁后自动切回优化页签',
+          5000,
+        )
         await sleep(700)
-        await session.evaluate(`document.querySelector('[data-testid="tab-optimize"]').click()`)
         await waitForValue(
           () =>
             session.evaluate(

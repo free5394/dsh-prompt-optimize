@@ -515,8 +515,14 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                     atCap: evaluationAtCap,
                     readonly: state.readonlySnapshot,
                     rewriting,
-                    onApplyPatches: applyPatches,
-                    onRewrite: startRewrite,
+                    onApplyPatches: (versionId, text, patchIds) => {
+                      applyPatches(versionId, text, patchIds)
+                      evaluation.setTab('optimize')
+                    },
+                    onRewrite: (context) => {
+                      startRewrite(context)
+                      evaluation.setTab('optimize')
+                    },
                     onBringDefect: bringDefect,
                     onBringDefectToFocus: bringDefectToFocus,
                     hasChain: state.chain !== null,

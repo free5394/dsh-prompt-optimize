@@ -292,6 +292,36 @@ async function ensureE2eEnv(): Promise<{ browser: Browser; origin: string }> {
           call: async (_channel: string, endpoint: string, payload: any) => {
             calls.push({ endpoint, payload })
             if (endpoint === 'evaluate') {
+              if (scenario === 'patch-eval') {
+                return {
+                  ok: true,
+                  value: {
+                    evaluation: {
+                      id: 'eval-patch-1',
+                      chainId: 'chain-patch',
+                      createdAt: Date.now(),
+                      mode: 'result',
+                      status: 'complete',
+                      score: 80,
+                      dimensions: [{ id: 'clarity', quote: '', rationale: '结构清楚', level: 4 }],
+                      advice: ['补充结尾'],
+                      patchPlan: [
+                        {
+                          id: 'p1',
+                          title: '替换结尾',
+                          oldText: '最终改写结果',
+                          newText: '最终改写结果（已修订）',
+                          occurrence: 1,
+                        },
+                      ],
+                      rawOutput: '',
+                      judge: { provider: 'deepseek', model: 'chat' },
+                    },
+                    retryCount: 0,
+                    persisted: false,
+                  },
+                }
+              }
               return {
                 ok: true,
                 value: {
@@ -2322,6 +2352,36 @@ test('E2E: 有版本链时对比缺陷默认带入定向迭代，并可选择带
     await page.waitForSelector('.po-toast.po-show')
     assert.ok((await page.locator('.po-toast.po-show').textContent())?.includes('已带入聚焦说明'))
     assert.equal(await page.locator('textarea[aria-label="聚焦说明（可选）"]').inputValue(), '缺陷乙：未给下一步')
+  } finally {
+    await page.close()
+  }
+})
+
+test('E2E: 应用补丁与启动评估驱动重写都会切回优化页签', async () => {
+  const { browser, origin } = await ensureE2eEnv()
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  page.setDefaultTimeout(4000)
+  try {
+    await page.goto(`${origin}/?scenario=patch-eval`)
+    await page.locator('#po-input').fill('帮我写周报')
+    await page.getByRole('button', { name: /开始优化/ }).click()
+    await page.waitForSelector('.po-verline')
+    await page.locator('[data-testid="tab-evaluate"]').click()
+    await page.locator('[data-testid="eval-run"]').click()
+    await page.waitForSelector('[data-testid="eval-patch-apply"]')
+    await page.locator('[data-testid="eval-patch-apply"]').click()
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="tab-optimize"]')?.getAttribute('aria-selected') === 'true',
+    )
+    await page.waitForFunction(() => document.querySelectorAll('.po-vnode').length === 3)
+
+    await page.locator('[data-testid="tab-evaluate"]').click()
+    await page.waitForSelector('[data-testid="eval-rewrite"]')
+    await page.locator('[data-testid="eval-rewrite"]').click()
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="tab-optimize"]')?.getAttribute('aria-selected') === 'true',
+    )
+    await page.waitForFunction(() => document.querySelectorAll('.po-vnode').length === 4)
   } finally {
     await page.close()
   }
