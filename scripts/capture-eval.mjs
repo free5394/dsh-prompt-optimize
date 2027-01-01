@@ -62,29 +62,40 @@ function pairwiseContent() {
   return JSON.stringify({ winner: 'B', rationale: '依据匿名证据判断当前版本更贴合目标。' })
 }
 
-function mockContent(messagesText) {
+function mockContent(messagesText, payload) {
   if (messagesText.includes('goalAchievementRobustness')) return compareSummaryContent()
   if (messagesText.includes('Candidate A')) return pairwiseContent()
   const result = messagesText.includes('goalAchievement')
-  const ids = result
-    ? ['goalAchievement', 'outputQuality', 'constraintAdherence', 'promptEffectiveness']
-    : ['goalClarity', 'instructionCompleteness', 'structuralExecutability', 'ambiguityControl', 'robustness']
-  const dimensions = ids.map((id, index) => ({
-    id,
-    quote: `证据片段 ${index + 1}`,
-    rationale: `第 ${index + 1} 维的表现说明`,
-    level: index === ids.length - 1 ? 4 : 5,
-  }))
-  return JSON.stringify({
-    dimensions,
-    advice: ['补充验收标准与输出格式', '明确失败时的兜底策略', '精简重复的背景描述'],
-  })
+  if (result || messagesText.includes('goalClarity')) {
+    const ids = result
+      ? ['goalAchievement', 'outputQuality', 'constraintAdherence', 'promptEffectiveness']
+      : ['goalClarity', 'instructionCompleteness', 'structuralExecutability', 'ambiguityControl', 'robustness']
+    const dimensions = ids.map((id, index) => ({
+      id,
+      quote: `证据片段 ${index + 1}`,
+      rationale: `第 ${index + 1} 维的表现说明`,
+      level: index === ids.length - 1 ? 4 : 5,
+    }))
+    return JSON.stringify({
+      dimensions,
+      advice: ['补充验收标准与输出格式', '明确失败时的兜底策略', '精简重复的背景描述'],
+    })
+  }
+  if (messagesText.includes('<evidence>')) {
+    return '优化后的提示词：请撰写本周周报，说明本周进展与下周计划，列出输出格式与字数限制。'
+  }
+  const alt = String(payload?.model ?? '').includes('mock-alt')
+  return alt
+    ? '（Mock Alt 右列）本周完成了评估模块开发，下周计划补齐测试与文档。'
+    : '（Mock Judge 左列）本周完成了评估模块开发，下周计划补齐测试与文档。'
 }
 
 const mock = await startMockOpenAi({
   scriptErrors,
-  contentFor: (messagesText) =>
-    mockState.mode === 'degraded' ? '评估结果：总分 100 分，结构混乱。\n- 建议一\n- 建议二' : mockContent(messagesText),
+  contentFor: (messagesText, payload) =>
+    mockState.mode === 'degraded'
+      ? '评估结果：总分 100 分，结构混乱。\n- 建议一\n- 建议二'
+      : mockContent(messagesText, payload),
 })
 const providerPatch = mockProviderPatch(mock.port)
 
@@ -123,8 +134,32 @@ try {
       })
 
       try {
-        // 填写输入并进入评估 Tab。
+        // 异常预检徽标：未闭合代码围栏与未绑定变量同时出现。
+        await session.evaluate(
+          setNativeValue(
+            '[data-testid="input-textarea"]',
+            '帮我写周报，说明本周进展与下周计划：\n```\n未闭合代码块 {{topic}}',
+          ),
+        )
+        await sleep(300)
+        await captureShot('precheck-issues-1280.png', { width: 1280, height: 900, dark: false, fullPage: false })
+
+        // 恢复正常输入并执行一次真实优化，生成后续评估与对比所用的 v1 版本链。
         await session.evaluate(setNativeValue('[data-testid="input-textarea"]', '帮我写周报，说明本周进展与下周计划'))
+        await sleep(200)
+        await session.evaluate(`document.querySelector('[data-testid="input-start"]').click()`)
+        await waitForValue(
+          () =>
+            session.evaluate(
+              `Boolean(document.querySelector('[data-testid="input-start"]') && !document.querySelector('[data-testid="input-stop"]') && (document.querySelector('.po-resulttext')?.textContent?.trim().length ?? 0) > 0)`,
+            ),
+          Boolean,
+          '优化生成 v1 结果',
+          15000,
+        )
+        await sleep(300)
+
+        // 进入评估 Tab。
         await session.evaluate(`document.querySelector('[data-testid="tab-evaluate"]').click()`)
         await waitForValue(
           () => session.evaluate(`Boolean(document.querySelector('[data-testid="eval-pane"]'))`),
@@ -165,6 +200,52 @@ try {
         await captureShot('eval-complete-light-390.png', { width: 390, height: 844, dark: false, fullPage: true })
         await captureShot('eval-complete-dark-390.png', { width: 390, height: 844, dark: true, fullPage: true })
 
+        // 微调当前版本 → 评估过期横幅；重置回生成原文后横幅消失。
+        await session.evaluate(`document.querySelector('[data-testid="tab-optimize"]').click()`)
+        await waitForValue(
+          () => session.evaluate(`Boolean(document.querySelector('.po-resulttext[contenteditable="true"]'))`),
+          Boolean,
+          '可编辑结果正文',
+        )
+        await session.evaluate(`(() => {
+          const el = document.querySelector('.po-resulttext[contenteditable="true"]')
+          el.focus()
+          el.textContent = el.textContent + '（手工微调）'
+          el.dispatchEvent(new Event('input', { bubbles: true }))
+          el.blur()
+        })()`)
+        await waitForValue(
+          () => session.evaluate(`Boolean(document.querySelector('.po-editbanner'))`),
+          Boolean,
+          '微调横幅',
+        )
+        await session.evaluate(`document.querySelector('[data-testid="tab-evaluate"]').click()`)
+        await waitForValue(
+          () => session.evaluate(`Boolean(document.querySelector('[data-testid="eval-stale-banner"]'))`),
+          Boolean,
+          '评估过期横幅',
+        )
+        await sleep(300)
+        await captureShot('eval-stale-1280.png', { width: 1280, height: 900, dark: false, fullPage: false })
+        await session.evaluate(`document.querySelector('[data-testid="tab-optimize"]').click()`)
+        await waitForValue(
+          () => session.evaluate(`Boolean(document.querySelector('.po-editbanner button'))`),
+          Boolean,
+          '重置按钮',
+        )
+        await session.evaluate(`document.querySelector('.po-editbanner button').click()`)
+        await waitForValue(
+          () => session.evaluate(`!document.querySelector('.po-editbanner')`),
+          Boolean,
+          '重置为生成原文',
+        )
+        await session.evaluate(`document.querySelector('[data-testid="tab-evaluate"]').click()`)
+        await waitForValue(
+          () => session.evaluate(`!document.querySelector('[data-testid="eval-stale-banner"]')`),
+          Boolean,
+          '过期横幅消失',
+        )
+
         // 切到 result 模式，填写测试输入与模型输出。
         await session.evaluate(`document.querySelector('[data-testid="eval-mode-result"]').click()`)
         await waitForValue(
@@ -200,8 +281,13 @@ try {
           '降级横幅',
           15000,
         )
+        // 展开原始输出折叠，确保 fullPage 同时包含原始输出与复制诊断按钮。
+        await session.evaluate(`(() => {
+          const raw = document.querySelector('details.po-evalraw')
+          if (raw) raw.open = true
+        })()`)
         await sleep(500)
-        await captureShot('eval-degraded-1280.png', { width: 1280, height: 900, dark: false, fullPage: false })
+        await captureShot('eval-degraded-1280.png', { width: 1280, height: 900, dark: false, fullPage: true })
 
         // Tab 3 对比实测：同输入双栏流式实测 + 右列模型覆写。
         mockState.mode = 'complete'

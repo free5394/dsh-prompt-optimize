@@ -111,6 +111,10 @@ export function mockProviderPatch(port) {
             name: Mock Judge
             contextWindow: 128000
             input: [text]
+          - id: mock-alt
+            name: Mock Alt
+            contextWindow: 128000
+            input: [text]
 `
 }
 

@@ -17,6 +17,7 @@ export const SCREENSHOT_MANIFESTS = {
   ],
   'eval-full.json': [
     'eval-empty-1280.png',
+    'precheck-issues-1280.png',
     'precheck-dark-1280.png',
     'precheck-light-390.png',
     'precheck-dark-390.png',
@@ -24,6 +25,7 @@ export const SCREENSHOT_MANIFESTS = {
     'eval-complete-dark-1280.png',
     'eval-complete-light-390.png',
     'eval-complete-dark-390.png',
+    'eval-stale-1280.png',
     'eval-result-1280.png',
     'eval-degraded-1280.png',
     'compare-1280.png',
