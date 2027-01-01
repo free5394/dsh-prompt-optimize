@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-01T15:12:42.630Z",
+  "generatedAt": "2027-01-01T15:16:01.605Z",
   "script": "scripts/check-agpl.mjs",
   "command": "pnpm run check:agpl -- --archive <prompt-optimizer-2.19.4.tar.gz>",
-  "commit": "3c863187aeac896d65de177aaec3c456d70fd56855fd970b964b4edcbb5a29ce",
-  "tree": "82b58cf630ba86de161f762ccbd9f9d2e2877d44129ce038a5ee32b11dca62ac",
+  "commit": "dd2c2153ba30729179538f6e19b9892fc6fb005b48ececd1cc751f6c2195024c",
+  "tree": "2575c44c3a4d8d0380a0da20118f0d515dfe9d5db58f7946c342157e39be4fca",
   "worktreeDirty": false,
   "reproduce": "curl -L -o prompt-optimizer-2.19.4.tar.gz https://github.com/linshenkx/prompt-optimizer/archive/refs/tags/v2.19.4.tar.gz && pnpm run check:agpl -- --archive prompt-optimizer-2.19.4.tar.gz",
   "comparisonTarget": "prompt-optimizer@v2.19.4（linshenkx/prompt-optimizer 源码归档，本地离线解包）",
