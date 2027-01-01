@@ -5,7 +5,45 @@
 import { createServer } from 'node:http'
 import { readFile, writeFile } from 'node:fs/promises'
 import { readGitState } from './git-state.mjs'
-import { redact } from './host-session.mjs'
+import { domDiagnostics, redact, sleep, waitForValue } from './host-session.mjs'
+
+/** 截图脚本共用的模型选择器诊断选择器。 */
+export const DIAGNOSTIC_SELECTORS = [
+  '[data-testid="model-trigger"]',
+  '[data-testid="model-menu"]',
+  '[data-testid="model-row-models"]',
+  '[data-testid="model-item"]',
+  '.po-modeltrigger',
+  '.po-modelmenu',
+  '.po-modelitem',
+]
+
+/** 把主模型切到本地 mock 端点提供的 Mock Judge（mock:mock-judge）。 */
+export async function selectMockMainModel(session) {
+  const wait = (read, accept, label) =>
+    waitForValue(read, accept, label, 30000, () =>
+      session.evaluate(domDiagnostics(DIAGNOSTIC_SELECTORS, 'selectMockMainModel')),
+    )
+  await session.evaluate(`document.querySelector('[data-testid="model-trigger"]').click()`)
+  await wait(
+    () => session.evaluate(`Boolean(document.querySelector('[data-testid="model-menu"]'))`),
+    Boolean,
+    '模型菜单展开',
+  )
+  await session.evaluate(`document.querySelector('[data-testid="model-row-models"]').click()`)
+  await wait(
+    () =>
+      session.evaluate(
+        `Boolean(document.querySelector('[data-testid="model-item"][data-model-key="mock:mock-judge"]'))`,
+      ),
+    Boolean,
+    '模型列表出现 Mock Judge',
+  )
+  await session.evaluate(
+    `document.querySelector('[data-testid="model-item"][data-model-key="mock:mock-judge"]').click()`,
+  )
+  await sleep(300)
+}
 
 /** 启动本地 mock OpenAI 兼容端点；contentFor(messagesText, payload) 返回本次流式内容。 */
 export async function startMockOpenAi({ contentFor, scriptErrors = [] }) {

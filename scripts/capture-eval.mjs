@@ -10,8 +10,10 @@ import { fileURLToPath } from 'node:url'
 import { createCapture, openWorkbench, selectValue, setNativeValue } from './lib/capture.mjs'
 import {
   createEvidenceWriter,
+  DIAGNOSTIC_SELECTORS,
   mockProfileConfigurator,
   mockProviderPatch,
+  selectMockMainModel,
   startMockOpenAi,
 } from './lib/capture-mock.mjs'
 import { domDiagnostics, redact, sleep, waitForValue as waitValue, withIsolatedHost } from './lib/host-session.mjs'
@@ -23,15 +25,6 @@ const evidencePath = join(outDir, 'eval-full.json')
 
 const mockState = { mode: 'complete', compareCalls: 0, compareFail: false }
 const scriptErrors = []
-const DIAGNOSTIC_SELECTORS = [
-  '[data-testid="model-trigger"]',
-  '[data-testid="model-menu"]',
-  '[data-testid="model-row-models"]',
-  '[data-testid="model-item"]',
-  '.po-modeltrigger',
-  '.po-modelmenu',
-  '.po-modelitem',
-]
 
 const COMPARE_IDS = [
   'goalAchievementRobustness',
@@ -117,25 +110,7 @@ try {
       const { capture: captureShot } = await createCapture({ session, outDir, screenshots })
 
       // 将主模型切到 Mock Judge，保证双栏实测（默认共模）也能走本地 mock 端点。
-      await session.evaluate(`document.querySelector('[data-testid="model-trigger"]').click()`)
-      await waitForValue(
-        () => session.evaluate(`Boolean(document.querySelector('[data-testid="model-menu"]'))`),
-        Boolean,
-        '模型菜单展开',
-      )
-      await session.evaluate(`document.querySelector('[data-testid="model-row-models"]').click()`)
-      await waitForValue(
-        () =>
-          session.evaluate(
-            `Boolean(document.querySelector('[data-testid="model-item"][data-model-key="mock:mock-judge"]'))`,
-          ),
-        Boolean,
-        '模型列表出现 Mock Judge',
-      )
-      await session.evaluate(
-        `document.querySelector('[data-testid="model-item"][data-model-key="mock:mock-judge"]').click()`,
-      )
-      await sleep(300)
+      await selectMockMainModel(session)
 
       const writeReport = createEvidenceWriter({
         repository,

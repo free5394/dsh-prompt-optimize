@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { applyPatchPlan, checkPatchMatch, findPatchOccurrences } from '../src/core/patch/apply.ts'
 import { parseEvaluationOutput } from '../src/core/evaluation/rubric.ts'
+import { dimensionIdsForMode } from '../src/core/evaluation/meta.ts'
 import { buildEvidenceBlock, renderTemplate } from '../src/core/template/render.ts'
 import {
   activeVersion,
@@ -19,7 +20,7 @@ import { chainRecordSchema, evaluationRecordSchema } from '../src/shared/history
 import { INPUT_LIMITS, REWRITE_TEMPLATE_ID, type PluginConfig } from '../src/shared/contract.ts'
 import { EVALUATION_LIMITS, type PatchSuggestion, type RewriteEvaluationContext } from '../src/shared/evaluation.ts'
 
-const PO_IDS = ['goalClarity', 'instructionCompleteness', 'structuralExecutability', 'ambiguityControl', 'robustness']
+const PO_IDS = dimensionIdsForMode('prompt-only')
 const baseConfig: PluginConfig = {
   defaultMode: 'user',
   defaultTemplateId: 'builtin-optimize-user',

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { dimensionIdsForMode } from '../src/core/evaluation/meta.ts'
 import { appendVersion, createChain, type VersionChain } from '../src/core/state/versions.ts'
 import type { HostStorageDomain, HostStorageTable } from '../src/server/history.ts'
 import type { HostLlmService, HostStreamChunk } from '../src/server/gateway.ts'
@@ -49,7 +50,7 @@ function fakeStorage() {
   return { service, tables }
 }
 
-const PO_IDS = ['goalClarity', 'instructionCompleteness', 'structuralExecutability', 'ambiguityControl', 'robustness']
+const PO_IDS = dimensionIdsForMode('prompt-only')
 const RS_IDS = ['goalAchievement', 'outputQuality', 'constraintAdherence', 'promptEffectiveness']
 
 function validJson(ids: readonly string[], levels: readonly number[], advice: string[] = ['补充验收标准']): string {

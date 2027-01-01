@@ -59,8 +59,7 @@ const golden = JSON.parse(readFileSync(new URL('./fixtures/golden-evaluation.jso
   cases: GoldenCase[]
 }
 
-const PO_IDS = ['goalClarity', 'instructionCompleteness', 'structuralExecutability', 'ambiguityControl', 'robustness']
-const RESULT_IDS = ['goalAchievement', 'outputQuality', 'constraintAdherence', 'promptEffectiveness']
+const PO_IDS = dimensionIdsForMode('prompt-only')
 
 function validOutput(ids: readonly string[], levels: readonly number[]): string {
   return JSON.stringify({
@@ -353,8 +352,19 @@ test('纯文本降级防线：拒绝把「100 分制」「3 条建议」误判�
 })
 
 test('Rubric 锚定 1–5 档，加权总分由领域层确定性计算且拒绝非法档位', () => {
-  assert.deepEqual(dimensionIdsForMode('prompt-only'), PO_IDS)
-  assert.deepEqual(dimensionIdsForMode('result'), RESULT_IDS)
+  assert.deepEqual(dimensionIdsForMode('prompt-only'), [
+    'goalClarity',
+    'instructionCompleteness',
+    'structuralExecutability',
+    'ambiguityControl',
+    'robustness',
+  ])
+  assert.deepEqual(dimensionIdsForMode('result'), [
+    'goalAchievement',
+    'outputQuality',
+    'constraintAdherence',
+    'promptEffectiveness',
+  ])
   for (const mode of ['prompt-only', 'result'] as const) {
     const rubric = getRubric(mode)
     const weightSum = rubric.dimensions.reduce((sum, dim) => sum + dim.weight, 0)
