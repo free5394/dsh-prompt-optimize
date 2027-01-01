@@ -3,6 +3,7 @@ import { MAX_CHAIN_VERSIONS, type CatalogModel } from '../../shared/contract.ts'
 import {
   EVALUATION_TEMPLATE_IDS,
   type EvaluationDimensionRecord,
+  type EvaluationLevel,
   type EvaluationMode,
   type EvaluationRecord,
   type PatchSuggestion,
@@ -24,6 +25,10 @@ export type EvaluationPaneProps = {
   language: 'zh' | 'en'
   evalMode: EvaluationMode
   onModeChange: (mode: EvaluationMode) => void
+  level: EvaluationLevel
+  onLevelChange: (level: EvaluationLevel) => void
+  /** compare 记录局部降级时重试失败项。 */
+  onRetryCompare: () => void
   judge: JudgePreference
   onJudgeChange: (preference: JudgePreference) => void
   mainSelection: { provider: string; model: string; reasoningEffort: string | null }
@@ -130,6 +135,9 @@ export function EvaluationPane({
   language,
   evalMode,
   onModeChange,
+  level,
+  onLevelChange,
+  onRetryCompare,
   judge,
   onJudgeChange,
   mainSelection,
@@ -290,6 +298,16 @@ export function EvaluationPane({
         onChange: (value: string) => onModeChange(value as EvaluationMode),
         testId: 'eval-mode',
       }),
+      h(SegmentedControl, {
+        label: t('evalLevelAria'),
+        value: level,
+        options: [
+          { value: 'standard' as const, label: t('evalLevelStandard') },
+          { value: 'strict' as const, label: t('evalLevelStrict') },
+        ],
+        onChange: (value: string) => onLevelChange(value as EvaluationLevel),
+        testId: 'eval-level',
+      }),
       h(
         'span',
         { className: 'po-evalnote' },
@@ -406,10 +424,10 @@ export function EvaluationPane({
             type: 'button',
             className: 'po-linkbtn',
             'data-testid': 'eval-degraded-retry',
-            onClick: onRun,
+            onClick: recordMode === 'compare' ? onRetryCompare : onRun,
             disabled: evaluating,
           },
-          t('retry'),
+          recordMode === 'compare' ? t('evalRetryCompare') : t('retry'),
         ),
       ),
     )
@@ -485,7 +503,12 @@ export function EvaluationPane({
             'div',
             { className: 'po-scoremeta' },
             t('evalScoreMeta', {
-              template: recordMode === 'prompt-only' ? t('evalModePromptOnly') : t('evalModeResult'),
+              template:
+                recordMode === 'prompt-only'
+                  ? t('evalModePromptOnly')
+                  : recordMode === 'compare'
+                    ? t('evalCompareResultTitle')
+                    : t('evalModeResult'),
               duration: ((evaluation.durationMs ?? 0) / 1000).toFixed(2),
             }),
           ),
@@ -495,8 +518,8 @@ export function EvaluationPane({
 
     const dimRows = dimensionDefs.map((def) => {
       const dim = dimMap.get(def.id)
-      const level = typeof dim?.level === 'number' ? dim.level : null
-      const pending = level === null
+      const dimLevel = typeof dim?.level === 'number' ? dim.level : null
+      const pending = dimLevel === null
       return h(
         'div',
         {
@@ -505,8 +528,8 @@ export function EvaluationPane({
           title: dim ? `${dim.quote}\n${dim.rationale}` : undefined,
         },
         h('span', { className: 'po-dimname' }, rubricDimName(language, recordMode, def.id)),
-        h('div', { className: 'po-dimbar' }, h('i', { style: { width: pending ? '0%' : `${(level / 5) * 100}%` } })),
-        h('span', { className: 'po-dimval' }, pending ? t('evalPending') : `${level}/5`),
+        h('div', { className: 'po-dimbar' }, h('i', { style: { width: pending ? '0%' : `${(dimLevel / 5) * 100}%` } })),
+        h('span', { className: 'po-dimval' }, pending ? t('evalPending') : `${dimLevel}/5`),
       )
     })
     children.push(h('div', { key: 'dims', className: 'po-dims', 'data-testid': 'eval-dims' }, dimRows))

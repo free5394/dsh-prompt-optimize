@@ -74,6 +74,9 @@ export const DEFAULT_TEMPLATE_BY_MODE: Readonly<Record<PromptMode, TemplateId>> 
 /** 流式路由：宿主侧注册绝对路径，浏览器侧用同源相对路径。 */
 export const STREAM_ROUTE_PATH = '/api/prompt-studio/stream'
 export const STREAM_CLIENT_URL = '/api/prompt-studio/stream'
+/** 对比实测双栏流式路由（原始 vs 当前版本）。 */
+export const COMPARE_STREAM_ROUTE_PATH = '/api/prompt-studio/compare'
+export const COMPARE_STREAM_CLIENT_URL = '/api/prompt-studio/compare'
 export const RPC_CHANNEL = '/prompt-studio'
 export const RPC_ENDPOINT_CATALOG = 'catalog'
 export const RPC_ENDPOINT_HISTORY_LIST = 'history/list'
@@ -128,6 +131,11 @@ export type PromptErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES]
 
 export const STREAM_EVENT_NAMES = ['meta', 'reasoning', 'delta', 'usage', 'done', 'error'] as const
 export type StreamEventName = (typeof STREAM_EVENT_NAMES)[number]
+
+/** 对比实测两条流：original 为原始提示词，current 为当前版本生效文本。 */
+export const COMPARE_SIDES = ['original', 'current'] as const
+export type CompareSide = (typeof COMPARE_SIDES)[number]
+export const COMPARE_STREAM_EVENT_NAMES = ['meta', 'reasoning', 'delta', 'usage', 'done', 'error'] as const
 
 /** 归一化后的用量摘要；totalTokens 始终存在，便于界面直接展示。 */
 export type UsageSummary = {
@@ -203,6 +211,45 @@ export type StreamEvent =
       ttftMs: number | null
     }
   | { type: 'error'; code: PromptErrorCode }
+
+/** 对比实测请求：两列共用同一测试输入，可分别指定模型；rightOverride=false 时右列沿用左列选择。 */
+export type CompareSideSelection = {
+  provider?: string
+  model?: string
+  reasoningEffort?: string | null
+}
+
+export type CompareTestRequest = {
+  language?: 'zh' | 'en'
+  testInput?: string
+  originalPrompt?: string
+  currentPrompt?: string
+  variables?: Record<string, string>
+  left?: CompareSideSelection
+  right?: CompareSideSelection
+  rightOverride?: boolean
+}
+
+/** 对比实测流事件：每条事件带 side，前端按列累积正文、用量与终态。 */
+export type CompareStreamEvent =
+  | {
+      type: 'meta'
+      requestId: string
+      sides: { original: { provider: string; model: string }; current: { provider: string; model: string } }
+    }
+  | { type: 'reasoning'; side: CompareSide; text: string }
+  | { type: 'delta'; side: CompareSide; text: string }
+  | { type: 'usage'; side: CompareSide; usage: UsageSummary }
+  | {
+      type: 'done'
+      side: CompareSide
+      finishReason: string
+      stopped: boolean
+      usage: UsageSummary | null
+      durationMs: number
+      ttftMs: number | null
+    }
+  | { type: 'error'; side: CompareSide; code: PromptErrorCode }
 
 /** 浏览器端错误响应体（非 SSE 阶段的校验失败）。 */
 export type ErrorResponse = { error: { code: PromptErrorCode } }

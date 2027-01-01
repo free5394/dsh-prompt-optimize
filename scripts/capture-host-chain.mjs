@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { createCapture, openWorkbench, setNativeValue } from './lib/capture.mjs'
 import { readGitState } from './lib/git-state.mjs'
 import { dismissHostOverlays, sleep, waitForValue, withIsolatedHost } from './lib/host-session.mjs'
+import { assertScreenshotManifest } from './lib/screenshot-manifest.mjs'
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const outDir = join(repository, 'docs', 'evidence')
@@ -201,6 +202,7 @@ try {
       await capture('result-light-390.png', { width: 390, height: 844, fullPage: true })
       await capture('result-dark-390.png', { width: 390, height: 844, dark: true, fullPage: true })
 
+      assertScreenshotManifest('host-full-chain.json', shots)
       const consoleErrors = session.consoleEvents.filter((event) => event.type === 'error')
       const gitState = readGitState(repository, { ignore: ['docs/evidence'] })
       const report = {

@@ -10,6 +10,8 @@ import {
   type PromptMode,
   type StreamEvent,
   type UsageSummary,
+  type CompareStreamEvent,
+  type CompareSide,
 } from '../shared/contract.ts'
 import { resolveDefaultTemplateId } from '../shared/template-meta.ts'
 import { PromptError } from '../core/errors.ts'
@@ -529,6 +531,81 @@ export async function* streamOptimization(
       }
       deps.logger?.warn?.('prompt-studio: provider stream failed', error)
       yield { type: 'error', code: ERROR_CODES.providerError }
+      return
+    }
+  }
+}
+
+export type CompareSideStreamParams = {
+  side: CompareSide
+  selection: GatewaySelection
+  system: string
+  messages: Array<{ role: 'user' | 'assistant'; content: Array<{ type: 'text'; text: string }> }>
+  signal?: AbortSignal
+}
+
+/**
+ * 双栏实测单侧流式调用：复用 streamHost 的超时与取消语义，事件加上 side 标记。
+ * 与优化流共用同一套脚手架，保证两侧超时、取消与用量归一一致。
+ */
+export async function* streamCompareSide(
+  deps: GatewayDeps,
+  params: CompareSideStreamParams,
+): AsyncGenerator<CompareStreamEvent, void, void> {
+  let latestUsage: UsageSummary | null = null
+  for await (const event of streamHost(deps, {
+    selection: params.selection,
+    system: params.system,
+    messages: params.messages,
+    signal: params.signal,
+  })) {
+    if (event.type === 'text') {
+      yield { type: 'delta', side: params.side, text: event.text }
+    } else if (event.type === 'reasoning') {
+      yield { type: 'reasoning', side: params.side, text: event.text }
+    } else if (event.type === 'usage') {
+      latestUsage = event.usage
+      yield { type: 'usage', side: params.side, usage: event.usage }
+    } else if (event.type === 'end') {
+      const { finishKind, usage, durationMs, ttftMs, abortCause } = event
+      if (abortCause === 'timeout') {
+        yield { type: 'error', side: params.side, code: ERROR_CODES.providerTimeout }
+        return
+      }
+      if (abortCause === 'client' || finishKind === 'aborted') {
+        yield { type: 'done', side: params.side, finishReason: 'aborted', stopped: true, usage, durationMs, ttftMs }
+        return
+      }
+      if (finishKind === 'error') {
+        yield { type: 'error', side: params.side, code: ERROR_CODES.providerError }
+        return
+      }
+      yield { type: 'done', side: params.side, finishReason: finishKind, stopped: false, usage, durationMs, ttftMs }
+      return
+    } else {
+      const { error, abortCause, durationMs, ttftMs } = event
+      if (abortCause === 'timeout') {
+        yield { type: 'error', side: params.side, code: ERROR_CODES.providerTimeout }
+        return
+      }
+      if (abortCause === 'client') {
+        yield {
+          type: 'done',
+          side: params.side,
+          finishReason: 'aborted',
+          stopped: true,
+          usage: latestUsage,
+          durationMs,
+          ttftMs,
+        }
+        return
+      }
+      if (error instanceof PromptError) {
+        yield { type: 'error', side: params.side, code: error.code }
+        return
+      }
+      deps.logger?.warn?.('prompt-studio: compare side stream failed', error)
+      yield { type: 'error', side: params.side, code: ERROR_CODES.providerError }
       return
     }
   }

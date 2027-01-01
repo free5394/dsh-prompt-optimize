@@ -1,5 +1,8 @@
 import {
   EVALUATION_LIMITS,
+  type CompareConfidence,
+  type CompareConflictSignal,
+  type CompareStopSignal,
   type EvaluationDimensionRecord,
   type EvaluationMode,
   type PatchSuggestion,
@@ -36,16 +39,26 @@ export type EvaluationRubric = {
 }
 
 type EvaluationOutputIssue = { path: string; code: string }
+/** 汇总裁判的匿名胜负结论；winner 为 A/B（匿名视图），由服务端映射回真实身份。 */
+export type CompareJudgeVerdict = {
+  winner: 'A' | 'B' | 'tie' | 'uncertain'
+  summary: string
+  confidence: CompareConfidence
+  conflictSignals: CompareConflictSignal[]
+  stopSignals: CompareStopSignal[]
+}
 type EvaluationOutputData = {
   dimensions: Array<{ id: EvaluationDimensionId; quote: string; rationale: string; level: number }>
   advice: string[]
   patchPlan: PatchSuggestion[]
+  verdict?: CompareJudgeVerdict
 }
 
 /** 领域校验：只检查评估输出约定的字段，错误码保持稳定以便纠错提示与降级诊断使用。 */
 function validateEvaluationOutput(
   value: unknown,
   ids: readonly string[],
+  mode: EvaluationMode,
 ): { ok: true; value: EvaluationOutputData } | { ok: false; issues: EvaluationOutputIssue[] } {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return { ok: false, issues: [{ path: '', code: 'EXPECTED_OBJECT' }] }
@@ -165,8 +178,71 @@ function validateEvaluationOutput(
       }
     }
   }
+  let verdict: CompareJudgeVerdict | undefined
+  if (mode === 'compare') {
+    const rawVerdict = record.verdict
+    if (typeof rawVerdict !== 'object' || rawVerdict === null || Array.isArray(rawVerdict)) {
+      push('verdict', 'EXPECTED_OBJECT')
+    } else {
+      const item = rawVerdict as Record<string, unknown>
+      const before = issues.length
+      const winner = item.winner
+      if (winner !== 'A' && winner !== 'B' && winner !== 'tie' && winner !== 'uncertain') {
+        push('verdict.winner', 'ENUM_INVALID')
+      }
+      if (typeof item.summary !== 'string' || item.summary.trim().length === 0) {
+        push('verdict.summary', 'EXPECTED_STRING')
+      } else if (item.summary.length > EVALUATION_LIMITS.maxVerdictSummaryChars) {
+        push('verdict.summary', 'STRING_TOO_LONG')
+      }
+      const confidence = item.confidence
+      if (confidence !== 'low' && confidence !== 'medium' && confidence !== 'high') {
+        push('verdict.confidence', 'ENUM_INVALID')
+      }
+      const readSignals = (
+        key: 'conflictSignals' | 'stopSignals',
+      ): CompareConflictSignal[] | CompareStopSignal[] | null => {
+        const raw = item[key]
+        if (raw === undefined) return []
+        if (!Array.isArray(raw)) {
+          push(`verdict.${key}`, 'EXPECTED_ARRAY')
+          return null
+        }
+        if (raw.length > EVALUATION_LIMITS.maxCompareSignals) push(`verdict.${key}`, 'ARRAY_TOO_LONG')
+        const signals: CompareConflictSignal[] = []
+        for (const [index, entry] of raw.entries()) {
+          const path = `verdict.${key}[${index}]`
+          if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+            push(path, 'EXPECTED_OBJECT')
+            continue
+          }
+          const signal = entry as Record<string, unknown>
+          if (typeof signal.id !== 'string' || signal.id.trim().length === 0) push(`${path}.id`, 'EMPTY_STRING')
+          else if (signal.id.length > EVALUATION_LIMITS.maxSignalIdChars) push(`${path}.id`, 'STRING_TOO_LONG')
+          if (typeof signal.description !== 'string' || signal.description.trim().length === 0) {
+            push(path + '.description', 'EXPECTED_STRING')
+          } else if (signal.description.length > EVALUATION_LIMITS.maxSignalDescriptionChars) {
+            push(path + '.description', 'STRING_TOO_LONG')
+          }
+          signals.push({ id: signal.id as string, description: signal.description as string })
+        }
+        return signals
+      }
+      const conflictSignals = readSignals('conflictSignals')
+      const stopSignals = readSignals('stopSignals')
+      if (issues.length === before && conflictSignals && stopSignals) {
+        verdict = {
+          winner: winner as CompareJudgeVerdict['winner'],
+          summary: item.summary as string,
+          confidence: confidence as CompareConfidence,
+          conflictSignals: conflictSignals,
+          stopSignals,
+        }
+      }
+    }
+  }
   if (issues.length > 0) return { ok: false, issues }
-  return { ok: true, value: { dimensions, advice, patchPlan } }
+  return { ok: true, value: verdict ? { dimensions, advice, patchPlan, verdict } : { dimensions, advice, patchPlan } }
 }
 
 /** 行为锚点按维度存储：zh1, en1, zh2, en2, …, zh5, en5。 */
@@ -279,6 +355,66 @@ const ANCHORS: Record<EvaluationDimensionId, readonly string[]> = {
     '提示词以最小篇幅稳定获得最佳输出',
     'Prompt reliably yields best output with minimal length',
   ],
+  goalAchievementRobustness: [
+    '输出与目标无关或明显退化',
+    'Output is unrelated to the goal or clearly worse',
+    '仅部分达成，跨输入不稳定',
+    'Only partly achieved and unstable across inputs',
+    '多数场景达成目标',
+    'Achieves the goal in most scenarios',
+    '稳定达成目标且边界可验证',
+    'Reliably achieves the goal with verifiable boundaries',
+    '在多变的输入下仍稳定超额达成',
+    'Reliably exceeds the goal across varied inputs',
+  ],
+  outputQualityCeiling: [
+    '输出质量明显低于基线',
+    'Output quality clearly below the baseline',
+    '质量与基线接近但没有提升',
+    'Quality close to the baseline with no gain',
+    '质量略优于基线',
+    'Slightly better than the baseline',
+    '质量明显更清晰准确',
+    'Clearly clearer and more accurate',
+    '质量显著更高且无冗余',
+    'Markedly higher quality with no redundancy',
+  ],
+  promptPatternQuality: [
+    '结构混乱，或把短任务扩写成冗长八股（膨胀比 > 2.5）',
+    'Muddled structure, or a short task padded into a bloated essay (inflation ratio > 2.5)',
+    '结构可用但明显注水（膨胀比 2.0–2.5）',
+    'Usable structure but clearly inflated (inflation ratio 2.0-2.5)',
+    '结构合理，篇幅略增（膨胀比 1.5–2.0）',
+    'Reasonable structure with slightly raised length (inflation ratio 1.5-2.0)',
+    '结构清晰、篇幅克制（膨胀比 ≤ 1.5）',
+    'Clear structure with restrained length (inflation ratio <= 1.5)',
+    '结构精炼，篇幅不增反减且信息更完整（膨胀比 < 1.0）',
+    'Tight structure, shorter yet more complete (inflation ratio < 1.0)',
+  ],
+  crossSnapshotRobustness: [
+    '换输入后明显失效',
+    'Fails once the input changes',
+    '仅在原始示例输入下有效',
+    'Works only on the original sample input',
+    '对常见输入变化基本稳定',
+    'Mostly stable across common input changes',
+    '对输入变化稳定且有兜底',
+    'Stable across input changes with explicit fallbacks',
+    '跨多种快照均稳定且可迁移',
+    'Stable and transferable across varied snapshots',
+  ],
+  migrationUsability: [
+    '难以迁移到其他产品或场景',
+    'Hard to migrate to other products or scenarios',
+    '需要大量改写才能复用',
+    'Requires major rewriting before reuse',
+    '经少量调整即可迁移',
+    'Migratable with minor adjustments',
+    '可直接迁移并保持效果',
+    'Directly migratable while keeping quality',
+    '迁移成本低且适配性强',
+    'Low migration cost with strong adaptability',
+  ],
 }
 
 function buildRubric(mode: EvaluationMode): EvaluationRubric {
@@ -299,6 +435,7 @@ function buildRubric(mode: EvaluationMode): EvaluationRubric {
 export const EVALUATION_RUBRICS: Record<EvaluationMode, EvaluationRubric> = {
   'prompt-only': buildRubric('prompt-only'),
   result: buildRubric('result'),
+  compare: buildRubric('compare'),
 }
 
 export function getRubric(mode: EvaluationMode): EvaluationRubric {
@@ -310,6 +447,8 @@ export type ParsedEvaluationData = {
   advice: string[]
   patchPlan: PatchSuggestion[]
   score: number
+  /** compare 模式：匿名胜负结论（winner 为 A/B）。 */
+  verdict?: CompareJudgeVerdict
 }
 
 export type EvaluationParseSuccess = {
@@ -393,7 +532,7 @@ export function parseEvaluationOutput(raw: string, mode: EvaluationMode): Evalua
       details: [parsed.errorCode],
     }
   }
-  const validated = validateEvaluationOutput(parsed.value, ids)
+  const validated = validateEvaluationOutput(parsed.value, ids, mode)
   if (!validated.ok) {
     return {
       status: 'degraded',
@@ -462,6 +601,7 @@ export function parseEvaluationOutput(raw: string, mode: EvaluationMode): Evalua
       advice: validated.value.advice,
       patchPlan: validated.value.patchPlan,
       score,
+      ...(validated.value.verdict ? { verdict: validated.value.verdict } : {}),
     },
   }
 }
@@ -473,6 +613,24 @@ export function buildCorrectionMessage(
   language: 'zh' | 'en',
 ): string {
   const ids = dimensionIdsForMode(mode).join(', ')
+  if (mode === 'compare') {
+    if (language === 'en') {
+      return [
+        `Your previous reply failed structural validation (failed level ${outcome.failedLevel}, error code ${outcome.errorCode}).`,
+        'Reply with ONLY one JSON object: {"dimensions":[{"id":"...","quote":"...","rationale":"...","level":1-5}],"advice":["..."],"verdict":{"winner":"A|B|tie|uncertain","summary":"...","confidence":"low|medium|high","conflictSignals":[{"id":"...","description":"..."}],"stopSignals":[{"id":"...","description":"..."}]}}.',
+        `Dimensions must appear exactly once in this order of fields: quote, rationale, level. Dimension ids: ${ids}.`,
+        'winner must be A, B, tie, or uncertain; A and B are the two anonymized candidates. Never mention which is the original or the optimized one.',
+        'Do not output any total score, markdown fences, or prose outside the JSON.',
+      ].join(' ')
+    }
+    return [
+      `上一次回复未通过结构校验（失败层级 ${outcome.failedLevel}，错误码 ${outcome.errorCode}）。`,
+      '请只返回一个 JSON 对象：{"dimensions":[{"id":"...","quote":"...","rationale":"...","level":1-5}],"advice":["..."],"verdict":{"winner":"A|B|tie|uncertain","summary":"...","confidence":"low|medium|high","conflictSignals":[{"id":"...","description":"..."}],"stopSignals":[{"id":"...","description":"..."}]}}。',
+      `每个维度必须恰好出现一次，字段顺序固定为 quote、rationale、level；维度 id：${ids}。`,
+      'winner 只能是 A、B、tie 或 uncertain；A 与 B 是两份匿名候选，绝不要说明哪份是原始或优化后版本。',
+      '不要输出总分、Markdown 代码围栏或 JSON 之外的说明文字。',
+    ].join(' ')
+  }
   if (language === 'en') {
     return [
       `Your previous reply failed structural validation (failed level ${outcome.failedLevel}, error code ${outcome.errorCode}).`,
@@ -488,5 +646,61 @@ export function buildCorrectionMessage(
     `每个维度必须恰好出现一次，字段顺序固定为 quote、rationale、level；维度 id：${ids}。`,
     'patchPlan 为可选项；提供时每条 oldText 必须是 <evidence> 中提示词原文的逐字子串，occurrence 为其多次出现时的第几次（从 1 开始），每条必须包含 id、title、oldText、newText、occurrence。',
     '不要输出总分、Markdown 代码围栏或 JSON 之外的说明文字。',
+  ].join(' ')
+}
+
+export type PairwiseParseSuccess = {
+  status: 'complete'
+  winner: 'A' | 'B' | 'tie' | 'uncertain'
+  rationale: string
+  rawText: string
+}
+
+export type PairwiseParseDegraded = {
+  status: 'degraded'
+  errorCode: string
+  rawText: string
+}
+
+export type PairwiseParseOutcome = PairwiseParseSuccess | PairwiseParseDegraded
+
+/** 严格档成对评判的解析：只接受匿名 A/B 胜负与理由，不接受任何总分或身份标签。 */
+export function parsePairwiseOutput(raw: string): PairwiseParseOutcome {
+  const parsed = parseStructuredJson(raw)
+  if (!parsed.ok) return { status: 'degraded', errorCode: parsed.errorCode, rawText: raw }
+  if (typeof parsed.value !== 'object' || parsed.value === null || Array.isArray(parsed.value)) {
+    return { status: 'degraded', errorCode: 'EXPECTED_OBJECT', rawText: raw }
+  }
+  const record = parsed.value as Record<string, unknown>
+  const winner = record.winner
+  if (winner !== 'A' && winner !== 'B' && winner !== 'tie' && winner !== 'uncertain') {
+    return { status: 'degraded', errorCode: 'ENUM_INVALID', rawText: raw }
+  }
+  if (typeof record.rationale !== 'string' || record.rationale.trim().length === 0) {
+    return { status: 'degraded', errorCode: 'EXPECTED_STRING', rawText: raw }
+  }
+  return {
+    status: 'complete',
+    winner,
+    rationale: record.rationale.slice(0, EVALUATION_LIMITS.maxRationaleChars),
+    rawText: raw,
+  }
+}
+
+/** 成对评判的受控重试提示：只告知错误码与输出形状，不泄露候选身份。 */
+export function buildPairwiseCorrectionMessage(outcome: PairwiseParseDegraded, language: 'zh' | 'en'): string {
+  if (language === 'en') {
+    return [
+      `Your previous reply failed structural validation (error code ${outcome.errorCode}).`,
+      'Reply with ONLY one JSON object: {"winner":"A|B|tie|uncertain","rationale":"..."}.',
+      'winner must be A, B, tie, or uncertain based only on the anonymized candidates; never name which is original or optimized.',
+      'No markdown fences, no total score, no prose outside the JSON.',
+    ].join(' ')
+  }
+  return [
+    `上一次回复未通过结构校验（错误码 ${outcome.errorCode}）。`,
+    '请只返回一个 JSON 对象：{"winner":"A|B|tie|uncertain","rationale":"..."}。',
+    'winner 只能是 A、B、tie 或 uncertain，只能依据匿名候选判断，绝不要说明哪份是原始或优化后版本。',
+    '不要输出 Markdown 围栏、总分或 JSON 之外的说明文字。',
   ].join(' ')
 }

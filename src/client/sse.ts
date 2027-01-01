@@ -1,10 +1,13 @@
 import {
   ERROR_CODES,
   STREAM_EVENT_NAMES,
+  COMPARE_STREAM_EVENT_NAMES,
   type PromptErrorCode,
   type PromptMode,
   type StreamEvent,
   type UsageSummary,
+  type CompareSide,
+  type CompareStreamEvent,
 } from '../shared/contract.ts'
 
 export type SseFrame = { event: string; data: string }
@@ -156,6 +159,84 @@ export async function readSseStream(
   const decoder = new TextDecoder()
   const parser = createSseParser((frame) => {
     const event = parseStreamEvent(frame)
+    if (event) onEvent(event)
+  })
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      parser.push(decoder.decode(value, { stream: true }))
+    }
+    parser.push(decoder.decode())
+    parser.flush()
+  } finally {
+    reader.releaseLock()
+  }
+}
+
+/** 把 SSE 帧解码为双栏实测事件；未知、畸形或 `[DONE]` 帧返回 null。 */
+export function parseCompareStreamEvent(frame: SseFrame): CompareStreamEvent | null {
+  if (frame.data === '[DONE]') return null
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(frame.data)
+  } catch {
+    return null
+  }
+  if (!isRecord(parsed)) return null
+  const candidate = typeof parsed.type === 'string' ? parsed.type : frame.event
+  if (!(COMPARE_STREAM_EVENT_NAMES as readonly string[]).includes(candidate)) return null
+  const side: CompareSide | null =
+    parsed.side === 'original' ? 'original' : parsed.side === 'current' ? 'current' : null
+  switch (candidate) {
+    case 'meta': {
+      const sides = isRecord(parsed.sides) ? parsed.sides : {}
+      const readSide = (value: unknown): { provider: string; model: string } =>
+        isRecord(value)
+          ? { provider: readString(value.provider), model: readString(value.model) }
+          : { provider: '', model: '' }
+      return {
+        type: 'meta',
+        requestId: readString(parsed.requestId),
+        sides: { original: readSide(sides.original), current: readSide(sides.current) },
+      }
+    }
+    case 'reasoning':
+      return side && typeof parsed.text === 'string' ? { type: 'reasoning', side, text: parsed.text } : null
+    case 'delta':
+      return side && typeof parsed.text === 'string' ? { type: 'delta', side, text: parsed.text } : null
+    case 'usage': {
+      const usage = readUsage(parsed.usage)
+      return side && usage ? { type: 'usage', side, usage } : null
+    }
+    case 'done': {
+      if (!side) return null
+      return {
+        type: 'done',
+        side,
+        finishReason: readString(parsed.finishReason),
+        stopped: parsed.stopped === true,
+        usage: readUsage(parsed.usage),
+        durationMs: readNumber(parsed.durationMs) ?? 0,
+        ttftMs: readNumber(parsed.ttftMs),
+      }
+    }
+    case 'error':
+      return side && isErrorCode(parsed.code) ? { type: 'error', side, code: parsed.code } : null
+    default:
+      return null
+  }
+}
+
+/** 持续读取双栏实测响应体，逐帧回调。 */
+export async function readCompareSseStream(
+  body: ReadableStream<Uint8Array>,
+  onEvent: (event: CompareStreamEvent) => void,
+): Promise<void> {
+  const reader = body.getReader()
+  const decoder = new TextDecoder()
+  const parser = createSseParser((frame) => {
+    const event = parseCompareStreamEvent(frame)
     if (event) onEvent(event)
   })
   try {

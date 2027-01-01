@@ -29,6 +29,7 @@ import {
   REWRITE_TEMPLATE_ID,
   RPC_ENDPOINT_CATALOG,
   STREAM_ROUTE_PATH,
+  COMPARE_STREAM_ROUTE_PATH,
   type PluginConfig,
   type StreamEvent,
 } from '../src/shared/contract.ts'
@@ -687,10 +688,13 @@ test('客户端取消 SSE 响应流时立即中止上游请求信号', async () 
 test('插件入口注册流路由与目录 RPC（不注册工具/技能），跨模式默认模板校正且强制 owner 校验', async () => {
   const host = createServerHost({ maxInputChars: 321, defaultMode: 'system' })
   host.load()
-  assert.equal(host.fetchRoutes.length, 1)
+  assert.equal(host.fetchRoutes.length, 2)
   assert.equal(host.fetchRoutes[0]?.path, STREAM_ROUTE_PATH)
   assert.deepEqual(host.fetchRoutes[0]?.methods, ['POST'])
   assert.equal(host.fetchRoutes[0]?.requestBody, 'streaming')
+  assert.equal(host.fetchRoutes[1]?.path, COMPARE_STREAM_ROUTE_PATH)
+  assert.deepEqual(host.fetchRoutes[1]?.methods, ['POST'])
+  assert.equal(host.fetchRoutes[1]?.requestBody, 'streaming')
   assert.equal(host.rpcHandlers.length, 1)
   assert.equal(host.rpcHandlers[0]?.channel, RPC_CHANNEL)
 

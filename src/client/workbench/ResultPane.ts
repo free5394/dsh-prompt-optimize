@@ -43,6 +43,7 @@ export type ResultPaneProps = {
   activeTab: EvaluationTab
   onSelectTab: (tab: EvaluationTab) => void
   evaluationPane: ReactNode
+  comparePane: ReactNode
   constraintMissing: readonly ConstraintItem[]
 }
 
@@ -104,6 +105,7 @@ export function ResultPane({
   activeTab,
   onSelectTab,
   evaluationPane,
+  comparePane,
   constraintMissing,
 }: ResultPaneProps): ReactNode {
   const chain = state.chain
@@ -479,18 +481,17 @@ export function ResultPane({
           id: 'compare',
           indexLabel: '3',
           label: t('tabCompare'),
-          selected: false,
-          disabled: true,
-          planned: true,
-          title: t('plannedHint'),
+          selected: activeTab === 'compare',
+          controls: 'po-result-panel',
           testId: 'tab-compare',
+          onSelect: () => onSelectTab('compare'),
         },
       ],
     }),
     h(
       'div',
       { id: 'po-result-panel', role: 'tabpanel', className: 'po-tabpanel' },
-      activeTab === 'evaluate' ? evaluationPane : pane,
+      activeTab === 'evaluate' ? evaluationPane : activeTab === 'compare' ? comparePane : pane,
     ),
   )
 }

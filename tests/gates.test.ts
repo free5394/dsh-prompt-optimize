@@ -271,6 +271,7 @@ test('evidence:refresh 按顺序刷新全部证据并提示下一步', () => {
     'capture:host:chain',
     'capture:eval',
     'capture:patch-rewrite',
+    'verify:evidence',
   ])
   assert.match(EVIDENCE_REFRESH_NEXT_STEP, /pnpm check/)
   assert.match(EVIDENCE_REFRESH_NEXT_STEP, /docs\/evidence/)

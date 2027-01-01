@@ -1,14 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { CatalogModel, PromptErrorCode } from '../../shared/contract.ts'
-import type { EvaluatePromptPayload, EvaluationMode, EvaluationRecord } from '../../shared/evaluation.ts'
+import type { CatalogModel, CompareSideSelection, PromptErrorCode, UsageSummary } from '../../shared/contract.ts'
+import type {
+  EvaluatePromptPayload,
+  EvaluationLevel,
+  EvaluationMode,
+  EvaluationRecord,
+} from '../../shared/evaluation.ts'
 import { isEvaluationStale } from '../../core/evaluation/fingerprint.ts'
 import {
   resolveEvaluationTarget,
   resolveEvaluationTargetForRecord,
   type ResolvedEvaluationTarget,
 } from '../../core/evaluation/target.ts'
-import type { WorkbenchState } from '../../core/state/workbench.ts'
-import { ClientApiError, evaluatePrompt, formatClientApiError, loadHistory, type RpcConnection } from '../api.ts'
+import { currentEffectiveText, type WorkbenchState } from '../../core/state/workbench.ts'
+import {
+  buildCompareRequest,
+  ClientApiError,
+  evaluatePrompt,
+  formatClientApiError,
+  loadHistory,
+  runCompareStream,
+  type RpcConnection,
+} from '../api.ts'
 import type { Translate } from '../locales.ts'
 
 export type EvaluationTab = 'optimize' | 'evaluate' | 'compare'
@@ -52,9 +65,36 @@ function pickLatestForChain(records: readonly EvaluationRecord[], chainId: strin
   let latest: EvaluationRecord | null = null
   for (const record of records) {
     if (record.chainId !== chainId) continue
+    if (record.mode === 'compare') continue
     if (latest === null || record.createdAt >= latest.createdAt) latest = record
   }
   return latest
+}
+
+export type ComparePhase = 'idle' | 'running' | 'done' | 'error' | 'stopped'
+
+export type CompareSideStats = {
+  durationMs: number
+  ttftMs: number | null
+  usage: UsageSummary | null
+}
+
+export type CompareRunState = {
+  phase: ComparePhase
+  output: { original: string; current: string }
+  reasoning: { original: string; current: string }
+  stats: { original: CompareSideStats; current: CompareSideStats }
+}
+
+const EMPTY_COMPARE_STATS: CompareSideStats = { durationMs: 0, ttftMs: null, usage: null }
+
+function emptyCompareState(): CompareRunState {
+  return {
+    phase: 'idle',
+    output: { original: '', current: '' },
+    reasoning: { original: '', current: '' },
+    stats: { original: { ...EMPTY_COMPARE_STATS }, current: { ...EMPTY_COMPARE_STATS } },
+  }
 }
 
 const ERROR_KEYS: Partial<Record<PromptErrorCode, string>> = {
@@ -89,9 +129,21 @@ export function useEvaluation({
 }: UseEvaluationArgs) {
   const [tab, setTab] = useState<EvaluationTab>('optimize')
   const [evalMode, setEvalMode] = useState<EvaluationMode>('prompt-only')
+  const [level, setLevel] = useState<EvaluationLevel>('standard')
   const [judge, setJudgeState] = useState<JudgePreference>(() => readJudgePreference())
   const [testInput, setTestInput] = useState('')
   const [modelOutput, setModelOutput] = useState('')
+  const [compareTestInput, setCompareTestInput] = useState('')
+  const [rightOverride, setRightOverrideState] = useState(false)
+  const [rightSelection, setRightSelectionState] = useState<CompareSideSelection>({})
+  const [compare, setCompare] = useState<CompareRunState>(() => emptyCompareState())
+  const [compareError, setCompareError] = useState<string | null>(null)
+  const lastCompareInputRef = useRef<{
+    originalPrompt: string
+    originalOutput: string
+    currentOutput: string
+    testInput: string
+  } | null>(null)
   const [evaluation, setEvaluation] = useState<EvaluationRecord | null>(null)
   const [evaluating, setEvaluating] = useState(false)
   const [evalError, setEvalError] = useState<string | null>(null)
@@ -107,6 +159,15 @@ export function useEvaluation({
   judgeRef.current = judge
   const evalModeRef = useRef(evalMode)
   evalModeRef.current = evalMode
+  const levelRef = useRef(level)
+  levelRef.current = level
+  const compareTestInputRef = useRef(compareTestInput)
+  compareTestInputRef.current = compareTestInput
+  const rightOverrideRef = useRef(rightOverride)
+  rightOverrideRef.current = rightOverride
+  const rightSelectionRef = useRef(rightSelection)
+  rightSelectionRef.current = rightSelection
+  const compareAbortRef = useRef<AbortController | null>(null)
   const testInputRef = useRef(testInput)
   testInputRef.current = testInput
   const modelOutputRef = useRef(modelOutput)
@@ -117,6 +178,14 @@ export function useEvaluation({
   const setJudge = useCallback((next: JudgePreference): void => {
     writeJudgePreference(next)
     setJudgeState(next)
+  }, [])
+
+  const setRightOverride = useCallback((next: boolean): void => {
+    setRightOverrideState(next)
+  }, [])
+
+  const setRightSelection = useCallback((next: CompareSideSelection): void => {
+    setRightSelectionState(next)
   }, [])
 
   const target: ResolvedEvaluationTarget = resolveEvaluationTarget(state)
@@ -135,6 +204,8 @@ export function useEvaluation({
       mountedRef.current = false
       abortRef.current?.abort()
       abortRef.current = null
+      compareAbortRef.current?.abort()
+      compareAbortRef.current = null
     }
   }, [])
 
@@ -186,8 +257,112 @@ export function useEvaluation({
     setEvaluating(false)
   }, [])
 
+  const stopCompare = useCallback((): void => {
+    const controller = compareAbortRef.current
+    compareAbortRef.current = null
+    controller?.abort()
+    setCompare((current) => ({ ...current, phase: 'stopped' }))
+  }, [])
+
+  const runCompare = useCallback(async (): Promise<void> => {
+    if (compareAbortRef.current) return
+    const current = stateRef.current
+    const test = compareTestInputRef.current
+    setCompareError(null)
+    if (test.trim().length === 0) {
+      setCompareError(tRef.current('evalErrorNeedCompareInput'))
+      return
+    }
+    const originalPrompt = current.chain?.originalPrompt ?? current.input
+    const currentPrompt = current.chain ? currentEffectiveText(current) : current.input
+    if (originalPrompt.trim().length === 0 || currentPrompt.trim().length === 0) {
+      setCompareError(tRef.current('evalErrorEmpty'))
+      return
+    }
+    const left: CompareSideSelection | undefined =
+      current.provider && current.model
+        ? { provider: current.provider, model: current.model, reasoningEffort: current.reasoningEffort }
+        : undefined
+    const request = buildCompareRequest({
+      language: languageRef.current,
+      testInput: test,
+      originalPrompt,
+      currentPrompt,
+      variables: current.variables,
+      left,
+      right: rightOverrideRef.current ? rightSelectionRef.current : undefined,
+      rightOverride: rightOverrideRef.current,
+    })
+    const controller = new AbortController()
+    compareAbortRef.current = controller
+    setCompare({ ...emptyCompareState(), phase: 'running' })
+    const patchSide = (side: 'original' | 'current', updater: (value: CompareSideStats) => CompareSideStats): void => {
+      setCompare((prev) => ({ ...prev, stats: { ...prev.stats, [side]: updater(prev.stats[side]) } }))
+    }
+    try {
+      const outcome = await runCompareStream(request, {
+        signal: controller.signal,
+        onEvent: (event) => {
+          if (!mountedRef.current || compareAbortRef.current !== controller) return
+          switch (event.type) {
+            case 'delta':
+              setCompare((prev) => ({
+                ...prev,
+                output: { ...prev.output, [event.side]: prev.output[event.side] + event.text },
+              }))
+              break
+            case 'reasoning':
+              setCompare((prev) => ({
+                ...prev,
+                reasoning: { ...prev.reasoning, [event.side]: prev.reasoning[event.side] + event.text },
+              }))
+              break
+            case 'usage':
+              patchSide(event.side, (value) => ({ ...value, usage: event.usage }))
+              break
+            case 'done':
+              setCompare((prev) => ({
+                ...prev,
+                phase: event.stopped ? 'stopped' : 'done',
+                stats: {
+                  ...prev.stats,
+                  [event.side]: {
+                    durationMs: event.durationMs,
+                    ttftMs: event.ttftMs,
+                    usage: event.usage ?? prev.stats[event.side].usage,
+                  },
+                },
+              }))
+              break
+            case 'error':
+              setCompare((prev) => ({ ...prev, phase: 'error' }))
+              setCompareError(tRef.current((ERROR_KEYS[event.code] ?? 'evalErrorProvider') as Parameters<Translate>[0]))
+              break
+            default:
+              break
+          }
+        },
+      })
+      if (!mountedRef.current || compareAbortRef.current !== controller) return
+      if (outcome.status === 'error') {
+        setCompare((prev) => ({ ...prev, phase: 'error' }))
+        setCompareError(tRef.current((ERROR_KEYS[outcome.code] ?? 'evalErrorProvider') as Parameters<Translate>[0]))
+      } else if (outcome.status === 'stopped') {
+        setCompare((prev) => ({ ...prev, phase: 'stopped' }))
+      }
+    } finally {
+      if (compareAbortRef.current === controller) compareAbortRef.current = null
+      if (mountedRef.current) setCompare((prev) => (prev.phase === 'running' ? { ...prev, phase: 'done' } : prev))
+    }
+  }, [])
+
   const runEvaluation = useCallback(
-    async (options?: { mode?: EvaluationMode; switchTab?: boolean }): Promise<void> => {
+    async (options?: {
+      mode?: EvaluationMode
+      switchTab?: boolean
+      retryEvaluationId?: string
+      compare?: { originalPrompt: string; originalOutput: string; currentOutput: string; testInput: string }
+    }): Promise<void> => {
       if (options?.switchTab) setTab('evaluate')
       if (abortRef.current) return
       const mode = options?.mode ?? evalModeRef.current
@@ -205,15 +380,39 @@ export function useEvaluation({
         setEvalError(tRef.current('evalErrorNeedResult'))
         return
       }
+      const compareInput =
+        options?.compare ??
+        (mode === 'compare' && options?.retryEvaluationId ? (lastCompareInputRef.current ?? undefined) : undefined)
+      if (compareInput) lastCompareInputRef.current = compareInput
+      if (
+        mode === 'compare' &&
+        (!compareInput ||
+          compareInput.testInput.trim().length === 0 ||
+          compareInput.originalOutput.trim().length === 0 ||
+          compareInput.currentOutput.trim().length === 0)
+      ) {
+        setEvalError(tRef.current('evalErrorNeedCompare'))
+        return
+      }
       const preference = judgeRef.current
       const payload: EvaluatePromptPayload = {
         language: languageRef.current,
         mode,
         prompt: resolved.text,
+        level: levelRef.current,
+        ...(options?.retryEvaluationId ? { retryEvaluationId: options.retryEvaluationId } : {}),
         ...(resolved.target === 'input' ? {} : { target: resolved.target }),
         ...(resolved.chainId ? { chainId: resolved.chainId } : {}),
         ...(resolved.versionId ? { versionId: resolved.versionId } : {}),
         ...(mode === 'result' ? { testInput: test, modelOutput: output } : {}),
+        ...(mode === 'compare' && compareInput
+          ? {
+              originalPrompt: compareInput.originalPrompt,
+              originalOutput: compareInput.originalOutput,
+              modelOutput: compareInput.currentOutput,
+              testInput: compareInput.testInput,
+            }
+          : {}),
       }
       const mainProvider = current.provider
       const mainModel = current.model
@@ -263,6 +462,22 @@ export function useEvaluation({
     [connection, notify, waitForPendingSaves],
   )
 
+  const sendCompare = useCallback(async (): Promise<void> => {
+    const current = stateRef.current
+    const originalPrompt = current.chain?.originalPrompt ?? current.input
+    setCompareError(null)
+    await runEvaluation({
+      mode: 'compare',
+      switchTab: true,
+      compare: {
+        originalPrompt,
+        originalOutput: compare.output.original,
+        currentOutput: compare.output.current,
+        testInput: compareTestInputRef.current,
+      },
+    })
+  }, [runEvaluation, compare.output.original, compare.output.current])
+
   const mainSelection = { provider: state.provider, model: state.model, reasoningEffort: state.reasoningEffort }
 
   return {
@@ -270,6 +485,8 @@ export function useEvaluation({
     setTab,
     evalMode,
     setEvalMode,
+    level,
+    setLevel,
     judge,
     setJudge,
     mainSelection,
@@ -278,6 +495,17 @@ export function useEvaluation({
     setTestInput,
     modelOutput,
     setModelOutput,
+    compareTestInput,
+    setCompareTestInput,
+    rightOverride,
+    setRightOverride,
+    rightSelection,
+    setRightSelection,
+    compare,
+    compareError,
+    runCompare,
+    stopCompare,
+    sendCompare,
     evaluation,
     evaluationTarget,
     evaluating,

@@ -14,7 +14,8 @@ import {
   mockProviderPatch,
   startMockOpenAi,
 } from './lib/capture-mock.mjs'
-import { redact, sleep, waitForValue, withIsolatedHost } from './lib/host-session.mjs'
+import { domDiagnostics, redact, sleep, waitForValue as waitValue, withIsolatedHost } from './lib/host-session.mjs'
+import { assertScreenshotManifest } from './lib/screenshot-manifest.mjs'
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const outDir = join(repository, 'docs', 'evidence')
@@ -63,6 +64,15 @@ function mockContent(messagesText) {
 }
 
 const scriptErrors = []
+const DIAGNOSTIC_SELECTORS = [
+  '[data-testid="model-trigger"]',
+  '[data-testid="model-menu"]',
+  '[data-testid="model-row-models"]',
+  '[data-testid="model-item"]',
+  '.po-modeltrigger',
+  '.po-modelmenu',
+  '.po-modelitem',
+]
 const mock = await startMockOpenAi({ scriptErrors, contentFor: (messagesText) => mockContent(messagesText) })
 const providerPatch = mockProviderPatch(mock.port)
 
@@ -85,6 +95,10 @@ try {
       configureProfile: mockProfileConfigurator(providerPatch),
     },
     async (session) => {
+      const waitForValue = (read, accept, label, timeout = 30000) =>
+        waitValue(read, accept, label, timeout, () =>
+          session.evaluate(domDiagnostics(DIAGNOSTIC_SELECTORS, String(read).slice(0, 400))),
+        )
       const writeReport = createEvidenceWriter({
         repository,
         session,
@@ -101,26 +115,25 @@ try {
         const { capture: captureShot } = await createCapture({ session, outDir, screenshots })
 
         // 主模型切到 Mock Judge，保证优化/重写流式请求走本地 mock 端点。
-        await session.evaluate(`document.querySelector('.po-modeltrigger').click()`)
+        await session.evaluate(`document.querySelector('[data-testid="model-trigger"]').click()`)
         await waitForValue(
-          () => session.evaluate(`Boolean(document.querySelector('.po-modelmenu'))`),
+          () => session.evaluate(`Boolean(document.querySelector('[data-testid="model-menu"]'))`),
           Boolean,
           '模型菜单',
         )
         await sleep(200)
-        await session.evaluate(`document.querySelector('.po-modelrow').click()`)
+        await session.evaluate(`document.querySelector('[data-testid="model-row-models"]').click()`)
         await waitForValue(
           () =>
             session.evaluate(
-              `[...document.querySelectorAll('.po-modelitem')].some((el) => el.textContent.includes('Mock Judge'))`,
+              `Boolean(document.querySelector('[data-testid="model-item"][data-model-key="mock:mock-judge"]'))`,
             ),
           Boolean,
           '模型列表',
         )
-        await session.evaluate(`(() => {
-          const item = [...document.querySelectorAll('.po-modelitem')].find((el) => el.textContent.includes('Mock Judge'))
-          item.click()
-        })()`)
+        await session.evaluate(
+          `document.querySelector('[data-testid="model-item"][data-model-key="mock:mock-judge"]').click()`,
+        )
         await sleep(300)
         const text = (selector) =>
           session.evaluate(`document.querySelector(${JSON.stringify(selector)})?.textContent ?? ''`)
@@ -138,7 +151,7 @@ try {
         await sleep(200)
         const modelValue = await session.evaluate(`(() => {
           const select = document.querySelector('[data-testid="eval-judge-model"]')
-          const option = [...select.options].find((item) => item.textContent.includes('Mock Judge'))
+          const option = [...select.options].find((item) => item.value.includes('mock-judge'))
           if (!option) throw new Error('模型列表无 Mock Judge')
           return option.value
         })()`)
@@ -312,6 +325,7 @@ try {
         )
         await captureShot('patch-skip-toast-1280.png', { width: 1280, height: 900 })
 
+        assertScreenshotManifest('patch-rewrite-full.json', screenshots)
         const report = await writeReport()
         if (report.consoleErrorCount > 0 || report.horizontalOverflow390.length > 0 || scriptErrors.length > 0) {
           exitCode = 1

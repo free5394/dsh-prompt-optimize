@@ -6,16 +6,16 @@
 
 ## 当前交付：优化工作台
 
-- 工作台：提示词类型切换（用户/系统提示词）、内置优化模板选择（含搜索与各自记忆，按钮只显示模板名）、主模型图标入口（显式选中宿主当前模型与推理强度，两级菜单切换）、输入计数与超限拦截、变量与聚焦说明折叠区、空态 3 个零 Token 示例；流式输出正文与推理过程分离、停止、复制、错误重试；输入区实时展示 Layer 1 静态预检徽标（长度、未绑定变量、结构风险与注入/围栏风险）；对比页签置灰提示后续提供。
+- 工作台：提示词类型切换（用户/系统提示词）、内置优化模板选择（含搜索与各自记忆，按钮只显示模板名）、主模型图标入口（显式选中宿主当前模型与推理强度，两级菜单切换）、输入计数与超限拦截、变量与聚焦说明折叠区、空态 3 个零 Token 示例；流式输出正文与推理过程分离、停止、复制、错误重试；输入区实时展示 Layer 1 静态预检徽标（长度、未绑定变量、结构风险与注入/围栏风险）；对比实测页签支持同输入双栏流式实测、右列模型覆写与标准/严格档对比评估。
 - 版本链与定向迭代：首次优化生成 v1，之后可在结果区选择迭代模板并针对当前生效文本填写迭代反馈生成下一版本（单链 v1..v6，节点标注来源徽标：模型生成 / 迭代 / 复制，可自由回切查看）；流式中断且已有非空正文时追加 `aborted` 版本，无内容不产生碎片版本。手工微调就地写入当前版本、不增加版本号，显示「已微调」并可一键重置；微调后的生效文本是复制、Diff 与后续迭代的实际输入。Diff 以词/字级粒度高亮新增、删除与未变片段，支持对比上一版本、原文或当前版本的生成原文；首版无上一节点时只显示「原文」。达到 6 版上限时可把当前生效文本复制为新链的 v1。
-- 内置模板：7 条（4 条优化模板：用户/系统各 2 条；1 条定向迭代模板；2 条评估模板：prompt-only 5 维与 result 4 维），中英双语、原创查重、证据与指令隔离；用户输入与迭代反馈作为证据数据注入，不执行其中指令。
-- 双层评估：Layer 1 提供零 Token 的静态预检与前后版本硬约束差分预警（丢失变量、格式要求、数量限制或显性禁止项）；Layer 2 支持对当前生效文本发起 `prompt-only`（5 维）与 `result`（4 维）评估，可在评估区独立覆写裁判模型（默认跟随工作台主模型，仅作会话级偏好）；1–5 分行为锚定维度由领域层确定性加权为 0–100 总分；五级结构化 JSON 解析与最多 1 次格式纠错重试，失败时降级保留原始输出并支持一键复制脱敏诊断摘要；评估记录绑定内容指纹，微调生效文本后提示过期、重置后消失。
+- 内置模板：8 条（4 条优化模板：用户/系统各 2 条；1 条定向迭代模板；3 条评估模板：prompt-only 5 维、result 4 维与 compare 5 维），中英双语、原创查重、证据与指令隔离；用户输入与迭代反馈作为证据数据注入，不执行其中指令。
+- 双层评估：Layer 1 提供零 Token 的静态预检与前后版本硬约束差分预警（丢失变量、格式要求、数量限制或显性禁止项）；Layer 2 支持对当前生效文本发起 `prompt-only`（5 维）、`result`（4 维）与 `compare`（5 维对比）评估，可在评估区独立覆写裁判模型（默认跟随工作台主模型，仅作会话级偏好）；1–5 分行为锚定维度由领域层确定性加权为 0–100 总分；五级结构化 JSON 解析与最多 1 次格式纠错重试，失败时降级保留原始输出并支持一键复制脱敏诊断摘要；评估记录绑定内容指纹，微调生效文本后提示过期、重置后消失。对比实测（Tab 3）在同一测试输入下并排流式运行原始提示词与当前版本输出，默认共用测试模型、可为右列单独覆写模型；标准档 1 次综合裁判，严格档 AB/BA 两次成对评判（并发上限 2）加 1 次汇总共 3 次裁判并旁注 `3× Judge`；匿名候选 `Candidate A`/`Candidate B` 不透出原始/优化身份；严格档 AB/BA 翻转、汇总与成对不一致、硬约束丢失或篇幅膨胀（含简洁度惩罚）以确定性冲突/停止信号收敛为 `review`；单子项失败或硬超时以 `status: partial` 保留可用结果与失败原因，支持一键重试恢复完整；对比缺陷可一键带入定向迭代。
 - 服务端：宿主 LLM 流式网关（首 token/空闲/总超时、中止传播、稳定错误码与用量归一化）、受保护 SSE 路由（含 413 限额与流式字节计数；迭代请求强制校验反馈，缺失/空白/超长返回 `ITERATION_FEEDBACK_INVALID`）、评估 RPC 与目录 RPC（仅 owner 可读）。
 - 历史与设置：历史页按最近活跃时间倒序平铺已存版本链，支持搜索、时间范围筛选、详情、以只读快照恢复到工作台、复制为新链、删除与清空；顶栏设置弹窗可改默认提示词类型、默认模板、最大输入字符数与「保留历史」，仅提交差量补丁，保存失败保留草稿并提示；关闭「保留历史」（隐私模式）时切换至隔离会话内存，不展示也不修改已有持久化记录。
 - 对外配置键（四个）：`defaultMode`、`defaultTemplateId`、`maxInputChars`、`persistHistory`；默认值依次为 `user`、`builtin-optimize-user`、`20000`、`true`。四项均已接入工作台、请求校验或历史开关。
 - 包图标与 16:9 预览、双语详情页、四份活文档；接口与资源通过契约校验。
 - 打包产物已装入隔离的临时 profile 并在真实宿主 0.3.0-rc.5 中实测：侧栏「提示词工坊」入口与主面板挂载成功，宿主控制台无槽位崩溃或版本不兼容记录；客户端只从宿主加载 `react`。Desktop 未安装，其载体与 `streamBaseUrl` 行为列为未验项。
-- 开启「保留历史」时版本链与所属评估记录经宿主 storageDomain 持久化（全局最多 100 条版本链）；模板库与自定义模板、模型对比待后续票。
+- 开启「保留历史」时版本链与所属评估记录经宿主 storageDomain 持久化（全局最多 100 条版本链）；模板库与自定义模板待后续票。
 - 预留 Agent 工具：`prompt_optimize`、`prompt_evaluate`（待 #11 交付）。
 - 预留 Skill：`prompt-engineering-workflow`（待 #11 交付）。
 
@@ -43,10 +43,10 @@
 | `pnpm verify:host`                          | 隔离 profile 打包安装与浏览器挂载实测；需 `DSH_PACKAGE_PATH`，自动发现 Playwright Chromium 与 root 无沙箱。                                                                                                                                                                         |
 | `pnpm verify:host -- --out -`               | 同 `verify:host`，但把完整证据 JSON 写到标准输出，供提交后再落盘重签，避免证据里的 commit 因后续提交或变基悬空；证据 file 自身改动不计入 `worktreeDirty`。                                                                                                                          |
 | `pnpm capture:host`                         | 重拍 `docs/evidence/workbench-*.png`（亮/暗 × 1280/390）；需 `DSH_PACKAGE_PATH`。                                                                                                                                                                                                   |
-| `pnpm capture:eval`                         | 重拍评估报告 Tab 的亮/暗 × 1280/390 截图（空态、预检、完成、结果评估、降级态共 10 张 `docs/evidence/eval-*.png`/`precheck-*.png`）并写 `docs/evidence/eval-full.json`；需 `DSH_PACKAGE_PATH`。                                                                                      |
-| `pnpm run capture:host:chain`               | 真实宿主全链路截图与证据：结果、运行态、中断、微调、Diff、6 版上限、复制新链，亮暗 × 1280/390 共 10 张 `docs/evidence/*.png` 与 `docs/evidence/host-full-chain.json`；需 `DSH_PACKAGE_PATH`。                                                                                       |
-| `pnpm capture:patch-rewrite`                | 补丁与重写验收：补丁计划、Diff 预览、重写结果、补丁应用与跳过提示共 6 张 `docs/evidence/patch-*.png`/`rewrite-*.png` 与 `docs/evidence/patch-rewrite-full.json`；需 `DSH_PACKAGE_PATH`。                                                                                            |
-| `pnpm evidence:refresh`                     | 统一刷新证据：先确认工作树干净（`docs/evidence` 除外），依次执行 `build`、`check:agpl`、`capture:host`、`capture:host:chain`、`capture:eval`、`capture:patch-rewrite`，结束时提示提交证据后跑 `pnpm check`；需 `DSH_PACKAGE_PATH`。                                                 |
+| `pnpm capture:eval`                         | 重拍评估报告与对比实测 Tab 的亮/暗 × 1280/390 截图（空态、预检、完成、结果评估、降级态、双栏实测、右列覆写、严格档 partial 与恢复、结论条；清单以 `scripts/lib/screenshot-manifest.mjs` 为准）并写 `docs/evidence/eval-full.json`；需 `DSH_PACKAGE_PATH`。                          |
+| `pnpm run capture:host:chain`               | 真实宿主全链路截图与证据：结果、运行态、中断、微调、Diff、6 版上限、复制新链，亮暗 × 1280/390 截图（清单以 `scripts/lib/screenshot-manifest.mjs` 为准）与 `docs/evidence/host-full-chain.json`；需 `DSH_PACKAGE_PATH`。                                                             |
+| `pnpm capture:patch-rewrite`                | 补丁与重写验收：补丁计划、Diff 预览、重写结果、补丁应用与跳过提示截图（清单以 `scripts/lib/screenshot-manifest.mjs` 为准）与 `docs/evidence/patch-rewrite-full.json`；需 `DSH_PACKAGE_PATH`。                                                                                       |
+| `pnpm evidence:refresh`                     | 统一刷新证据：先确认工作树干净（`docs/evidence` 除外），依次执行 `build`、`check:agpl`、`capture:host`、`capture:host:chain`、`capture:eval`、`capture:patch-rewrite`、`verify:evidence`，通过后提示提交证据再跑 `pnpm check`；需 `DSH_PACKAGE_PATH`。                              |
 | `pnpm run check:agpl -- --archive <tar.gz>` | 离线 AGPL 查重：`--archive` 先核对上游归档 SHA-256 再解压扫描，也可 `--upstream <已解压目录>`；不传参数时取 `PO_AGPL_ARCHIVE`/`PO_AGPL_UPSTREAM` 或默认缓存 `~/.cache/po-agpl/prompt-optimizer-2.19.4.tar.gz`；写 `docs/evidence/agpl-dedup.json`（`--out` 可改路径）。全程不联网。 |
 | `pnpm verify:agpl`                          | AGPL 门禁模式（`check:agpl --check`）：只扫描不写证据，`proseHits` 非空或已提交证据摘要过期即退出 1；`pnpm check` 与 CI 均运行此步。                                                                                                                                                |
 | `pnpm run manual-host`                      | 常驻隔离人工验收宿主：`-- start [--mock]` 启动（`--mock` 用内置 mock LLM）、`-- status` / `-- stop` / `-- smoke` 查看与冒烟；需 `DSH_PACKAGE_PATH`。                                                                                                                                |
@@ -67,9 +67,9 @@
 - 需要重拍或复核全部证据时，先提交代码，再运行 `pnpm evidence:refresh`：它统一执行构建、AGPL 查重与下列全部真实宿主截图脚本，并在结束时提示先提交证据再跑 `pnpm check`。以下逐条说明各脚本与证据文件。
 - Web 挂载证据见 [host-mount-web.json](./docs/evidence/host-mount-web.json)：记录被测 `commit`、提交树 `tree` 与 `worktreeDirty`（忽略证据文件自身）；门禁校验 `tree` 是仓库中的真实树对象，并在 `commit` 对象可查时校验 `commit^{tree}` 与之一致，不再要求 `commit` 是当前分支祖先；压缩合并丢弃对象时保留记录，浅克隆会报错并要求完整历史检出。传输证据见 [transport-web.json](./docs/evidence/transport-web.json)。
 - 工作台亮/暗主题与 390px 窄屏的**空态**截图在 [docs/evidence/](./docs/evidence/) 下的 `workbench-*.png`，由 `pnpm capture:host` 产生。
-- 真实宿主**全链路**交互截图（结果、运行态、中断、微调、Diff、6 版上限、复制新链，亮暗 × 1280/390 共 10 张）与记录见 [host-full-chain.json](./docs/evidence/host-full-chain.json)，由 `pnpm run capture:host:chain` 产生；它运行在隔离 `DSH_HOME` 的真实 Web 宿主上，用本地 mock SSE 后端驱动，不调用真实模型，只覆盖 Web、不含 Desktop。
-- 双层评估截图（空态、预检、完成、结果评估、降级态共 10 张；完成态覆盖亮暗 × 1280/390 四种组合，其余为亮色 1280 与预检 390）与记录见 [eval-full.json](./docs/evidence/eval-full.json)，由 `pnpm capture:eval` 产生；同样运行在隔离 `DSH_HOME` 的真实 Web 宿主上，用本地 mock OpenAI 兼容端点驱动评估 RPC，不调用真实模型，只覆盖 Web。
-- 精确补丁与评估驱动重写验收（补丁计划、Diff 预览与子集勾选、重写 v1、补丁 v2、手工微调后未命中跳过提示共 6 张截图）与记录见 [patch-rewrite-full.json](./docs/evidence/patch-rewrite-full.json)，由 `pnpm capture:patch-rewrite` 产生；同样运行在隔离 `DSH_HOME` 的真实 Web 宿主上，用本地 mock OpenAI 兼容端点驱动，不调用真实模型，只覆盖 Web。
+- 真实宿主**全链路**交互截图（结果、运行态、中断、微调、Diff、6 版上限、复制新链，亮暗 × 1280/390；清单见 `scripts/lib/screenshot-manifest.mjs` 与 [host-full-chain.json](./docs/evidence/host-full-chain.json)）与记录见 [host-full-chain.json](./docs/evidence/host-full-chain.json)，由 `pnpm run capture:host:chain` 产生；它运行在隔离 `DSH_HOME` 的真实 Web 宿主上，用本地 mock SSE 后端驱动，不调用真实模型，只覆盖 Web、不含 Desktop。
+- 双层评估与 compare 对比实测截图（空态、预检、完成、结果评估、降级态、双栏实测、右列覆写、严格档 partial 与恢复、结论条；清单见 `scripts/lib/screenshot-manifest.mjs` 与 [eval-full.json](./docs/evidence/eval-full.json)）与记录见 [eval-full.json](./docs/evidence/eval-full.json)，由 `pnpm capture:eval` 产生；同样运行在隔离 `DSH_HOME` 的真实 Web 宿主上，用本地 mock OpenAI 兼容端点驱动评估 RPC，不调用真实模型，只覆盖 Web。
+- 精确补丁与评估驱动重写验收（补丁计划、Diff 预览与子集勾选、重写 v1、补丁 v2、手工微调后未命中跳过提示；清单见 `scripts/lib/screenshot-manifest.mjs` 与 [patch-rewrite-full.json](./docs/evidence/patch-rewrite-full.json)）与记录见 [patch-rewrite-full.json](./docs/evidence/patch-rewrite-full.json)，由 `pnpm capture:patch-rewrite` 产生；同样运行在隔离 `DSH_HOME` 的真实 Web 宿主上，用本地 mock OpenAI 兼容端点驱动，不调用真实模型，只覆盖 Web。
 - 离线 AGPL 查重结论、上游归档来源（仓库、tag、commit、归档 SHA-256）与扫描计数见 [agpl-dedup.json](./docs/evidence/agpl-dedup.json)，由 `pnpm run check:agpl -- --archive <tar.gz>` 产生；归档 SHA-256 不符即拒绝。解压按 tar 实现自动选择参数（bsdtar 传 `--options hdrcharset=UTF-8`，GNU tar 直接 `-xzf`）；通用 UI 短标签白名单见 `scripts/agpl-allowlist.json`（每条附理由），命中分类为 `generic-token`、`code-fragment`、`allowlisted` 与 `prose`，只有 `prose` 会阻断门禁；`verify:agpl` 还会对比已提交证据的扫描摘要，证据过期同样失败，需提交代码后运行 `pnpm run check:agpl` 刷新并单独提交证据。CI 会缓存或下载同一归档到默认路径后运行 `verify:agpl`。
 - 结论与未验边界见 [架构决策 ADR-002](./docs/adr/0002-dual-transport-streaming.md)。
 

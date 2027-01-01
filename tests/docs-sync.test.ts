@@ -166,6 +166,10 @@ async function fixture(): Promise<string> {
   )
   await cp(path.join(root, 'scripts/build-styles.mjs'), path.join(directory, 'scripts/build-styles.mjs'))
   await cp(path.join(root, 'scripts/capture-eval.mjs'), path.join(directory, 'scripts/capture-eval.mjs'))
+  await cp(
+    path.join(root, 'scripts/lib/screenshot-manifest.mjs'),
+    path.join(directory, 'scripts/lib/screenshot-manifest.mjs'),
+  )
   await cp(path.join(root, 'scripts/agpl-allowlist.json'), path.join(directory, 'scripts/agpl-allowlist.json'))
   await cp(path.join(root, 'docs/preview.svg'), path.join(directory, 'docs/preview.svg'))
   return directory

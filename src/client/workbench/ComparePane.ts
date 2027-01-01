@@ -1,0 +1,345 @@
+import { createElement as h, type ReactNode } from 'react'
+import type { CatalogModel, CompareSideSelection } from '../../shared/contract.ts'
+import type { CompareVerdict, EvaluationLevel, EvaluationRecord } from '../../shared/evaluation.ts'
+import type { Translate } from '../locales.ts'
+import { Banner, Button, SegmentedControl } from '../primitives/index.ts'
+import type { CompareRunState } from './useEvaluation.ts'
+
+export type ComparePaneProps = {
+  t: Translate
+  language: 'zh' | 'en'
+  level: EvaluationLevel
+  onLevelChange: (level: EvaluationLevel) => void
+  models: readonly CatalogModel[]
+  mainSelection: { provider: string; model: string; reasoningEffort: string | null }
+  readonly: boolean
+  chainAtCap: boolean
+  nextVersionNumber: number
+  testInput: string
+  onTestInputChange: (value: string) => void
+  rightOverride: boolean
+  onRightOverrideChange: (value: boolean) => void
+  rightSelection: CompareSideSelection
+  onRightSelectionChange: (selection: CompareSideSelection) => void
+  compare: CompareRunState
+  error: string | null
+  evaluation: EvaluationRecord | null
+  onRun: () => void
+  onStop: () => void
+  onSend: () => void
+  onBringDefect: (text: string) => void
+}
+
+function modelKey(provider: string, model: string): string {
+  return `${provider}\u0000${model}`
+}
+
+function sideLabel(stats: CompareRunState['stats']['original']): string {
+  const seconds = (stats.durationMs / 1000).toFixed(1)
+  const tokens = stats.usage ? `${stats.usage.totalTokens.toLocaleString('en-US')}` : '—'
+  return `${seconds}s · ${tokens}`
+}
+
+function partialNotice(t: Translate, evaluation: EvaluationRecord | null): string | null {
+  if (evaluation?.mode !== 'compare' || evaluation.status !== 'partial') return null
+  const failed = evaluation.failedItems ?? []
+  const names = failed.map((item) => t(('compareItem-' + item.item) as Parameters<Translate>[0]))
+  return t('evalPartialBannerCompare', { count: failed.length, items: names.join('、') })
+}
+
+/** Tab 3：同输入双栏实测 + compare 评估报告（对齐冻结原型 compare / compare-override / evaluate-partial）。 */
+export function ComparePane(props: ComparePaneProps): ReactNode {
+  const { t, models, mainSelection, compare, evaluation } = props
+  const running = compare.phase === 'running'
+  const ran =
+    compare.phase === 'done' ||
+    compare.phase === 'stopped' ||
+    compare.output.original.length > 0 ||
+    compare.output.current.length > 0
+  const hasBothOutputs = compare.output.original.trim().length > 0 && compare.output.current.trim().length > 0
+  const verdict: CompareVerdict | null =
+    evaluation?.mode === 'compare' && evaluation.verdict ? evaluation.verdict : null
+  const partial = partialNotice(t, evaluation)
+  const rightOptions = models.filter(
+    (model) => modelKey(model.provider, model.model) !== modelKey(mainSelection.provider, mainSelection.model),
+  )
+
+  const children: ReactNode[] = []
+
+  if (props.readonly) {
+    children.push(
+      h(
+        'div',
+        { key: 'cmp-empty-hist', className: 'po-evalempty', 'data-testid': 'cmp-empty' },
+        h('p', { className: 'po-evalemptytitle' }, t('evalCompareEmptyTitle')),
+        h('p', { className: 'po-evalemptysub' }, t('evalCompareEmptySub')),
+      ),
+    )
+    return h('div', { className: 'po-evalpane', 'data-testid': 'compare-pane' }, children)
+  }
+
+  // 顶部控制条：测试模型、右列覆写、档位、说明。
+  children.push(
+    h(
+      'div',
+      { key: 'cmpbar', className: 'po-cmpbar', 'data-testid': 'cmp-bar' },
+      h('span', { className: 'po-evalfieldlabel' }, t('evalTestModel')),
+      h(
+        'select',
+        {
+          className: 'po-evalselect',
+          disabled: true,
+          'data-testid': 'cmp-test-model',
+          'aria-label': t('evalTestModel'),
+        },
+        h('option', { value: 'inherit' }, t('evalInheritMain')),
+      ),
+      h(
+        'label',
+        { className: 'po-cmptoggle' },
+        h('input', {
+          type: 'checkbox',
+          checked: props.rightOverride,
+          'data-testid': 'cmp-override-toggle',
+          onChange: (event: { target: { checked: boolean } }) => props.onRightOverrideChange(event.target.checked),
+        }),
+        t('evalOverrideRight'),
+      ),
+      h(
+        'select',
+        {
+          className: 'po-evalselect',
+          disabled: !props.rightOverride,
+          'data-testid': 'cmp-right-model',
+          'aria-label': t('evalRightModelAria'),
+          value:
+            props.rightOverride && props.rightSelection.provider && props.rightSelection.model
+              ? modelKey(props.rightSelection.provider, props.rightSelection.model)
+              : '',
+          onChange: (event: { target: { value: string } }) => {
+            const [provider = '', model = ''] = event.target.value.split('\u0000')
+            props.onRightSelectionChange({ provider, model, reasoningEffort: props.mainSelection.reasoningEffort })
+          },
+        },
+        h('option', { value: '' }, t('evalSameModel')),
+        rightOptions.map((model) =>
+          h(
+            'option',
+            { key: modelKey(model.provider, model.model), value: modelKey(model.provider, model.model) },
+            model.name,
+          ),
+        ),
+      ),
+      SegmentedControl<EvaluationLevel>({
+        label: t('evalLevelAria'),
+        value: props.level,
+        testId: 'cmp-level',
+        options: [
+          { value: 'standard', label: t('evalLevelStandard') },
+          { value: 'strict', label: t('evalLevelStrict') },
+        ],
+        onChange: props.onLevelChange,
+      }),
+      props.level === 'strict' ? h('span', { className: 'po-evalnote' }, t('evalLevelMult')) : null,
+      h('span', { className: 'po-evalnote' }, t('evalCompareNote')),
+    ),
+  )
+
+  // 同输入测试样本。
+  children.push(
+    h(
+      'div',
+      { key: 'cmpinput', className: 'po-cmpinput' },
+      h('label', { className: 'po-evalfieldlabel', htmlFor: 'cmp-input' }, t('evalCompareSample')),
+      h('textarea', {
+        id: 'cmp-input',
+        className: 'po-cmptextarea',
+        'data-testid': 'cmp-input',
+        'aria-label': t('evalCompareAria'),
+        placeholder: t('evalComparePlaceholder'),
+        value: props.testInput,
+        rows: 3,
+        onChange: (event: { target: { value: string } }) => props.onTestInputChange(event.target.value),
+      }),
+    ),
+  )
+
+  // 双栏输出。
+  const card = (side: 'original' | 'current'): ReactNode =>
+    h(
+      'article',
+      {
+        key: `cmp-card-${side}`,
+        className: side === 'current' ? 'po-cmpcard po-is-win' : 'po-cmpcard',
+        'data-testid': `cmp-card-${side}`,
+      },
+      h(
+        'h3',
+        { className: 'po-cmpcardhead' },
+        side === 'original' ? t('evalCompareOrigTitle') : t('evalCompareCurTitle'),
+        h(
+          'span',
+          { className: 'po-cmptag' },
+          side === 'original'
+            ? t('evalCompareOrigTag')
+            : t('evalCompareCurTag', { version: `v${Math.max(1, props.nextVersionNumber - 1)}` }),
+        ),
+      ),
+      h(
+        'p',
+        { className: 'po-cmpcardbody' },
+        compare.output[side].length > 0
+          ? compare.output[side]
+          : h('span', { className: 'po-cmpplaceholder' }, t('evalCompareOutputIdle')),
+      ),
+    )
+
+  children.push(
+    h('div', { key: 'cmpgrid', className: 'po-cmpgrid', 'data-testid': 'cmp-grid' }, card('original'), card('current')),
+  )
+
+  // 操作行。
+  children.push(
+    h(
+      'div',
+      { key: 'cmpacts', className: 'po-cmpacts' },
+      running
+        ? Button({ variant: 'default', testId: 'cmp-stop', onClick: props.onStop, children: t('evalStopCompare') })
+        : Button({
+            variant: 'primary',
+            testId: 'cmp-run',
+            disabled: props.testInput.trim().length === 0 || props.chainAtCap,
+            onClick: props.onRun,
+            children: t('evalRunCompare'),
+          }),
+      Button({
+        variant: 'soft',
+        testId: 'cmp-send',
+        disabled: running || !ran || !hasBothOutputs || props.chainAtCap,
+        onClick: props.onSend,
+        children: props.level === 'strict' ? t('evalSendCompareStrict') : t('evalSendCompareStd'),
+      }),
+    ),
+  )
+
+  if (props.error) {
+    children.push(
+      h(
+        'div',
+        { key: 'cmp-error' },
+        Banner({ tone: 'error', role: 'alert', testId: 'cmp-error', children: props.error }),
+      ),
+    )
+  }
+
+  if (partial) {
+    children.push(
+      h(
+        'div',
+        { key: 'cmp-partial' },
+        Banner({ tone: 'warn', role: 'status', testId: 'cmp-partial', children: partial }),
+      ),
+    )
+  }
+
+  if (verdict) {
+    const tail =
+      props.level === 'strict'
+        ? t('evalVerdictTailStrict', {
+            flip: verdict.conflictSignals.some((signal) => signal.id === 'order-flip')
+              ? t('evalVerdictFlipYes')
+              : t('evalVerdictFlipNo'),
+            confidence: t(('evalConfidence-' + verdict.confidence) as Parameters<Translate>[0]),
+            recommendation: verdict.stopRecommendation,
+          })
+        : t('evalVerdictTailStd', {
+            confidence: t(('evalConfidence-' + verdict.confidence) as Parameters<Translate>[0]),
+            recommendation: verdict.stopRecommendation,
+          })
+    children.push(
+      h(
+        'div',
+        { key: 'cmp-verdict', className: 'po-verdict', 'data-testid': 'cmp-verdict' },
+        h('strong', null, t(('evalVerdict-' + verdict.winner) as Parameters<Translate>[0])),
+        h('span', null, tail),
+        h('p', { className: 'po-verdictsummary' }, verdict.summary),
+      ),
+    )
+  }
+
+  // 实测缺陷：以评估建议作为可带入迭代的缺陷条目。
+  const defects = evaluation?.mode === 'compare' ? (evaluation.advice ?? []) : []
+  if (defects.length > 0) {
+    children.push(
+      h(
+        'div',
+        { key: 'cmp-defects', className: 'po-defects', 'data-testid': 'cmp-defects' },
+        h(
+          'div',
+          { className: 'po-defectshead' },
+          t('evalDefectsHead', { count: defects.length }),
+          Button({
+            variant: 'soft',
+            size: 'xs',
+            testId: 'cmp-bring-all',
+            disabled: props.chainAtCap,
+            onClick: () => props.onBringDefect(defects.join('\n')),
+            children: t('evalBringAll'),
+          }),
+        ),
+        h(
+          'ul',
+          { className: 'po-advicelist' },
+          defects.map((defect, index) =>
+            h(
+              'li',
+              { key: `defect-${index}` },
+              defect,
+              Button({
+                variant: 'ghost',
+                size: 'xs',
+                testId: `cmp-bring-defect-${index}`,
+                disabled: props.chainAtCap,
+                onClick: () => props.onBringDefect(defect),
+                children: t('evalBringOne'),
+              }),
+            ),
+          ),
+        ),
+      ),
+    )
+  }
+
+  // 页脚：并排展示两侧耗时与 Token，严格档旁注 3× Judge，覆写时标出右列模型。
+  const rightModel = props.rightOverride && props.rightSelection.model ? props.rightSelection.model : t('evalSameModel')
+  children.push(
+    h(
+      'div',
+      { key: 'cmpfoot', className: 'po-panefoot', 'data-testid': 'cmp-footer' },
+      h(
+        'span',
+        null,
+        ran
+          ? t('evalCmpFootRan', {
+              left: sideLabel(compare.stats.original),
+              right: sideLabel(compare.stats.current),
+              judge: props.level === 'strict' ? '3× Judge' : '1× Judge',
+            })
+          : t('evalCmpFootIdle'),
+      ),
+      h(
+        'span',
+        null,
+        compare.stats.original.ttftMs !== null || compare.stats.current.ttftMs !== null
+          ? t('evalTtft', {
+              left: ((compare.stats.original.ttftMs ?? 0) / 1000).toFixed(2),
+              right: ((compare.stats.current.ttftMs ?? 0) / 1000).toFixed(2),
+            })
+          : '',
+      ),
+      h('span', null, t('evalRightModelPrefix') + rightModel),
+    ),
+  )
+
+  return h('div', { className: 'po-evalpane', 'data-testid': 'compare-pane' }, children)
+}
