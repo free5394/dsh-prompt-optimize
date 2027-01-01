@@ -1409,6 +1409,82 @@ test('评估面板：rawOutput 为空但存在诊断摘要时仍渲染复制诊�
   assert.ok(html.includes('JSON_SCANNER_MISS'))
 })
 
+test('评估面板：compare 报告隐藏 eval-rewrite 并展示缺陷一键带入迭代，其他模式保留 eval-rewrite', () => {
+  const precheck = {
+    ok: true,
+    issues: [],
+    structure: { ok: true, unclosedFence: false, unclosedPlaceholder: false },
+    variables: { used: [], bound: [], unbound: [] },
+    injectRisks: [],
+    chars: 0,
+    maxChars: 20000,
+    overLimit: false,
+  }
+  const target = { text: '', target: 'input' as const, refLabel: 'input' }
+  const renderPane = (mode: 'result' | 'compare'): string => {
+    const evaluation: EvaluationRecord = {
+      id: 'eval-1',
+      chainId: 'eval-1',
+      createdAt: 1000,
+      mode,
+      status: 'complete',
+      score: 80,
+      dimensions: [],
+      advice: ['缺陷一', '缺陷二'],
+      rawOutput: '',
+      judge: { provider: 'deepseek', model: 'chat' },
+    }
+    return renderToStaticMarkup(
+      React.createElement(EvaluationPane, {
+        t: translateZh,
+        language: 'zh',
+        evalMode: mode,
+        onModeChange: noop,
+        level: 'standard',
+        onLevelChange: noop,
+        onRetryCompare: noop,
+        judge: { override: false, provider: '', model: '', reasoningEffort: null },
+        onJudgeChange: noop,
+        mainSelection: { provider: 'deepseek', model: 'chat', reasoningEffort: null },
+        models: [],
+        testInput: '',
+        onTestInputChange: noop,
+        modelOutput: '',
+        onModelOutputChange: noop,
+        evaluation,
+        evaluating: false,
+        error: null,
+        stale: false,
+        target,
+        evaluationTarget: target,
+        precheck,
+        onRun: noop,
+        onStop: noop,
+        onNotify: noop,
+        targetText: '',
+        targetVersionId: null,
+        nextVersionNumber: 2,
+        atCap: false,
+        readonly: false,
+        rewriting: false,
+        onApplyPatches: noop,
+        onRewrite: noop,
+        onBringDefect: noop,
+      }),
+    )
+  }
+  const compareHtml = renderPane('compare')
+  assert.ok(!compareHtml.includes('data-testid="eval-rewrite"'))
+  assert.ok(compareHtml.includes('data-testid="eval-compare-defects"'))
+  assert.ok(compareHtml.includes('data-testid="eval-bring-all"'))
+  assert.ok(compareHtml.includes('data-testid="eval-bring-defect-0"'))
+  assert.ok(compareHtml.includes('data-testid="eval-bring-defect-1"'))
+  assert.ok(compareHtml.includes('缺陷一'))
+  const resultHtml = renderPane('result')
+  assert.ok(resultHtml.includes('data-testid="eval-rewrite"'))
+  assert.ok(!resultHtml.includes('data-testid="eval-compare-defects"'))
+})
+
 test('对比实测偏好：会话级持久化并恢复测试模型、右列覆写与档位', () => {
   const store = new Map<string, string>()
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')

@@ -204,6 +204,10 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
   const nextVersionNumber = state.chain ? state.chain.versions.length + 1 : 1
   const evaluationAtCap = state.chain !== null && isChainAtCap(state)
   const rewriting = state.phase === 'running' && state.streamingKind === 'rewrite'
+  const bringDefectToIteration = (text: string): void => {
+    dispatch({ type: 'setIterationFeedback', feedback: text })
+    evaluation.setTab('optimize')
+  }
   const currentVersion = activeVersion(state)
   const constraintMissing =
     state.chain && currentVersion && !running
@@ -496,6 +500,7 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                     rewriting,
                     onApplyPatches: applyPatches,
                     onRewrite: startRewrite,
+                    onBringDefect: bringDefectToIteration,
                   }),
                   comparePane: h(ComparePane, {
                     t,
@@ -530,10 +535,7 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                     onSend: () => {
                       void evaluation.sendCompare()
                     },
-                    onBringDefect: (text) => {
-                      dispatch({ type: 'setIterationFeedback', feedback: text })
-                      evaluation.setTab('optimize')
-                    },
+                    onBringDefect: bringDefectToIteration,
                   }),
                 }),
               ),

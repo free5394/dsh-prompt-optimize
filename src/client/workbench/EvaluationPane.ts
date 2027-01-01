@@ -60,6 +60,8 @@ export type EvaluationPaneProps = {
   rewriting: boolean
   onApplyPatches: (versionId: string | null, text: string, patchIds: string[]) => void
   onRewrite: (context: RewriteEvaluationContext) => void
+  /** 对比实测缺陷一键带入迭代反馈（compare 报告不提供评估重写入口）。 */
+  onBringDefect?: (text: string) => void
 }
 
 const SKIP_REASON_KEYS: Record<PatchSkipReason, MessageKey> = {
@@ -164,6 +166,7 @@ export function EvaluationPane({
   rewriting,
   onApplyPatches,
   onRewrite,
+  onBringDefect,
 }: EvaluationPaneProps): ReactNode {
   const [elapsedMs, setElapsedMs] = useState(0)
   const [selection, setSelection] = useState<PatchSelection>({ evalId: null, ids: [], previewOpen: false })
@@ -578,6 +581,48 @@ export function EvaluationPane({
       ),
     )
 
+    // 对比实测报告：按 Q1 不提供「基于评估结果定向重写」，改为把实测缺陷一键带入迭代反馈。
+    if (recordMode === 'compare' && advice.length > 0 && onBringDefect) {
+      children.push(
+        h(
+          'div',
+          { key: 'compare-defects', className: 'po-defects', 'data-testid': 'eval-compare-defects' },
+          h(
+            'div',
+            { className: 'po-defectshead' },
+            t('evalDefectsHead', { count: advice.length }),
+            Button({
+              variant: 'soft',
+              size: 'xs',
+              testId: 'eval-bring-all',
+              disabled: atCap || busy,
+              onClick: () => onBringDefect(advice.join('\n')),
+              children: t('evalBringAll'),
+            }),
+          ),
+          h(
+            'ul',
+            { className: 'po-advicelist' },
+            advice.map((defect, index) =>
+              h(
+                'li',
+                { key: `defect-${index}` },
+                defect,
+                Button({
+                  variant: 'ghost',
+                  size: 'xs',
+                  testId: `eval-bring-defect-${index}`,
+                  disabled: atCap || busy,
+                  onClick: () => onBringDefect(defect),
+                  children: t('evalBringOne'),
+                }),
+              ),
+            ),
+          ),
+        ),
+      )
+    }
+
     if (degraded) {
       children.push(
         h(
@@ -749,22 +794,24 @@ export function EvaluationPane({
           ),
         )
       }
-      children.push(
-        h(
-          'div',
-          { key: 'rewrite-action', className: 'po-rewritebar' },
+      if (recordMode !== 'compare') {
+        children.push(
           h(
-            Button,
-            {
-              variant: 'default',
-              onClick: handleRewrite,
-              disabled: atCap || busy,
-              testId: 'eval-rewrite',
-            },
-            t('evalRewriteBtn'),
+            'div',
+            { key: 'rewrite-action', className: 'po-rewritebar' },
+            h(
+              Button,
+              {
+                variant: 'default',
+                onClick: handleRewrite,
+                disabled: atCap || busy,
+                testId: 'eval-rewrite',
+              },
+              t('evalRewriteBtn'),
+            ),
           ),
-        ),
-      )
+        )
+      }
     }
 
     if (degraded && evaluation.rawOutput) {
