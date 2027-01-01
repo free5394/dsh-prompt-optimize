@@ -64,7 +64,8 @@ function compareSummaryContent() {
 
 function pairwiseContent() {
   mockState.compareCalls += 1
-  if (mockState.compareFail && mockState.compareCalls === 1) return 'not a json'
+  // 严格档第二次成对评判（BA）与其纠错重试均返回畸形 JSON，使本次评估落为 partial。
+  if (mockState.compareFail && (mockState.compareCalls === 2 || mockState.compareCalls === 3)) return 'not a json'
   return JSON.stringify({ winner: 'B', rationale: '依据匿名证据判断当前版本更贴合目标。' })
 }
 
@@ -301,7 +302,9 @@ try {
           `document.querySelector('[data-testid="eval-scorecard"]')?.textContent`,
         )
         console.log('compare strict scorecard:', compareScore)
-        if (mockState.compareCalls !== 3) throw new Error(`严格档评估调用次数应为 3，实际 ${mockState.compareCalls}`)
+        // 重试失败项只补齐缺失的 BA 成对评判与汇总，共 2 次调用；AB 成对证据沿用原记录。
+        if (mockState.compareCalls !== 2)
+          throw new Error(`严格档重试失败项调用次数应为 2，实际 ${mockState.compareCalls}`)
         await captureShot('compare-strict-1280.png', { width: 1280, height: 900, dark: false, fullPage: false })
 
         // 回到对比实测页签，确认结论条与缺陷条目在完整对比评估后出现。

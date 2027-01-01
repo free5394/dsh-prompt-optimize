@@ -30,6 +30,7 @@ import {
 } from '../core/evaluation/compare.ts'
 import {
   buildCorrectionMessage,
+  buildPairwiseCorrectionMessage,
   parseEvaluationOutput,
   parsePairwiseOutput,
   type CompareJudgeVerdict,
@@ -222,7 +223,31 @@ function errorReason(error: unknown): string {
 }
 
 type PairwiseAttempt =
-  { ok: true; record: ComparePairwiseRecord } | { ok: false; item: CompareFailedItem['item']; reason: string }
+  | { ok: true; record: ComparePairwiseRecord; retryCount: number; usage: UsageSummary | null }
+  | {
+      ok: false
+      item: CompareFailedItem['item']
+      reason: string
+      retryCount: number
+      usage: UsageSummary | null
+      rawText: string
+      failedLevel: number
+    }
+
+/** 累加多次子调用的真实用量；全部子调用都没有用量时保持 null。 */
+function mergeUsage(current: UsageSummary | null, next: UsageSummary | null): UsageSummary | null {
+  if (!next) return current
+  if (!current) return { ...next }
+  const merged: UsageSummary = {
+    inputTokens: current.inputTokens + next.inputTokens,
+    outputTokens: current.outputTokens + next.outputTokens,
+    totalTokens: current.totalTokens + next.totalTokens,
+  }
+  if (current.reasoningTokens !== undefined || next.reasoningTokens !== undefined) {
+    merged.reasoningTokens = (current.reasoningTokens ?? 0) + (next.reasoningTokens ?? 0)
+  }
+  return merged
+}
 
 async function runPairwise(
   deps: EvaluationServiceDeps,
@@ -242,41 +267,89 @@ async function runPairwise(
     },
     order,
   )
+  const item = order === 'ab' ? 'pairwise-ab' : 'pairwise-ba'
   const startedAt = Date.now()
+  const system = buildPairwiseSystemPrompt(input.language)
+  const messages = [{ role: 'user' as const, content: [{ type: 'text' as const, text: evidence }] }]
+  let usage: UsageSummary | null = null
+  let retryCount = 0
+  let rawText = ''
   try {
     const completion = await withItemTimeout(timeoutMs, signal, (itemSignal) =>
-      collectCompletion(deps.gateway, {
-        selection,
-        system: buildPairwiseSystemPrompt(input.language),
-        messages: [{ role: 'user', content: [{ type: 'text', text: evidence }] }],
-        signal: itemSignal,
-      }),
+      collectCompletion(deps.gateway, { selection, system, messages, signal: itemSignal }),
     )
-    const outcome = parsePairwiseOutput(completion.content)
+    usage = mergeUsage(usage, completion.usage)
+    rawText = completion.content
+    let outcome = parsePairwiseOutput(completion.content)
     if (outcome.status === 'degraded') {
-      return { ok: false, item: order === 'ab' ? 'pairwise-ab' : 'pairwise-ba', reason: outcome.errorCode }
+      retryCount = 1
+      const correction = buildPairwiseCorrectionMessage(outcome, input.language)
+      const retry = await withItemTimeout(timeoutMs, signal, (itemSignal) =>
+        collectCompletion(deps.gateway, {
+          selection,
+          system,
+          messages: [
+            ...messages,
+            {
+              role: 'assistant',
+              content: [{ type: 'text', text: completion.content.slice(0, EVALUATION_LIMITS.maxOutputChars) }],
+            },
+            { role: 'user', content: [{ type: 'text', text: correction }] },
+          ],
+          signal: itemSignal,
+        }),
+      )
+      usage = mergeUsage(usage, retry.usage)
+      rawText = retry.content
+      outcome = parsePairwiseOutput(retry.content)
     }
-    const durationMs = Date.now() - startedAt
+    if (outcome.status === 'degraded') {
+      return {
+        ok: false,
+        item,
+        reason: outcome.errorCode,
+        retryCount,
+        usage,
+        rawText,
+        failedLevel: outcome.failedLevel,
+      }
+    }
     return {
       ok: true,
+      retryCount,
+      usage,
       record: {
         order,
         rawWinner: outcome.winner,
         winner: mapWinnerToIdentity(outcome.winner, order),
         rationale: outcome.rationale,
-        durationMs,
-        usage: completion.usage,
+        durationMs: Date.now() - startedAt,
+        usage,
       },
     }
   } catch (error) {
     if (signal?.aborted) throw error
-    return { ok: false, item: order === 'ab' ? 'pairwise-ab' : 'pairwise-ba', reason: errorReason(error) }
+    return { ok: false, item, reason: errorReason(error), retryCount, usage, rawText, failedLevel: 5 }
   }
 }
 
 type SummaryAttempt =
-  | { ok: true; verdict: CompareJudgeVerdict; data: ReturnType<typeof parseEvaluationOutput> }
-  | { ok: false; reason: string }
+  | {
+      ok: true
+      verdict: CompareJudgeVerdict
+      data: Extract<ReturnType<typeof parseEvaluationOutput>, { status: 'complete' }>
+      retryCount: number
+      usage: UsageSummary | null
+      rawText: string
+    }
+  | {
+      ok: false
+      reason: string
+      retryCount: number
+      usage: UsageSummary | null
+      rawText: string
+      failedLevel: number
+    }
 
 async function runCompareSummary(
   deps: EvaluationServiceDeps,
@@ -288,7 +361,9 @@ async function runCompareSummary(
   signal: AbortSignal | undefined,
 ): Promise<SummaryAttempt> {
   const template = findEvaluationTemplateById(templateId)
-  if (!template) return { ok: false, reason: ERROR_CODES.templateNotFound }
+  if (!template) {
+    return { ok: false, reason: ERROR_CODES.templateNotFound, retryCount: 0, usage: null, rawText: '', failedLevel: 5 }
+  }
   const evidence = buildCompareSummaryEvidence(
     {
       testInput: input.testInput!,
@@ -300,24 +375,26 @@ async function runCompareSummary(
     pairwise,
   )
   const system = template.body[input.language]
+  const messages = [{ role: 'user' as const, content: [{ type: 'text' as const, text: evidence }] }]
+  let usage: UsageSummary | null = null
+  let retryCount = 0
+  let rawText = ''
   try {
     const completion = await withItemTimeout(timeoutMs, signal, (itemSignal) =>
-      collectCompletion(deps.gateway, {
-        selection,
-        system,
-        messages: [{ role: 'user', content: [{ type: 'text', text: evidence }] }],
-        signal: itemSignal,
-      }),
+      collectCompletion(deps.gateway, { selection, system, messages, signal: itemSignal }),
     )
+    usage = mergeUsage(usage, completion.usage)
+    rawText = completion.content
     let outcome = parseEvaluationOutput(completion.content, 'compare')
     if (outcome.status === 'degraded') {
+      retryCount = 1
       const correction = buildCorrectionMessage(outcome, 'compare', input.language)
       const retry = await withItemTimeout(timeoutMs, signal, (itemSignal) =>
         collectCompletion(deps.gateway, {
           selection,
           system,
           messages: [
-            { role: 'user', content: [{ type: 'text', text: evidence }] },
+            ...messages,
             {
               role: 'assistant',
               content: [{ type: 'text', text: completion.content.slice(0, EVALUATION_LIMITS.maxOutputChars) }],
@@ -327,14 +404,35 @@ async function runCompareSummary(
           signal: itemSignal,
         }),
       )
+      usage = mergeUsage(usage, retry.usage)
+      rawText = retry.content
       outcome = parseEvaluationOutput(retry.content, 'compare')
     }
-    if (outcome.status === 'degraded') return { ok: false, reason: outcome.errorCode }
-    if (!outcome.data.verdict) return { ok: false, reason: 'MISSING_VERDICT' }
-    return { ok: true, verdict: outcome.data.verdict, data: outcome }
+    if (outcome.status === 'degraded') {
+      return { ok: false, reason: outcome.errorCode, retryCount, usage, rawText, failedLevel: outcome.failedLevel }
+    }
+    if (!outcome.data.verdict) {
+      return { ok: false, reason: 'MISSING_VERDICT', retryCount, usage, rawText, failedLevel: 4 }
+    }
+    return { ok: true, verdict: outcome.data.verdict, data: outcome, retryCount, usage, rawText }
   } catch (error) {
     if (signal?.aborted) throw error
-    return { ok: false, reason: errorReason(error) }
+    return { ok: false, reason: errorReason(error), retryCount, usage, rawText, failedLevel: 5 }
+  }
+}
+
+/** 无 chainId 的严格档局部降级记录无法经 HistoryService 找回，用有界进程内缓存承接「重试失败项」。 */
+const PARTIAL_COMPARE_CACHE_LIMIT = 32
+const partialCompareCache = new Map<string, EvaluationRecord>()
+
+function cachePartialCompare(record: EvaluationRecord): void {
+  if (record.mode !== 'compare' || record.status !== 'partial') return
+  partialCompareCache.delete(record.id)
+  partialCompareCache.set(record.id, record)
+  while (partialCompareCache.size > PARTIAL_COMPARE_CACHE_LIMIT) {
+    const oldest = partialCompareCache.keys().next().value
+    if (oldest === undefined) break
+    partialCompareCache.delete(oldest)
   }
 }
 
@@ -344,6 +442,7 @@ async function evaluateCompare(
   selection: { provider: string; model: string; reasoningEffort?: string },
   templateId: string,
   signal: AbortSignal | undefined,
+  previous: EvaluationRecord | null = null,
 ): Promise<{ record: EvaluationRecord; retryCount: number }> {
   const startedAt = Date.now()
   const timeoutMs = deps.compareItemTimeoutMs ?? DEFAULT_COMPARE_ITEM_TIMEOUT_MS
@@ -356,39 +455,66 @@ async function evaluateCompare(
     currentOutput: input.modelOutput!,
   })
 
-  const pairwise: ComparePairwiseRecord[] = []
+  const pairwiseByOrder = new Map<'ab' | 'ba', ComparePairwiseRecord>()
+  if (previous?.mode === 'compare' && input.level === 'strict') {
+    for (const record of previous.pairwise ?? []) pairwiseByOrder.set(record.order, record)
+  }
   const failedItems: CompareFailedItem[] = []
   let retryCount = 0
+  let usage: UsageSummary | null = null
   let summaryData: ReturnType<typeof parseEvaluationOutput> | null = null
+  let rawText = ''
+  let failedLevel = 5
 
   if (input.level === 'strict') {
+    const orders = (['ab', 'ba'] as const)
+      .slice(0, COMPARE_MAX_CONCURRENCY)
+      .filter((order) => !pairwiseByOrder.has(order))
     const attempts = await Promise.all(
-      (['ab', 'ba'] as const)
-        .slice(0, COMPARE_MAX_CONCURRENCY)
-        .map((order) => runPairwise(deps, input, selection, order, timeoutMs, signal)),
+      orders.map((order) => runPairwise(deps, input, selection, order, timeoutMs, signal)),
     )
     for (const attempt of attempts) {
-      if (attempt.ok) pairwise.push(attempt.record)
-      else failedItems.push({ item: attempt.item, reason: attempt.reason })
+      retryCount += attempt.retryCount
+      usage = mergeUsage(usage, attempt.usage)
+      if (attempt.ok) {
+        pairwiseByOrder.set(attempt.record.order, attempt.record)
+      } else {
+        failedItems.push({ item: attempt.item, reason: attempt.reason })
+        if (!rawText) rawText = attempt.rawText
+        failedLevel = attempt.failedLevel
+      }
     }
+    const pairwise = (['ab', 'ba'] as const)
+      .map((order) => pairwiseByOrder.get(order))
+      .filter((record): record is ComparePairwiseRecord => record !== undefined)
     if (failedItems.length === 0) {
       const summary = await runCompareSummary(deps, input, selection, templateId, pairwise, timeoutMs, signal)
+      retryCount += summary.retryCount
+      usage = mergeUsage(usage, summary.usage)
+      rawText = summary.rawText
       if (summary.ok) summaryData = summary.data
       else {
         failedItems.push({ item: 'summary', reason: summary.reason })
-        retryCount = 1
+        failedLevel = summary.failedLevel
       }
     }
   } else {
     const summary = await runCompareSummary(deps, input, selection, templateId, [], timeoutMs, signal)
+    retryCount += summary.retryCount
+    usage = mergeUsage(usage, summary.usage)
+    rawText = summary.rawText
     if (summary.ok) summaryData = summary.data
     else {
       failedItems.push({ item: 'standard', reason: summary.reason })
-      retryCount = 1
+      failedLevel = summary.failedLevel
     }
   }
 
+  const pairwise = (['ab', 'ba'] as const)
+    .map((order) => pairwiseByOrder.get(order))
+    .filter((record): record is ComparePairwiseRecord => record !== undefined)
   const partial = failedItems.length > 0
+  const status: EvaluationStatus = partial ? (input.level === 'strict' ? 'partial' : 'degraded') : 'complete'
   const completeData = summaryData && summaryData.status === 'complete' ? summaryData.data : null
   const summaryVerdict = completeData?.verdict
     ? {
@@ -409,7 +535,6 @@ async function evaluateCompare(
     language: input.language,
   })
 
-  const status: EvaluationStatus = partial ? 'partial' : 'complete'
   const id = `eval-${randomUUID()}`
   const chainId = input.chainId ?? `eval-${randomUUID()}`
   const judge: EvaluationRecord['judge'] = { provider: selection.provider, model: selection.model }
@@ -429,7 +554,7 @@ async function evaluateCompare(
     pairwise,
     inflation,
     durationMs: Date.now() - startedAt,
-    usage: null,
+    usage,
     persisted: false,
   }
   if (input.versionId !== undefined) record.versionId = input.versionId
@@ -447,8 +572,7 @@ async function evaluateCompare(
     record.dimensions = []
     record.advice = completeData?.advice ?? []
     if (failedItems.length > 0) record.failedItems = failedItems
-    const failedLevel = summaryData && summaryData.status === 'degraded' ? summaryData.failedLevel : 5
-    record.rawOutput = summaryData?.rawText ?? ''
+    record.rawOutput = rawText
     record.diagnostic = {
       failedLevel,
       errorCode: failedItems[0]?.reason ?? 'COMPARE_PARTIAL',
@@ -457,6 +581,7 @@ async function evaluateCompare(
       templateId,
     }
   }
+  cachePartialCompare(record)
   return { record, retryCount }
 }
 
@@ -474,8 +599,12 @@ export async function evaluatePrompt(
   const maxInputChars = resolveMaxInputChars(deps.maxInputChars)
   const input = parseRequest(raw, maxInputChars)
 
+  let previous: EvaluationRecord | null = null
   if (input.retryEvaluationId) {
-    const previous = await deps.history.getEvaluation(input.retryEvaluationId)
+    previous =
+      (await deps.history.getEvaluation(input.retryEvaluationId)) ??
+      partialCompareCache.get(input.retryEvaluationId) ??
+      null
     if (previous) {
       if (previous.mode !== input.mode) invalid()
       if (input.chainId === undefined) input.chainId = previous.chainId
@@ -496,7 +625,7 @@ export async function evaluatePrompt(
   let record: EvaluationRecord
   let retryCount = 0
   if (input.mode === 'compare') {
-    const outcome = await evaluateCompare(deps, input, selection, template.id, options.signal)
+    const outcome = await evaluateCompare(deps, input, selection, template.id, options.signal, previous)
     record = outcome.record
     retryCount = outcome.retryCount
   } else {
@@ -556,7 +685,6 @@ export async function evaluatePrompt(
       chainId,
       createdAt: Date.now(),
       mode: input.mode,
-      level: input.level,
       templateId: template.id,
       contentFingerprint: contentFingerprint(input.prompt),
       judge,

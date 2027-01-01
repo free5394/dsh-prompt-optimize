@@ -13,6 +13,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { apply, PromptStudioIcon, PromptStudioPage, shellStyles, StudioErrorBoundary } from '../src/client/index.ts'
 import { createTranslate, en, NS, zh, type Translate } from '../src/client/locales.ts'
 import { Switch } from '../src/client/primitives/index.ts'
+import { EvaluationPane } from '../src/client/workbench/EvaluationPane.ts'
+import { EVALUATION_TEMPLATE_IDS, type EvaluationRecord } from '../src/shared/evaluation.ts'
 import { createStreamHandler } from '../src/server/routes.ts'
 import { PANEL_ID, STREAM_ROUTE_PATH } from '../src/shared/contract.ts'
 import { browserPath, sandboxArgs } from '../scripts/lib/chromium.mjs'
@@ -21,6 +23,7 @@ import { createClientHost } from './fixtures/client-host.ts'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const translateZh = createTranslate('zh')
 const translateEn = createTranslate('en')
+const noop = (): void => {}
 
 test('工作台初始态按原型呈现完整表单，静态预检为真实空态且评估页签可切换', () => {
   const markup = renderToStaticMarkup(React.createElement(PromptStudioPage, { t: translateZh }))
@@ -1319,4 +1322,77 @@ test('E2E: 清空保留版本链、设置弹窗目录失败保护与 Tab 焦点�
   } finally {
     await page.close()
   }
+})
+
+test('评估面板：rawOutput 为空但存在诊断摘要时仍渲染复制诊断按钮', () => {
+  const evaluation: EvaluationRecord = {
+    id: 'eval-1',
+    chainId: 'eval-1',
+    createdAt: 1000,
+    mode: 'result',
+    status: 'degraded',
+    score: null,
+    dimensions: [],
+    advice: [],
+    rawOutput: '',
+    judge: { provider: 'deepseek', model: 'chat' },
+    diagnostic: {
+      failedLevel: 2,
+      errorCode: 'JSON_SCANNER_MISS',
+      retryCount: 1,
+      modelName: 'deepseek/chat',
+      templateId: EVALUATION_TEMPLATE_IDS.result,
+    },
+  }
+  const precheck = {
+    ok: true,
+    issues: [],
+    structure: { ok: true, unclosedFence: false, unclosedPlaceholder: false },
+    variables: { used: [], bound: [], unbound: [] },
+    injectRisks: [],
+    chars: 0,
+    maxChars: 20000,
+    overLimit: false,
+  }
+  const target = { text: '', target: 'input' as const, refLabel: 'input' }
+  const html = renderToStaticMarkup(
+    React.createElement(EvaluationPane, {
+      t: translateZh,
+      language: 'zh',
+      evalMode: 'result',
+      onModeChange: noop,
+      level: 'standard',
+      onLevelChange: noop,
+      onRetryCompare: noop,
+      judge: { override: false, provider: '', model: '', reasoningEffort: null },
+      onJudgeChange: noop,
+      mainSelection: { provider: 'deepseek', model: 'chat', reasoningEffort: null },
+      models: [],
+      testInput: '',
+      onTestInputChange: noop,
+      modelOutput: '',
+      onModelOutputChange: noop,
+      evaluation,
+      evaluating: false,
+      error: null,
+      stale: false,
+      target,
+      evaluationTarget: target,
+      precheck,
+      onRun: noop,
+      onStop: noop,
+      onNotify: noop,
+      targetText: '',
+      targetVersionId: null,
+      nextVersionNumber: 2,
+      atCap: false,
+      readonly: false,
+      rewriting: false,
+      onApplyPatches: noop,
+      onRewrite: noop,
+    }),
+  )
+  assert.ok(html.includes('data-testid="eval-copy-diagnostic"'))
+  assert.ok(!html.includes('po-evalrawpre'))
+  assert.ok(html.includes('JSON_SCANNER_MISS'))
 })

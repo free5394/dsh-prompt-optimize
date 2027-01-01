@@ -780,6 +780,9 @@ export function EvaluationPane({
           h('pre', { className: 'po-evalrawpre' }, evaluation.rawOutput),
         ),
       )
+    }
+
+    if (degraded && evaluation.diagnostic) {
       children.push(
         h(
           'div',

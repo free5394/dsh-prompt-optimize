@@ -160,6 +160,7 @@ test('RPC 评估 prompt-only：独立覆写裁判模型、证据隔离、确定�
   assert.equal(record.status, 'complete')
   assert.equal(record.score, 69)
   assert.equal(record.mode, 'prompt-only')
+  assert.equal(record.level, undefined)
   assert.equal(record.templateId, EVALUATION_TEMPLATE_IDS['prompt-only'])
   assert.deepEqual(record.judge, { provider: 'openai', model: 'judge-large' })
   assert.equal(record.dimensions?.length, 5)
