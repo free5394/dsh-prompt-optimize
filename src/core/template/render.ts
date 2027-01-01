@@ -20,7 +20,7 @@ export type TemplateDefinition = {
 
 const PLACEHOLDER_PATTERN = /\{\{\s*([^{}]+?)\s*\}\}/g
 /** 变量值不得包含 HTML/XML 尖括号或控制字符，避免污染渲染后的提示词与标签结构。 */
-function hasForbiddenVariableChar(value: string): boolean {
+export function hasForbiddenVariableChar(value: string): boolean {
   for (let index = 0; index < value.length; index += 1) {
     const code = value.charCodeAt(index)
     if (code < 0x20 || code === 0x7f || code === 0x3c || code === 0x3e) return true

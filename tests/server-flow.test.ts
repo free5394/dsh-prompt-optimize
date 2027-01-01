@@ -14,6 +14,7 @@ import {
   type StreamOptimizationParams,
 } from '../src/server/gateway.ts'
 import {
+  createCompareStreamHandler,
   createSseResponse,
   createStreamHandler,
   encodeSseEvent,
@@ -921,4 +922,128 @@ test('评估驱动重写端到端：上游实收当前生效文本与 evaluation
   assert.equal(stray.status, 400)
   assert.deepEqual(await stray.json(), { error: { code: 'INVALID_REQUEST' } })
   assert.equal(llm.calls.length, 1)
+})
+
+test('双栏实测路由：共享测试输入与变量替换，两侧模型分别解析', async () => {
+  const llm = createLlm({
+    chunks: [
+      { type: 'text-delta', text: '输出' },
+      { type: 'usage', usage: { inputTokens: 2, outputTokens: 3 } },
+      { type: 'finish', reason: { kind: 'stop' } },
+    ],
+  })
+  const deps: GatewayDeps = {
+    llm,
+    defaultModel: { currentSelection: () => ({ provider: 'deepseek', model: 'chat' }) },
+  }
+  const handler = createCompareStreamHandler(deps, () => baseConfig)
+  const response = await handler(
+    new Request(`http://localhost${COMPARE_STREAM_ROUTE_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        originalPrompt: '原始 {{topic}}',
+        currentPrompt: '当前 {{topic}}',
+        testInput: '同一测试输入',
+        variables: { topic: '  主题  ' },
+      }),
+    }),
+  )
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('content-type'), 'text/event-stream; charset=utf-8')
+  const text = await response.text()
+  assert.ok(text.includes('event: meta'))
+  assert.ok(text.includes('event: done'))
+  assert.equal(llm.calls.length, 2)
+  assert.deepEqual(llm.calls.map((call) => call.system).toSorted(), ['原始 主题', '当前 主题'])
+  for (const call of llm.calls) {
+    const messages = call.messages as Array<{ content: Array<{ text: string }> }>
+    assert.equal(messages[0]?.content[0]?.text, '同一测试输入')
+  }
+})
+
+test('双栏实测路由：显式 reasoningEffort null 不回填宿主默认推理强度', async () => {
+  const llm = createLlm({
+    chunks: [{ type: 'finish', reason: { kind: 'stop' } }],
+  })
+  const deps: GatewayDeps = {
+    llm,
+    defaultModel: {
+      currentSelection: () => ({ provider: 'deepseek', model: 'chat', reasoningEffort: 'high' }),
+    },
+  }
+  const handler = createCompareStreamHandler(deps, () => baseConfig)
+  const url = `http://localhost${COMPARE_STREAM_ROUTE_PATH}`
+  const post = (body: Record<string, unknown>) =>
+    handler(
+      new Request(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ originalPrompt: '原始', currentPrompt: '当前', testInput: '测试', ...body }),
+      }),
+    )
+
+  const followDefault = await post({})
+  assert.equal(followDefault.status, 200)
+  await followDefault.text()
+  assert.equal(llm.calls.length, 2)
+  assert.ok(llm.calls.every((call) => call.reasoningEffort === 'high'))
+
+  llm.calls.length = 0
+  const explicitNull = await post({
+    left: { provider: 'deepseek', model: 'chat', reasoningEffort: null },
+    rightOverride: true,
+    right: { provider: 'deepseek', model: 'chat', reasoningEffort: null },
+  })
+  assert.equal(explicitNull.status, 200)
+  await explicitNull.text()
+  assert.equal(llm.calls.length, 2)
+  assert.ok(llm.calls.every((call) => call.reasoningEffort === undefined))
+})
+
+test('双栏实测路由：变量缺失、非字符串、超长或含禁用字符硬拦截为 VARIABLE_INVALID', async () => {
+  const llm = createLlm({ chunks: [{ type: 'finish', reason: { kind: 'stop' } }] })
+  const deps: GatewayDeps = {
+    llm,
+    defaultModel: { currentSelection: () => ({ provider: 'deepseek', model: 'chat' }) },
+  }
+  const handler = createCompareStreamHandler(deps, () => baseConfig)
+  const url = `http://localhost${COMPARE_STREAM_ROUTE_PATH}`
+  const post = (body: Record<string, unknown>) =>
+    handler(
+      new Request(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ testInput: '测试', ...body }),
+      }),
+    )
+
+  const badVariables: Array<Record<string, unknown> | undefined> = [
+    undefined,
+    {},
+    { topic: 1 },
+    { topic: '   ' },
+    { topic: 'x'.repeat(INPUT_LIMITS.maxVariableChars + 1) },
+    { topic: 'a<b' },
+    { topic: 'a>b' },
+    { topic: 'a\u0001b' },
+  ]
+  for (const variables of badVariables) {
+    const res = await post({
+      originalPrompt: '原始 {{topic}}',
+      currentPrompt: '当前 {{topic}}',
+      variables,
+    })
+    assert.equal(res.status, 400, JSON.stringify(variables))
+    assert.deepEqual(await res.json(), { error: { code: 'VARIABLE_INVALID' } })
+  }
+
+  const proto = await post({ originalPrompt: '原始 {{toString}}', currentPrompt: '当前 {{toString}}', variables: {} })
+  assert.equal(proto.status, 400)
+  assert.deepEqual(await proto.json(), { error: { code: 'VARIABLE_INVALID' } })
+
+  const badOverride = await post({ originalPrompt: '原始', currentPrompt: '当前', rightOverride: 'yes' })
+  assert.equal(badOverride.status, 400)
+  assert.deepEqual(await badOverride.json(), { error: { code: 'INVALID_REQUEST' } })
+  assert.equal(llm.calls.length, 0)
 })

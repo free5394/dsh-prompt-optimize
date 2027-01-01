@@ -12,7 +12,12 @@ import {
   type CompareStreamEvent,
 } from '../shared/contract.ts'
 import { errorStatus, PromptError } from '../core/errors.ts'
-import { buildEvidenceBlock, renderTemplate, type TemplateDefinition } from '../core/template/render.ts'
+import {
+  buildEvidenceBlock,
+  hasForbiddenVariableChar,
+  renderTemplate,
+  type TemplateDefinition,
+} from '../core/template/render.ts'
 import { findTemplate } from './templates.ts'
 import { resolveSelection, streamCompareSide, streamOptimization, type GatewayDeps } from './gateway.ts'
 import type { PluginConfig } from '../shared/contract.ts'
@@ -414,7 +419,9 @@ function parseCompareSelection(raw: unknown): CompareSideSelection | undefined {
     if (typeof raw.model !== 'string' || raw.model.length === 0) throw new PromptError(ERROR_CODES.invalidRequest, 400)
     selection.model = raw.model
   }
-  if (raw.reasoningEffort !== undefined && raw.reasoningEffort !== null) {
+  if (raw.reasoningEffort === null) {
+    selection.reasoningEffort = null
+  } else if (raw.reasoningEffort !== undefined) {
     if (typeof raw.reasoningEffort !== 'string') throw new PromptError(ERROR_CODES.invalidRequest, 400)
     selection.reasoningEffort = raw.reasoningEffort
   }
@@ -463,14 +470,17 @@ export function parseCompareRequest(
 
 const VARIABLE_PLACEHOLDER = /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g
 
-/** 把提示词中的 {{变量}} 替换为实际值；缺失变量视为非法输入。 */
+/** 把提示词中的 {{变量}} 替换为实际值；缺失、非字符串、超长或含禁用字符视为非法输入。 */
 function substituteVariables(text: string, variables: Record<string, unknown> | undefined): string {
-  return text.replace(VARIABLE_PLACEHOLDER, (match, name: string) => {
-    const value = variables?.[name]
-    if (value === undefined || value === null || value === '') {
+  return text.replace(VARIABLE_PLACEHOLDER, (_match, name: string) => {
+    const value = variables && Object.prototype.hasOwnProperty.call(variables, name) ? variables[name] : undefined
+    if (typeof value !== 'string') throw new PromptError(ERROR_CODES.variableInvalid, 400)
+    const trimmed = value.trim()
+    if (trimmed.length === 0 || trimmed.length > INPUT_LIMITS.maxVariableChars) {
       throw new PromptError(ERROR_CODES.variableInvalid, 400)
     }
-    return String(value)
+    if (hasForbiddenVariableChar(trimmed)) throw new PromptError(ERROR_CODES.variableInvalid, 400)
+    return trimmed
   })
 }
 
