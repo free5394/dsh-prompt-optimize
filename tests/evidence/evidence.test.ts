@@ -5,14 +5,15 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { HIT_KIND_FIELDS } from '../scripts/check-agpl.mjs'
+import { HIT_KIND_FIELDS } from '../../scripts/check-agpl.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 const builtinCommands = new Set(['install', 'add', 'remove', 'exec', 'dlx', 'store', 'why', 'help'])
 const HOST_RUN_REPORTS = new Set([
   'host-full-chain.json',
   'eval-full.json',
+  'patch-rewrite-full.json',
   'host-mount-web.json',
   'transport-web.json',
 ])
@@ -106,7 +107,10 @@ export async function checkEvidence(repository: string, { useGit = true } = {}):
     const treeOk = isString(report.tree) && /^[0-9a-f]{40,64}$/.test(report.tree)
     if (!commitOk) errors.push(`${relative}: 缺少合法的 commit`)
     if (!treeOk) errors.push(`${relative}: 缺少合法的 tree`)
-    if (report.worktreeDirty !== false) errors.push(`${relative}: worktreeDirty 必须为 false，证据应来自已提交的代码树`)
+    if (report.worktreeDirty !== false)
+      errors.push(
+        `${relative}: worktreeDirty 必须为 false，证据应来自已提交的代码树；请先提交代码，再运行 pnpm evidence:refresh 刷新证据`,
+      )
     if (commitOk && treeOk && useGit) {
       const commit = String(report.commit)
       const tree = String(report.tree)
@@ -139,10 +143,11 @@ export async function checkEvidence(repository: string, { useGit = true } = {}):
     }
 
     const screenshots = report.screenshots
-    if (file === 'host-full-chain.json' || file === 'eval-full.json') {
-      const label = file === 'host-full-chain.json' ? '全链路' : '评估'
-      if (!Array.isArray(screenshots) || screenshots.length !== 10) {
-        errors.push(`${relative}: 必须引用 10 张${label}截图`)
+    if (file === 'host-full-chain.json' || file === 'eval-full.json' || file === 'patch-rewrite-full.json') {
+      const label = file === 'host-full-chain.json' ? '全链路' : file === 'eval-full.json' ? '评估' : '补丁与重写'
+      const expected = file === 'patch-rewrite-full.json' ? 6 : 10
+      if (!Array.isArray(screenshots) || screenshots.length !== expected) {
+        errors.push(`${relative}: 必须引用 ${expected} 张${label}截图`)
       }
       if (report.consoleErrorCount !== 0) errors.push(`${relative}: consoleErrorCount 必须为 0`)
       if (!Array.isArray(report.consoleErrors) || report.consoleErrors.length !== 0) {
@@ -257,7 +262,7 @@ test('证据门禁：缺截图、缺脚本、出现控制台错误或缺 AGPL �
       polluted.join('\n'),
     )
     assert.ok(
-      polluted.some((error) => error.includes('worktreeDirty 必须为 false')),
+      polluted.some((error) => error.includes('worktreeDirty 必须为 false') && error.includes('pnpm evidence:refresh')),
       polluted.join('\n'),
     )
 

@@ -12,15 +12,16 @@ export const CI_STEPS = [
   'typecheck',
   'build',
   'check:styles',
-  'test',
+  'test:fast',
   'check:host-deps',
   'check:locale',
   'verify:prototype',
   'verify:agpl',
+  'verify:evidence',
 ]
 
-/** 快速反馈回路：只跑格式化、静态检查、类型检查与单元测试，不含打包与原型/样式校验。 */
-export const CI_FAST_STEPS = ['format', 'lint', 'typecheck', 'test']
+/** 快速反馈回路：只跑格式化、静态检查、类型检查与不含证据门禁的单元测试，未提交改动也能通过。 */
+export const CI_FAST_STEPS = ['format', 'lint', 'typecheck', 'test:fast']
 
 /** 从起始目录向上找到可复用的 node_modules/.bin；git worktree 通常没有自己的依赖目录。 */
 export function findToolBin(start = root) {
