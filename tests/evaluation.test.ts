@@ -230,6 +230,17 @@ test('轻量修复：智能双引号替换为合法双引号并记录修复动�
   assert.deepEqual(JSON.parse(repaired.text), { a: 'b' })
 })
 
+test('轻量修复：ASCII 双引号字符串内的中文右引号按字面保留，不被误当字符串闭合', () => {
+  const repaired = repairJsonText('{"summary": "作者说“这样更好”然后结束", "score": 4}')
+  assert.deepEqual(repaired.actions, [])
+  assert.deepEqual(JSON.parse(repaired.text), {
+    summary: '作者说“这样更好”然后结束',
+    score: 4,
+  })
+  const mixed = repairJsonText('{“a”: “中文内容”, "b": "保持“原样”"}')
+  assert.deepEqual(JSON.parse(mixed.text), { a: '中文内容', b: '保持“原样”' })
+})
+
 test('五级解析：区分语法损坏（level 2）与语义字段非法（level 4）', () => {
   const syntax = parseEvaluationOutput(
     '{"dimensions":[{"id":"goalClarity","quote":"证据",}] "advice":[]}',
