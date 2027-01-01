@@ -54,7 +54,7 @@ test('工作台初始态按原型呈现完整表单，静态预检为真实空�
   )
   assert.match(
     markup,
-    /<button type="button" role="tab" aria-selected="false" disabled="" title="后续版本提供" class="po-tab po-planned" data-testid="tab-compare"/,
+    /<button type="button" role="tab" aria-selected="false" aria-controls="po-result-panel" class="po-tab" data-testid="tab-compare"><span class="po-tabnum">3<\/span>对比实测/,
   )
   assert.match(markup, /<nav class="po-bottomnav" aria-label="底部导航">/)
   // 隐藏态 Toast 不得常驻「已复制」文本，避免屏幕阅读器误读

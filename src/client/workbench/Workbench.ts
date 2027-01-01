@@ -35,6 +35,7 @@ import { SettingsDialog } from './SettingsDialog.ts'
 import { InputPane } from './InputPane.ts'
 import { ResultPane } from './ResultPane.ts'
 import { EvaluationPane } from './EvaluationPane.ts'
+import { ComparePane } from './ComparePane.ts'
 import { useEvaluation } from './useEvaluation.ts'
 import { usePromptStream } from './usePromptStream.ts'
 
@@ -450,6 +451,11 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                     language,
                     evalMode: evaluation.evalMode,
                     onModeChange: evaluation.setEvalMode,
+                    level: evaluation.level,
+                    onLevelChange: evaluation.setLevel,
+                    onRetryCompare: () => {
+                      void evaluation.runEvaluation({ mode: 'compare', retryEvaluationId: evaluation.evaluation?.id })
+                    },
                     judge: evaluation.judge,
                     onJudgeChange: evaluation.setJudge,
                     mainSelection: evaluation.mainSelection,
@@ -478,6 +484,37 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                     rewriting,
                     onApplyPatches: applyPatches,
                     onRewrite: startRewrite,
+                  }),
+                  comparePane: h(ComparePane, {
+                    t,
+                    language,
+                    level: evaluation.level,
+                    onLevelChange: evaluation.setLevel,
+                    models: evaluation.models,
+                    mainSelection: evaluation.mainSelection,
+                    readonly: state.readonlySnapshot,
+                    chainAtCap: evaluationAtCap,
+                    nextVersionNumber,
+                    testInput: evaluation.compareTestInput,
+                    onTestInputChange: evaluation.setCompareTestInput,
+                    rightOverride: evaluation.rightOverride,
+                    onRightOverrideChange: evaluation.setRightOverride,
+                    rightSelection: evaluation.rightSelection,
+                    onRightSelectionChange: evaluation.setRightSelection,
+                    compare: evaluation.compare,
+                    error: evaluation.compareError,
+                    evaluation: evaluation.evaluation,
+                    onRun: () => {
+                      void evaluation.runCompare()
+                    },
+                    onStop: evaluation.stopCompare,
+                    onSend: () => {
+                      void evaluation.sendCompare()
+                    },
+                    onBringDefect: (text) => {
+                      dispatch({ type: 'setIterationFeedback', feedback: text })
+                      evaluation.setTab('optimize')
+                    },
                   }),
                 }),
               ),

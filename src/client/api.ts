@@ -11,6 +11,7 @@ import {
   RPC_ENDPOINT_HISTORY_LIST,
   RPC_ENDPOINT_HISTORY_SAVE,
   STREAM_CLIENT_URL,
+  COMPARE_STREAM_CLIENT_URL,
   type CatalogModel,
   type CatalogReasoningEffort,
   type CatalogResponse,
@@ -22,6 +23,9 @@ import {
   type PluginConfig,
   type PromptStreamRequest,
   type StreamEvent,
+  type CompareSideSelection,
+  type CompareStreamEvent,
+  type CompareTestRequest,
 } from '../shared/contract.ts'
 import {
   chainRecordSchema,
@@ -34,7 +38,7 @@ import { resolveDefaultTemplateId } from '../shared/template-meta.ts'
 import type { WorkbenchState } from '../core/state/workbench.ts'
 import type { VersionChain } from '../core/state/versions.ts'
 import type { Translate } from './locales.ts'
-import { readSseStream } from './sse.ts'
+import { readCompareSseStream, readSseStream } from './sse.ts'
 
 export type ClientApiErrorKind = 'connectionUnavailable' | 'rpcError' | 'invalidPayload'
 
@@ -419,4 +423,87 @@ export async function copyText(
   } catch {
     return false
   }
+}
+
+export type CompareStreamRequestInput = {
+  language: 'zh' | 'en'
+  testInput: string
+  originalPrompt: string
+  currentPrompt: string
+  variables?: Record<string, string>
+  left?: CompareSideSelection
+  right?: CompareSideSelection
+  rightOverride?: boolean
+}
+
+/** 组装双栏实测请求：只发送非空变量与显式指定的两侧模型覆写。 */
+export function buildCompareRequest(input: CompareStreamRequestInput): CompareTestRequest {
+  const request: CompareTestRequest = {
+    language: input.language,
+    testInput: input.testInput,
+    originalPrompt: input.originalPrompt,
+    currentPrompt: input.currentPrompt,
+  }
+  if (input.variables && Object.keys(input.variables).length > 0) request.variables = input.variables
+  if (input.left) request.left = input.left
+  if (input.rightOverride && input.right) {
+    request.rightOverride = true
+    request.right = input.right
+  }
+  return request
+}
+
+export type CompareStreamOptions = {
+  signal: AbortSignal
+  onEvent: (event: CompareStreamEvent) => void
+  fetchImpl?: typeof fetch
+}
+
+/** 调用双栏实测 SSE 路由并逐帧回传事件；中止与网络失败收敛成结果状态。 */
+export async function runCompareStream(
+  request: CompareTestRequest,
+  options: CompareStreamOptions,
+): Promise<StreamOutcome> {
+  const fetchImpl = options.fetchImpl ?? (typeof fetch === 'function' ? fetch : undefined)
+  if (!fetchImpl) return { status: 'error', code: ERROR_CODES.internalError }
+  let response: Response
+  try {
+    response = await fetchImpl(COMPARE_STREAM_CLIENT_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+      body: JSON.stringify(request),
+      signal: options.signal,
+    })
+  } catch {
+    return options.signal.aborted ? { status: 'stopped' } : { status: 'error', code: ERROR_CODES.internalError }
+  }
+  if (!response.ok) {
+    let code: PromptErrorCode | null = null
+    try {
+      code = readErrorCode((await response.json()) as ErrorResponse)
+    } catch {
+      // 非 JSON 错误体忽略。
+    }
+    return {
+      status: 'error',
+      code: code ?? (response.status === 413 ? ERROR_CODES.payloadTooLarge : ERROR_CODES.internalError),
+    }
+  }
+  if (!response.body) return { status: 'error', code: ERROR_CODES.internalError }
+  let outcome: StreamOutcome = { status: 'error', code: ERROR_CODES.internalError }
+  const doneSides = new Set<'original' | 'current'>()
+  try {
+    await readCompareSseStream(response.body, (event) => {
+      options.onEvent(event)
+      if (event.type === 'done') {
+        doneSides.add(event.side)
+        if (doneSides.size >= 2) outcome = { status: event.stopped ? 'stopped' : 'done' }
+      } else if (event.type === 'error') {
+        outcome = { status: 'error', code: event.code }
+      }
+    })
+  } catch {
+    return options.signal.aborted ? { status: 'stopped' } : { status: 'error', code: ERROR_CODES.internalError }
+  }
+  return outcome
 }
