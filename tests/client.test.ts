@@ -15,6 +15,8 @@ import { createTranslate, en, NS, zh, type Translate } from '../src/client/local
 import { Switch } from '../src/client/primitives/index.ts'
 import { EvaluationPane } from '../src/client/workbench/EvaluationPane.ts'
 import { ComparePane } from '../src/client/workbench/ComparePane.ts'
+import { IterationBar } from '../src/client/workbench/IterationBar.ts'
+import { createWorkbenchState } from '../src/core/state/workbench.ts'
 import {
   applyCompareEvent,
   emptyCompareState,
@@ -1746,4 +1748,55 @@ test('对比实测面板：左侧先 done 仍展示停止按钮并禁用送评�
   assert.ok(!doneHtml.includes('data-testid="cmp-stop"'))
   const doneSend = doneHtml.match(/<button[^>]*data-testid="cmp-send"[^>]*>/)?.[0] ?? ''
   assert.ok(!doneSend.includes('disabled'))
+})
+
+test('结果区「发起评估」按钮：有内容且非运行中可点击，空内容或运行中禁用', () => {
+  const renderBar = (output: string, running: boolean): string =>
+    renderToStaticMarkup(
+      React.createElement(IterationBar, {
+        t: translateZh,
+        language: 'zh',
+        state: { ...createWorkbenchState(), output, phase: running ? 'running' : 'done' },
+        atCap: false,
+        viewingOriginal: false,
+        canIterate: true,
+        templates: [],
+        selectedTemplateId: 'default-optimize',
+        selectedTemplateMeta: undefined,
+        onIterationFeedbackChange: noop,
+        onSelectTemplate: noop,
+        onIterate: noop,
+        onEvaluate: noop,
+      }),
+    )
+  const readyHtml = renderBar('生成的提示词内容', false)
+  const readyButton = readyHtml.match(/<button[^>]*>[\s\S]*?发起评估[\s\S]*?<\/button>/)?.[0] ?? ''
+  assert.ok(readyButton.length > 0)
+  assert.ok(!readyButton.includes('disabled'))
+  const emptyButton = renderBar('', false).match(/<button[^>]*>[\s\S]*?发起评估[\s\S]*?<\/button>/)?.[0] ?? ''
+  assert.ok(emptyButton.includes('disabled'))
+  const runningButton =
+    renderBar('生成的提示词内容', true).match(/<button[^>]*>[\s\S]*?发起评估[\s\S]*?<\/button>/)?.[0] ?? ''
+  assert.ok(runningButton.includes('disabled'))
+})
+
+test('E2E: 生成版本后 Tab 1「发起评估」可点击并切换到 Tab 2 评估报告', async () => {
+  const { browser, origin } = await ensureE2eEnv()
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  page.setDefaultTimeout(4000)
+  try {
+    await page.goto(`${origin}/?scenario=normal`)
+    await page.locator('#po-input').fill('帮我写周报')
+    await page.getByRole('button', { name: /开始优化/ }).click()
+    await page.waitForSelector('.po-verline')
+    const evaluateButton = page
+      .locator('.po-result-actions')
+      .getByRole('button', { name: translateZh('runEvaluation') })
+    assert.equal(await evaluateButton.isDisabled(), false)
+    await evaluateButton.click()
+    await page.waitForSelector('[data-testid="eval-pane"]')
+    assert.equal(await page.locator('[data-testid="tab-evaluate"]').getAttribute('aria-selected'), 'true')
+  } finally {
+    await page.close()
+  }
 })

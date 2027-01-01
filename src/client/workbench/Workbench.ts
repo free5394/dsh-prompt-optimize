@@ -439,6 +439,7 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                   onRetry: retryLastRun,
                   onCopy: handleCopy,
                   onIterate: () => startIteration(),
+                  onEvaluate: () => evaluation.setTab('evaluate'),
                   onIterationFeedbackChange: (feedback) => dispatch({ type: 'setIterationFeedback', feedback }),
                   iterationTemplates,
                   iterationTemplateId: state.iterationTemplateId,
