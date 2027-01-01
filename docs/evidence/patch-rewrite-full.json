@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-01T16:44:12.620Z",
+  "generatedAt": "2027-01-01T16:54:06.421Z",
   "script": "scripts/capture-patch-rewrite.mjs",
   "command": "pnpm capture:patch-rewrite",
-  "commit": "6ee2c31d13f6f01ad42efa52d96264fb1e40d7f71b684936de0a929916ec0451",
-  "tree": "d0a3915e185fd080348b99b5bdbf7c10f7965666e7a8289a11150528a4c02ed2",
+  "commit": "35a6d58b1cf3489b633f994db10888a0ae4d953dba0519b29ea17820e41625f6",
+  "tree": "4aa7b5f0d23a2ecd640fc10c249fc5b288796901dd29708fa39b590322780b7e",
   "worktreeDirty": false,
   "hostVersion": "0.3.0-rc.5",
   "runtime": "Web（独立临时 DSH_HOME + 打包产物 + 本地 mock OpenAI 兼容端点）",
