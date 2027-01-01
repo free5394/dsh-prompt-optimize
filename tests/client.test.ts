@@ -436,6 +436,13 @@ async function ensureE2eEnv(): Promise<{ browser: Browser; origin: string }> {
               return { ok: true, value: { chain } }
             }
             if (endpoint === 'history/list') {
+              if (scenario === 'history-evals') {
+                let waited = 0
+                while (historyEvaluations.length === 0 && waited < 1000) {
+                  await new Promise((resolve) => setTimeout(resolve, 10))
+                  waited += 10
+                }
+              }
               if (scenario === 'history-abort') {
                 historyAbortProbe.calls += 1
                 historyAbortProbe.signals.push(signal)
@@ -514,6 +521,9 @@ async function ensureE2eEnv(): Promise<{ browser: Browser; origin: string }> {
                       defaultEffort: 'medium',
                     },
                   },
+                  ...(scenario === 'no-effort-model'
+                    ? [{ provider: 'deepseek', providerName: 'DeepSeek', model: 'plain', name: 'Plain' }]
+                    : []),
                 ],
                 ...runtime,
               },
@@ -3127,6 +3137,32 @@ test('E2E: 历史恢复的 compare 报告不显示重跑按钮', async () => {
   }
 })
 
+test('E2E: 可写历史链恢复 compare 报告后不显示重跑按钮且可直接发起评估', async () => {
+  const { browser, origin } = await ensureE2eEnv()
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  page.setDefaultTimeout(5000)
+  try {
+    await page.goto(`${origin}/?scenario=history-evals`)
+    await page.locator('#po-input').fill('帮我把周报需求写给团队')
+    await page.getByRole('button', { name: /开始优化/ }).click()
+    await page.waitForSelector('.po-verline')
+    await page.waitForFunction(() => ((window as any).studioProbe?.historyStore?.length ?? 0) === 1)
+    await page.locator('[data-testid="tab-evaluate"]').click()
+    await page.waitForSelector('[data-testid="eval-scorecard"]')
+    assert.equal(await page.locator('[data-testid="eval-compare-rerun"]').count(), 0)
+    await page.locator('[data-testid="eval-run"]').click()
+    await page.waitForFunction(
+      () => (window as any).studioProbe.calls.filter((call: any) => call.endpoint === 'evaluate').length >= 1,
+    )
+    const payload = await page.evaluate(
+      () => (window as any).studioProbe.calls.filter((call: any) => call.endpoint === 'evaluate')[0]?.payload,
+    )
+    assert.equal(payload?.mode, 'prompt-only')
+  } finally {
+    await page.close()
+  }
+})
+
 test('E2E: 连续历史刷新中止首次请求且慢响应不覆盖最新结果', async () => {
   const { browser, origin } = await ensureE2eEnv()
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
@@ -3157,7 +3193,7 @@ test('E2E: 双栏实测右列选型联动清空、清空覆写与默认推理强
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
   page.setDefaultTimeout(5000)
   try {
-    await page.goto(`${origin}/?scenario=normal`)
+    await page.goto(`${origin}/?scenario=no-effort-model`)
     await page.locator('#po-input').fill('帮我写周报')
     await page.getByRole('button', { name: /开始优化/ }).click()
     await page.waitForSelector('.po-verline')
@@ -3191,6 +3227,17 @@ test('E2E: 双栏实测右列选型联动清空、清空覆写与默认推理强
     assert.equal(body?.right?.reasoningEffort, 'medium')
     await left.selectOption('deepseek\u0000reasoner')
     assert.equal(await right.inputValue(), '')
+    // 主模型推理强度为 high 时，右列选择无默认推理强度的模型不得继承主模型强度。
+    await right.selectOption('deepseek\u0000plain')
+    const before = lastStreamBody
+    await page.locator('[data-testid="cmp-run"]').click()
+    let settled = false
+    for (let i = 0; i < 100 && !settled; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      settled = lastStreamBody !== before
+    }
+    assert.equal((lastStreamBody as any)?.right?.model, 'plain')
+    assert.equal((lastStreamBody as any)?.right?.reasoningEffort, null)
   } finally {
     await page.close()
   }
@@ -3211,8 +3258,9 @@ test('E2E: 补丁预览面板语义与设置弹窗打开时 Escape 不误关预�
     await page.locator('[data-testid="eval-patch-preview"]').click()
     const panel = page.locator('[data-testid="eval-patch-preview-panel"]')
     await panel.waitFor()
-    assert.equal(await panel.getAttribute('role'), 'region')
-    const label = await panel.getAttribute('aria-label')
+    const region = panel.locator('[role="region"]')
+    assert.equal(await region.count(), 1)
+    const label = await region.first().getAttribute('aria-label')
     assert.ok(label && label.trim().length > 0)
 
     await page.locator('.po-settings-trigger').click()
