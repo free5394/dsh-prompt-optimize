@@ -1,8 +1,9 @@
 import { createElement as h, type ReactNode } from 'react'
 import type { CatalogModel, CompareSideSelection } from '../../shared/contract.ts'
 import type { CompareVerdict, EvaluationLevel, EvaluationRecord } from '../../shared/evaluation.ts'
+import { VARIABLE_PATTERN } from '../../core/static/precheck.ts'
 import type { Translate } from '../locales.ts'
-import { Banner, Button, SegmentedControl } from '../primitives/index.ts'
+import { Banner, Button, Collapsible, SegmentedControl } from '../primitives/index.ts'
 import type { CompareRunState } from './useEvaluation.ts'
 
 export type ComparePaneProps = {
@@ -23,6 +24,11 @@ export type ComparePaneProps = {
   onRightSelectionChange: (selection: CompareSideSelection) => void
   testSelection: CompareSideSelection
   onTestSelectionChange: (selection: CompareSideSelection) => void
+  originalPrompt: string
+  currentPrompt: string
+  variableDefaults: Readonly<Record<string, string>>
+  compareVariables: Readonly<Record<string, string>>
+  onCompareVariableChange: (name: string, value: string) => void
   compare: CompareRunState
   error: string | null
   evaluation: EvaluationRecord | null
@@ -34,6 +40,19 @@ export type ComparePaneProps = {
 
 function modelKey(provider: string, model: string): string {
   return `${provider}\u0000${model}`
+}
+
+/** 提取双栏提示词中出现的 {{变量}} 名（保持首次出现顺序）。 */
+function extractVariableNames(...prompts: string[]): string[] {
+  const names: string[] = []
+  const pattern = new RegExp(VARIABLE_PATTERN.source, 'g')
+  for (const prompt of prompts) {
+    for (const match of prompt.matchAll(pattern)) {
+      const name = match[1]
+      if (name && !names.includes(name)) names.push(name)
+    }
+  }
+  return names
 }
 
 function sideLabel(stats: CompareRunState['stats']['original']): string {
@@ -188,6 +207,37 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
       }),
     ),
   )
+
+  // 提示词中的模板变量：默认值来自左栏模板与已填变量，可在此按本次对比单独调整。
+  const variableNames = extractVariableNames(props.originalPrompt, props.currentPrompt)
+  if (variableNames.length > 0) {
+    children.push(
+      h(
+        Collapsible,
+        {
+          key: 'cmpvars',
+          summary: t('evalCompareVarsTitle'),
+          meta: t('evalCompareVarsMeta', { count: variableNames.length }),
+          className: 'po-fold po-cmpvars',
+        },
+        variableNames.map((name) =>
+          h(
+            'label',
+            { key: name, className: 'po-mini-field' },
+            h('span', null, `{{${name}}}`),
+            h('input', {
+              type: 'text',
+              className: 'po-mini-input',
+              'data-testid': `cmp-var-${name}`,
+              value: props.compareVariables[name] ?? props.variableDefaults[name] ?? '',
+              onChange: (event: { target: { value: string } }) =>
+                props.onCompareVariableChange(name, event.target.value),
+            }),
+          ),
+        ),
+      ),
+    )
+  }
 
   // 双栏输出。
   const card = (side: 'original' | 'current'): ReactNode =>

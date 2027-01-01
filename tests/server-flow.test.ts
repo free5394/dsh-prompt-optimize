@@ -1001,6 +1001,43 @@ test('双栏实测路由：显式 reasoningEffort null 不回填宿主默认推�
   assert.ok(llm.calls.every((call) => call.reasoningEffort === undefined))
 })
 
+test('双栏实测路由：支持带点/连字符的自定义变量名并统一替换，缺值仍报 VARIABLE_INVALID', async () => {
+  const llm = createLlm({
+    chunks: [
+      { type: 'text-delta', text: '输出' },
+      { type: 'finish', reason: { kind: 'stop' } },
+    ],
+  })
+  const deps: GatewayDeps = {
+    llm,
+    defaultModel: { currentSelection: () => ({ provider: 'deepseek', model: 'chat' }) },
+  }
+  const handler = createCompareStreamHandler(deps, () => baseConfig)
+  const url = `http://localhost${COMPARE_STREAM_ROUTE_PATH}`
+  const post = (variables: Record<string, unknown>) =>
+    handler(
+      new Request(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          originalPrompt: '原始 {{user.name}} / {{x-y}}',
+          currentPrompt: '当前 {{user.name}} / {{x-y}}',
+          testInput: '测试',
+          variables,
+        }),
+      }),
+    )
+  const missing = await post({ 'user.name': '甲' })
+  assert.equal(missing.status, 400)
+  assert.deepEqual(await missing.json(), { error: { code: 'VARIABLE_INVALID' } })
+  assert.equal(llm.calls.length, 0)
+
+  const ok = await post({ 'user.name': '甲', 'x-y': '乙' })
+  assert.equal(ok.status, 200)
+  await ok.text()
+  assert.deepEqual(llm.calls.map((call) => call.system).toSorted(), ['原始 甲 / 乙', '当前 甲 / 乙'])
+})
+
 test('双栏实测路由：变量缺失、非字符串、超长或含禁用字符硬拦截为 VARIABLE_INVALID', async () => {
   const llm = createLlm({ chunks: [{ type: 'finish', reason: { kind: 'stop' } }] })
   const deps: GatewayDeps = {

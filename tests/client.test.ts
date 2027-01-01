@@ -16,6 +16,7 @@ import { Switch } from '../src/client/primitives/index.ts'
 import { EvaluationPane } from '../src/client/workbench/EvaluationPane.ts'
 import { ComparePane } from '../src/client/workbench/ComparePane.ts'
 import {
+  mergeCompareVariables,
   readComparePreference,
   resolveCompareSideSelections,
   writeComparePreference,
@@ -1461,6 +1462,33 @@ test('对比实测选型：测试模型作为左列，右列覆写时走覆写�
   })
 })
 
+test('双栏变量合并：模板默认值 < 左栏已填变量 < 对比页变量输入，留空视为不提供', () => {
+  const templateVariables = [
+    {
+      name: 'audience',
+      label: { zh: '受众', en: 'Audience' },
+      defaultValue: { zh: '普通读者', en: 'general readers' },
+    },
+    { name: 'tone', label: { zh: '语气', en: 'Tone' }, defaultValue: { zh: '正式', en: 'formal' } },
+  ]
+  assert.deepEqual(mergeCompareVariables(templateVariables, {}, {}, 'zh'), { audience: '普通读者', tone: '正式' })
+  assert.deepEqual(mergeCompareVariables(templateVariables, {}, {}, 'en'), {
+    audience: 'general readers',
+    tone: 'formal',
+  })
+  assert.deepEqual(
+    mergeCompareVariables(templateVariables, { audience: '工程师', tone: '  ' }, { topic: '缓存' }, 'zh'),
+    { audience: '工程师', topic: '缓存' },
+  )
+  assert.deepEqual(
+    mergeCompareVariables(templateVariables, { audience: '工程师' }, { audience: '产品经理', topic: '   ' }, 'zh'),
+    { audience: '产品经理', tone: '正式' },
+  )
+  assert.deepEqual(mergeCompareVariables(templateVariables, { audience: '工程师' }, { tone: '' }, 'zh'), {
+    audience: '工程师',
+  })
+})
+
 test('对比实测面板：测试模型选择器解除禁用并渲染继承项与目录全部模型', () => {
   const models = [
     { provider: 'p', providerName: 'P', model: 'main', name: 'Main Model' },
@@ -1486,6 +1514,11 @@ test('对比实测面板：测试模型选择器解除禁用并渲染继承项�
       onRightSelectionChange: noop,
       testSelection: {},
       onTestSelectionChange: noop,
+      originalPrompt: '',
+      currentPrompt: '',
+      variableDefaults: {},
+      compareVariables: {},
+      onCompareVariableChange: noop,
       compare: {
         phase: 'idle',
         output: { original: '', current: '' },
@@ -1506,4 +1539,57 @@ test('对比实测面板：测试模型选择器解除禁用并渲染继承项�
   assert.ok(testSelect.includes(translateZh('evalInheritMain')))
   assert.ok(testSelect.includes('Main Model'))
   assert.ok(testSelect.includes('Alt Model'))
+})
+
+test('对比实测面板：提示词含变量时渲染折叠变量输入区并预填默认值/当前值', () => {
+  const models = [{ provider: 'p', providerName: 'P', model: 'main', name: 'Main Model' }]
+  const emptyStats = { durationMs: 0, ttftMs: null, usage: null }
+  const html = renderToStaticMarkup(
+    React.createElement(ComparePane, {
+      t: translateZh,
+      language: 'zh',
+      level: 'standard',
+      onLevelChange: noop,
+      models,
+      mainSelection: { provider: 'p', model: 'main', reasoningEffort: null },
+      readonly: false,
+      chainAtCap: false,
+      nextVersionNumber: 1,
+      testInput: '',
+      onTestInputChange: noop,
+      rightOverride: false,
+      onRightOverrideChange: noop,
+      rightSelection: {},
+      onRightSelectionChange: noop,
+      testSelection: {},
+      onTestSelectionChange: noop,
+      originalPrompt: '为 {{audience}} 写 {{topic}}，格式 {{user.format}}',
+      currentPrompt: '为 {{audience}} 写 {{topic}}，格式 {{user.format}}',
+      variableDefaults: { audience: '普通读者' },
+      compareVariables: { topic: '缓存' },
+      onCompareVariableChange: noop,
+      compare: {
+        phase: 'idle',
+        output: { original: '', current: '' },
+        reasoning: { original: '', current: '' },
+        stats: { original: { ...emptyStats }, current: { ...emptyStats } },
+      },
+      error: null,
+      evaluation: null,
+      onRun: noop,
+      onStop: noop,
+      onSend: noop,
+      onBringDefect: noop,
+    }),
+  )
+  assert.ok(html.includes(translateZh('evalCompareVarsTitle')))
+  assert.ok(html.includes('{{audience}}'))
+  assert.ok(html.includes('{{topic}}'))
+  assert.ok(html.includes('{{user.format}}'))
+  const audienceInput = html.match(/<input[^>]*data-testid="cmp-var-audience"[^>]*>/)?.[0] ?? ''
+  assert.ok(audienceInput.includes('value="普通读者"'))
+  const topicInput = html.match(/<input[^>]*data-testid="cmp-var-topic"[^>]*>/)?.[0] ?? ''
+  assert.ok(topicInput.includes('value="缓存"'))
+  const formatInput = html.match(/<input[^>]*data-testid="cmp-var-user.format"[^>]*>/)?.[0] ?? ''
+  assert.ok(formatInput.includes('value=""'))
 })

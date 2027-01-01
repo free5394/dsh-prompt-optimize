@@ -14,6 +14,11 @@ import {
 } from '../../core/evaluation/target.ts'
 import { currentEffectiveText, type WorkbenchState } from '../../core/state/workbench.ts'
 import {
+  findTemplateMeta,
+  localize as localizeVariable,
+  type TemplateVariableMeta,
+} from '../../shared/template-meta.ts'
+import {
   buildCompareRequest,
   ClientApiError,
   evaluatePrompt,
@@ -141,6 +146,29 @@ export function resolveCompareSideSelections(
   }
 }
 
+/** 合并双栏实测变量：模板默认值 < 左栏已填变量 < 对比页变量输入（留空表示不提供，交由服务端报 VARIABLE_INVALID）。 */
+export function mergeCompareVariables(
+  templateVariables: readonly TemplateVariableMeta[],
+  stateVariables: Readonly<Record<string, string>>,
+  compareVariables: Readonly<Record<string, string>>,
+  language: 'zh' | 'en',
+): Record<string, string> {
+  const merged: Record<string, string> = {}
+  for (const variable of templateVariables) {
+    const value = localizeVariable(variable.defaultValue, language)
+    if (value.trim() !== '') merged[variable.name] = value
+  }
+  for (const [name, value] of Object.entries(stateVariables)) {
+    if (value.trim() !== '') merged[name] = value
+    else delete merged[name]
+  }
+  for (const [name, value] of Object.entries(compareVariables)) {
+    if (value.trim() !== '') merged[name] = value
+    else delete merged[name]
+  }
+  return merged
+}
+
 function pickLatestForChain(records: readonly EvaluationRecord[], chainId: string): EvaluationRecord | null {
   let latest: EvaluationRecord | null = null
   for (const record of records) {
@@ -214,6 +242,7 @@ export function useEvaluation({
   const [testInput, setTestInput] = useState('')
   const [modelOutput, setModelOutput] = useState('')
   const [compareTestInput, setCompareTestInput] = useState('')
+  const [compareVariables, setCompareVariables] = useState<Record<string, string>>({})
   const comparePreferenceRef = useRef(comparePreference)
   comparePreferenceRef.current = comparePreference
   const level = comparePreference.level
@@ -250,6 +279,8 @@ export function useEvaluation({
   const compareAbortRef = useRef<AbortController | null>(null)
   const testInputRef = useRef(testInput)
   testInputRef.current = testInput
+  const compareVariablesRef = useRef(compareVariables)
+  compareVariablesRef.current = compareVariables
   const modelOutputRef = useRef(modelOutput)
   modelOutputRef.current = modelOutput
   const historyEvaluationsRef = useRef<EvaluationRecord[]>([])
@@ -292,6 +323,10 @@ export function useEvaluation({
     },
     [updateComparePreference],
   )
+
+  const setCompareVariable = useCallback((name: string, value: string): void => {
+    setCompareVariables((prev) => ({ ...prev, [name]: value }))
+  }, [])
 
   const target: ResolvedEvaluationTarget = resolveEvaluationTarget(state)
   const evaluationTarget: ResolvedEvaluationTarget | null =
@@ -389,12 +424,18 @@ export function useEvaluation({
       model: current.model,
       reasoningEffort: current.reasoningEffort,
     })
+    const variables = mergeCompareVariables(
+      findTemplateMeta(current.templateId)?.variables ?? [],
+      current.variables,
+      compareVariablesRef.current,
+      languageRef.current,
+    )
     const request = buildCompareRequest({
       language: languageRef.current,
       testInput: test,
       originalPrompt,
       currentPrompt,
-      variables: current.variables,
+      variables,
       left: selection.left,
       right: selection.right,
       rightOverride: selection.rightOverride,
@@ -609,6 +650,8 @@ export function useEvaluation({
     setRightSelection,
     testSelection,
     setTestSelection,
+    compareVariables,
+    setCompareVariable,
     compare,
     compareError,
     runCompare,

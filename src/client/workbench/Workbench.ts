@@ -20,6 +20,7 @@ import {
   isFocusBriefOverLimit,
   isOverLimit,
   isRunning,
+  currentEffectiveText,
 } from '../../core/state/workbench.ts'
 import { effectiveContent } from '../../core/state/versions.ts'
 import { resolvePatchAnchor } from '../../core/evaluation/target.ts'
@@ -171,6 +172,16 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
       return value.trim() !== ''
     })
     .map((variable) => variable.name)
+  const compareOriginalPrompt = state.chain?.originalPrompt ?? state.input
+  const compareCurrentPrompt = state.chain ? currentEffectiveText(state) : state.input
+  const compareVariableDefaults: Record<string, string> = {}
+  for (const variable of variables) {
+    compareVariableDefaults[variable.name] =
+      state.variables[variable.name] ?? localizeVariable(variable.defaultValue, language)
+  }
+  for (const [name, value] of Object.entries(state.variables)) {
+    if (!(name in compareVariableDefaults)) compareVariableDefaults[name] = value
+  }
   const inputPrecheck = runStaticPrecheck(state.input, { maxChars: maxInputChars, boundVariables })
 
   const evaluation = useEvaluation({
@@ -503,6 +514,11 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                     onRightSelectionChange: evaluation.setRightSelection,
                     testSelection: evaluation.testSelection,
                     onTestSelectionChange: evaluation.setTestSelection,
+                    originalPrompt: compareOriginalPrompt,
+                    currentPrompt: compareCurrentPrompt,
+                    variableDefaults: compareVariableDefaults,
+                    compareVariables: evaluation.compareVariables,
+                    onCompareVariableChange: evaluation.setCompareVariable,
                     compare: evaluation.compare,
                     error: evaluation.compareError,
                     evaluation: evaluation.evaluation,

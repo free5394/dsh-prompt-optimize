@@ -22,6 +22,7 @@ import { findTemplate } from './templates.ts'
 import { resolveSelection, streamCompareSide, streamOptimization, type GatewayDeps } from './gateway.ts'
 import type { PluginConfig } from '../shared/contract.ts'
 import { EVALUATION_LIMITS, isValidEvaluationMode, type RewriteEvaluationContext } from '../shared/evaluation.ts'
+import { VARIABLE_PATTERN } from '../core/static/precheck.ts'
 
 export type StreamRequestBody = {
   language?: unknown
@@ -468,11 +469,9 @@ export function parseCompareRequest(
   }
 }
 
-const VARIABLE_PLACEHOLDER = /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g
-
 /** 把提示词中的 {{变量}} 替换为实际值；缺失、非字符串、超长或含禁用字符视为非法输入。 */
 function substituteVariables(text: string, variables: Record<string, unknown> | undefined): string {
-  return text.replace(VARIABLE_PLACEHOLDER, (_match, name: string) => {
+  return text.replace(VARIABLE_PATTERN, (_match, name: string) => {
     const value = variables && Object.prototype.hasOwnProperty.call(variables, name) ? variables[name] : undefined
     if (typeof value !== 'string') throw new PromptError(ERROR_CODES.variableInvalid, 400)
     const trimmed = value.trim()
