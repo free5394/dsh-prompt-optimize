@@ -49,3 +49,12 @@
 若你的输出与现有 ADR 矛盾，明确标出，而不是悄悄覆盖：
 
 > _与 ADR-0007（event-sourced orders）矛盾，但值得重开，因为……_
+
+## 文案与原型 i18n
+
+改动界面文案时，同时检查两处来源：
+
+- `src/client/messages.json`：运行时中文与英文文案。
+- `docs/dev/prototype-15/src/i18n.json`：冻结原型的文案对照。
+
+改完运行 `pnpm verify:prototype`；新增或改名键前先确认 `pnpm check:locale` 仍通过。
