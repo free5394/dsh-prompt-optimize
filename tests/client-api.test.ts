@@ -54,6 +54,10 @@ function sseBody(chunks: string[]): ReadableStream<Uint8Array> {
   })
 }
 
+const tooLargeFetchStub: typeof fetch = async () =>
+  new Response(JSON.stringify({ error: { code: 'PAYLOAD_TOO_LARGE' } }), { status: 413 })
+const badFetchStub: typeof fetch = async () => new Response('<html>bad</html>', { status: 500 })
+
 test('SSE 解析器跨分片缓冲，支持 CRLF、注释与多行 data', () => {
   const frames: Array<{ event: string; data: string }> = []
   const parser = createSseParser((item) => frames.push(item))
@@ -688,8 +692,7 @@ test('runCompareStream 汇聚双侧事件并在两侧 done 后判定完成，中
   )
 
   // 413 与错误码 JSON 收敛
-  const tooLargeFetch: typeof fetch = async () =>
-    new Response(JSON.stringify({ error: { code: 'PAYLOAD_TOO_LARGE' } }), { status: 413 })
+  const tooLargeFetch = tooLargeFetchStub
   assert.deepEqual(
     await runCompareStream(
       { language: 'zh', testInput: 't', originalPrompt: 'o', currentPrompt: 'c' },
@@ -697,7 +700,7 @@ test('runCompareStream 汇聚双侧事件并在两侧 done 后判定完成，中
     ),
     { status: 'error', code: ERROR_CODES.payloadTooLarge },
   )
-  const badFetch: typeof fetch = async () => new Response('<html>bad</html>', { status: 500 })
+  const badFetch = badFetchStub
   assert.deepEqual(
     await runCompareStream(
       { language: 'zh', testInput: 't', originalPrompt: 'o', currentPrompt: 'c' },

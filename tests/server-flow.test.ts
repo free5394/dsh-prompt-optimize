@@ -1155,8 +1155,8 @@ test('双栏实测路由：单侧超时输出 PROVIDER_TIMEOUT 错误事件，�
     streamFactory: (options) => {
       if (String(options.system ?? '').startsWith('原始')) {
         return {
-          async *[Symbol.asyncIterator]() {
-            await new Promise<void>(() => {})
+          [Symbol.asyncIterator]() {
+            return { next: () => new Promise<IteratorResult<HostStreamChunk>>(() => {}) }
           },
         }
       }
