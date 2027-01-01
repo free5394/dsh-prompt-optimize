@@ -686,6 +686,25 @@ function messageTexts(call: Record<string, unknown>): string[] {
   return messages.map((message) => message.content.map((part) => part.text ?? '').join(''))
 }
 
+async function saveCompareChain(host: ReturnType<typeof createServerHost>, id: string): Promise<string> {
+  const emptyChain = createChain({ id, originalPrompt: '请写一份测试报告', mode: 'user', now: 1000 })
+  const chain = appendVersion(emptyChain, {
+    source: 'optimize',
+    templateId: 'builtin-optimize-user',
+    generatedContent: '请写一份测试报告，并列出验收标准',
+    aborted: false,
+    usage: null,
+    durationMs: 10,
+    ttftMs: 5,
+    provider: 'deepseek',
+    model: 'chat',
+    createdAt: 1001,
+  })?.chain
+  assert.ok(chain)
+  assert.equal((await invokeRpc(host, RPC_ENDPOINT_HISTORY_SAVE, { chain })).ok, true)
+  return id
+}
+
 test('compare 服务：严格档重试失败项仅补齐缺失成对评判与汇总，并保留原成对证据', async () => {
   const storage = createSharedStorage()
   const firstLlm = scriptedCompareLlm([pairwiseOk('B'), MALFORMED_PAIRWISE, MALFORMED_PAIRWISE])
@@ -813,6 +832,110 @@ test('compare 服务：仅汇总裁判失败的重试只发起 1 次调用', asy
   const summaryEvidence = parseEvidence(messageTexts(llm.calls[4]!)[0]!)
   assert.equal((summaryEvidence.pairwiseJudgments as unknown[]).length, 2)
   host.dispose()
+})
+
+test('compare 服务：持久化 partial 重试提示词变化时拒绝复用旧成对评判并重跑完整子项', async () => {
+  const storage = createSharedStorage()
+  const firstLlm = scriptedCompareLlm([pairwiseOk('B'), MALFORMED_PAIRWISE, MALFORMED_PAIRWISE])
+  const host = createServerHost(
+    { persistHistory: true },
+    {
+      llm: firstLlm as never,
+      services: { storageDomain: storage, agentDefaultModel: defaultModel('deepseek', 'chat') },
+    },
+  )
+  host.load()
+  const chainId = await saveCompareChain(host, 'chain-compare-persisted-prompt')
+  const partialRes = await invokeRpc(host, RPC_ENDPOINT_EVALUATE, comparePayload({ level: 'strict', chainId }))
+  assert.equal(partialRes.ok, true)
+  if (!partialRes.ok) return
+  const partial = (partialRes.value as EvaluatePromptResult).evaluation
+  assert.equal(partial.status, 'partial')
+  assert.equal(partial.persisted, true)
+  assert.equal(partial.pairwise?.length, 1)
+
+  const retryLlm = scriptedCompareLlm([pairwiseOk('A'), pairwiseOk('B'), compareSummary()])
+  const retryHost = createServerHost(
+    { persistHistory: true },
+    {
+      llm: retryLlm as never,
+      services: { storageDomain: storage, agentDefaultModel: defaultModel('deepseek', 'chat') },
+    },
+  )
+  retryHost.load()
+  const retryRes = await invokeRpc(
+    retryHost,
+    RPC_ENDPOINT_EVALUATE,
+    comparePayload({
+      retryEvaluationId: partial.id,
+      chainId,
+      level: undefined,
+      prompt: '请写一份不同主题的测试报告，并列出验收标准',
+    }),
+  )
+  assert.equal(retryRes.ok, true)
+  if (!retryRes.ok) return
+  const retried = (retryRes.value as EvaluatePromptResult).evaluation
+  assert.equal(retried.status, 'complete')
+  assert.equal(retryLlm.calls.length, 3)
+  assert.equal(retried.pairwise?.length, 2)
+  assert.notDeepEqual(retried.pairwise?.[0], partial.pairwise?.[0])
+  host.dispose()
+  retryHost.dispose()
+})
+
+test('compare 服务：持久化 partial 重试裁判模型变化时拒绝复用旧成对评判并重跑完整子项', async () => {
+  const storage = createSharedStorage()
+  const firstLlm = scriptedCompareLlm([pairwiseOk('B'), MALFORMED_PAIRWISE, MALFORMED_PAIRWISE])
+  const host = createServerHost(
+    { persistHistory: true },
+    {
+      llm: firstLlm as never,
+      services: { storageDomain: storage, agentDefaultModel: defaultModel('deepseek', 'chat') },
+    },
+  )
+  host.load()
+  const chainId = await saveCompareChain(host, 'chain-compare-persisted-judge')
+  const partialRes = await invokeRpc(host, RPC_ENDPOINT_EVALUATE, comparePayload({ level: 'strict', chainId }))
+  assert.equal(partialRes.ok, true)
+  if (!partialRes.ok) return
+  const partial = (partialRes.value as EvaluatePromptResult).evaluation
+  assert.equal(partial.status, 'partial')
+
+  const retryLlm = scriptedCompareLlm([pairwiseOk('A'), pairwiseOk('B'), compareSummary()])
+  retryLlm.listModels = async () => [
+    { id: 'chat', name: 'Chat' },
+    { id: 'chat-2', name: 'Chat 2' },
+  ]
+  const retryHost = createServerHost(
+    { persistHistory: true },
+    {
+      llm: retryLlm as never,
+      services: { storageDomain: storage, agentDefaultModel: defaultModel('deepseek', 'chat') },
+    },
+  )
+  retryHost.load()
+  const retryRes = await invokeRpc(
+    retryHost,
+    RPC_ENDPOINT_EVALUATE,
+    comparePayload({
+      retryEvaluationId: partial.id,
+      chainId,
+      level: undefined,
+      provider: 'deepseek',
+      model: 'chat-2',
+    }),
+  )
+  assert.equal(retryRes.ok, true)
+  if (!retryRes.ok) return
+  const retried = (retryRes.value as EvaluatePromptResult).evaluation
+  assert.equal(retried.status, 'complete')
+  assert.equal(retried.judge?.model, 'chat-2')
+  assert.equal(retryLlm.calls.length, 3)
+  assert.equal(retried.pairwise?.length, 2)
+  assert.notDeepEqual(retried.pairwise?.[0], partial.pairwise?.[0])
+  host.dispose()
+  retryHost.dispose()
 })
 
 test('compare 服务：无 chainId 的严格档 partial 在实例缓存内按失败项局部重试且不回填旧 chainId', async () => {

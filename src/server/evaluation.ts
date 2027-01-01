@@ -566,8 +566,15 @@ function canReusePreviousPairwise(
   if (previous.level !== 'strict' || input.level !== 'strict') return false
   const expected = compareInputFingerprint(input, selection)
   if (cachedFingerprint) return sameCompareInputFingerprint(cachedFingerprint, expected)
-  // 历史持久化记录没有内存指纹：保持既有重试语义，仅严格档 partial 记录可复用成对评判。
-  return true
+  // 历史持久化记录没有内存指纹：核对提示词内容指纹与裁判选择，任一不一致都重跑成对评判。
+  const judge = previous.judge
+  if (!judge) return false
+  return (
+    previous.contentFingerprint === contentFingerprint(input.prompt) &&
+    judge.provider === selection.provider &&
+    judge.model === selection.model &&
+    (judge.reasoningEffort ?? null) === (selection.reasoningEffort ?? null)
+  )
 }
 
 function truncateStaticCheckLine(line: string): string {
