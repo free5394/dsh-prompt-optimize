@@ -92,8 +92,6 @@ export function PatchPlanSection({
         {
           key: 'patch-preview',
           className: 'po-pppreview',
-          role: 'region',
-          'aria-label': t('diffAria'),
           'data-testid': 'eval-patch-preview-panel',
         },
         selectedIds.length === 0
