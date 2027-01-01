@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-01T07:57:41.524Z",
+  "generatedAt": "2027-01-01T13:31:06.749Z",
   "script": "scripts/capture-patch-rewrite.mjs",
   "command": "pnpm capture:patch-rewrite",
-  "commit": "dab0be8c64c95ae0af6f2f99d6d12a5f4b5fa0b091ce115a94be2ee366d318bb",
-  "tree": "e09c4eb48c80c9db335d5daa474be1017fdb5d99e60bffa5c0ddb532d9501bd9",
+  "commit": "6c79faeb660a034af9c32351b62dd7f739d73f3e76d2e56b2ccd11abf929e85a",
+  "tree": "57678add12757a0b1d76e5ed64a226bf2d581df7e3bd6a338533b5747f674b9a",
   "worktreeDirty": false,
   "hostVersion": "0.3.0-rc.5",
   "runtime": "Web（独立临时 DSH_HOME + 打包产物 + 本地 mock OpenAI 兼容端点）",
@@ -15,7 +15,7 @@
     "补丁计划渲染 p1 标题",
     "补丁计划渲染 p2 标题",
     "Diff 预览显示 p1 替换后文本",
-    "子集勾选后计数显示 1 / 2（实际：−帮我写周报，说明本周进展与下周计划。+帮我写周报，说明本周进展与下周计划（含负责人与截止日期）。一键应用补丁 → 生成新版本勾选 1 / 2 · 将新建 v1）",
+    "子集勾选后计数显示 1 / 2（实际：输入框 → v1（仅已勾选补丁）+新增：帮我写周报，说明本周进展与下周计划（含负责人与截止日期）。一键应用补丁 → 生成新版本勾选 1 / 2 · 将新建 v1）",
     "评估报告提供定向重写入口",
     "重写结果包含完整重写文本",
     "版本链出现 v1 重写徽标",
@@ -51,7 +51,7 @@
     {
       "name": "patch-preview-1280.png",
       "width": 1280,
-      "height": 1231,
+      "height": 1169,
       "dark": false,
       "fullPage": true,
       "horizontalOverflow": false
