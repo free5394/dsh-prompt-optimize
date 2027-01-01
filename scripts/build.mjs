@@ -68,5 +68,5 @@ const sizes = await Promise.all(
 const total = sizes.reduce((sum, item) => sum + item.bytes, 0)
 for (const item of sizes) console.log(`${item.file}: ${item.bytes} bytes`)
 console.log(`dist total: ${total} / ${limit} bytes`)
-if (total > limit) throw new Error(`双端产物超过 400 KiB: ${total} > ${limit}`)
+if (total > limit) throw new Error(`双端产物超过 ${limit / 1024} KiB: ${total} > ${limit}`)
 console.log(`production dependencies: ${productionDependencies.length}`)
