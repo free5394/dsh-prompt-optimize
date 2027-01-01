@@ -232,12 +232,12 @@ type JudgeSelection = { provider: string; model: string; reasoningEffort?: strin
 
 type JudgeMessages = Array<{ role: 'user' | 'assistant'; content: Array<{ type: 'text'; text: string }> }>
 
-type JudgeParseResult<T> =
-  | { status: 'complete'; value: T }
-  | { status: 'degraded'; errorCode: string; failedLevel: number; correction: string; fallback?: T }
+type JudgeParseComplete<T> = { status: 'complete'; value: T }
+type JudgeParseDegraded = { status: 'degraded'; errorCode: string; failedLevel: number; correction: string }
+type JudgeParseDegradedWithFallback<T> = JudgeParseDegraded & { fallback: T }
 
-type JudgeRunResult<T> = {
-  outcome: JudgeParseResult<T>
+type JudgeRunResult<T, D extends JudgeParseDegraded = JudgeParseDegraded> = {
+  outcome: JudgeParseComplete<T> | D
   retryCount: number
   usage: UsageSummary | null
   rawText: string
@@ -248,7 +248,7 @@ type JudgeRunResult<T> = {
  * 统一裁判调用的超时控制、解析失败 1 次纠错重试与真实用量累加。
  * 首次调用异常向上抛出；纠错重试异常写入 retryError 并保留首次解析结果与用量，由调用方决定收敛方式。
  */
-async function runJudgeWithRetry<T>(
+async function runJudgeWithRetry<T, D extends JudgeParseDegraded = JudgeParseDegraded>(
   deps: EvaluationServiceDeps,
   selection: JudgeSelection,
   system: string,
@@ -256,9 +256,9 @@ async function runJudgeWithRetry<T>(
   options: {
     timeoutMs?: number
     signal?: AbortSignal
-    parse: (content: string) => JudgeParseResult<T>
+    parse: (content: string) => JudgeParseComplete<T> | D
   },
-): Promise<JudgeRunResult<T>> {
+): Promise<JudgeRunResult<T, D>> {
   const call = (callMessages: JudgeMessages): Promise<CompletionResult> => {
     const run = (callSignal: AbortSignal | undefined): Promise<CompletionResult> =>
       collectCompletion(deps.gateway, { selection, system, messages: callMessages, signal: callSignal })
@@ -306,6 +306,43 @@ type PairwiseAttempt =
       failedLevel: number
     }
 
+type JudgeFailure = {
+  ok: false
+  reason: string
+  retryCount: number
+  usage: UsageSummary | null
+  rawText: string
+  failedLevel: number
+}
+
+function failedJudgeAttempt(
+  reason: string,
+  run: { retryCount: number; usage: UsageSummary | null; rawText: string },
+  failedLevel = 5,
+): JudgeFailure {
+  return { ok: false, reason, retryCount: run.retryCount, usage: run.usage, rawText: run.rawText, failedLevel }
+}
+
+/** 把一次裁判调用收敛为成功结果或失败项；纠错重试异常与解析降级都映射为结构化失败。 */
+function settleJudgeRun<T, D extends JudgeParseDegraded>(
+  run: JudgeRunResult<T, D>,
+  signal: AbortSignal | undefined,
+): { ok: true; value: T; retryCount: number; usage: UsageSummary | null; rawText: string } | JudgeFailure {
+  if (run.retryError !== undefined) {
+    if (signal?.aborted) throw run.retryError
+    return failedJudgeAttempt(errorReason(run.retryError), run)
+  }
+  if (run.outcome.status === 'degraded') {
+    return failedJudgeAttempt(run.outcome.errorCode, run, run.outcome.failedLevel)
+  }
+  return { ok: true, value: run.outcome.value, retryCount: run.retryCount, usage: run.usage, rawText: run.rawText }
+}
+
+function failedJudgeCall(error: unknown, signal: AbortSignal | undefined): JudgeFailure {
+  if (signal?.aborted) throw error
+  return failedJudgeAttempt(errorReason(error), { retryCount: 0, usage: null, rawText: '' })
+}
+
 /** 累加多次子调用的真实用量；全部子调用都没有用量时保持 null。 */
 function mergeUsage(current: UsageSummary | null, next: UsageSummary | null): UsageSummary | null {
   if (!next) return current
@@ -349,46 +386,24 @@ async function runPairwise(
         }
       },
     })
-    if (run.retryError !== undefined) {
-      if (signal?.aborted) throw run.retryError
-      return {
-        ok: false,
-        item,
-        reason: errorReason(run.retryError),
-        retryCount: run.retryCount,
-        usage: run.usage,
-        rawText: run.rawText,
-        failedLevel: 5,
-      }
-    }
-    if (run.outcome.status === 'degraded') {
-      return {
-        ok: false,
-        item,
-        reason: run.outcome.errorCode,
-        retryCount: run.retryCount,
-        usage: run.usage,
-        rawText: run.rawText,
-        failedLevel: run.outcome.failedLevel,
-      }
-    }
-    const outcome = run.outcome.value
+    const settled = settleJudgeRun(run, signal)
+    if (!settled.ok) return { ...settled, item }
+    const outcome = settled.value
     return {
       ok: true,
-      retryCount: run.retryCount,
-      usage: run.usage,
+      retryCount: settled.retryCount,
+      usage: settled.usage,
       record: {
         order,
         rawWinner: outcome.winner,
         winner: mapWinnerToIdentity(outcome.winner, order),
         rationale: outcome.rationale,
         durationMs: Date.now() - startedAt,
-        usage: run.usage,
+        usage: settled.usage,
       },
     }
   } catch (error) {
-    if (signal?.aborted) throw error
-    return { ok: false, item, reason: errorReason(error), retryCount: 0, usage: null, rawText: '', failedLevel: 5 }
+    return { ...failedJudgeCall(error, signal), item }
   }
 }
 
@@ -441,49 +456,20 @@ async function runCompareSummary(
         }
       },
     })
-    if (run.retryError !== undefined) {
-      if (signal?.aborted) throw run.retryError
-      return {
-        ok: false,
-        reason: errorReason(run.retryError),
-        retryCount: run.retryCount,
-        usage: run.usage,
-        rawText: run.rawText,
-        failedLevel: 5,
-      }
-    }
-    if (run.outcome.status === 'degraded') {
-      return {
-        ok: false,
-        reason: run.outcome.errorCode,
-        retryCount: run.retryCount,
-        usage: run.usage,
-        rawText: run.rawText,
-        failedLevel: run.outcome.failedLevel,
-      }
-    }
-    const data = run.outcome.value
-    if (!data.verdict) {
-      return {
-        ok: false,
-        reason: 'MISSING_VERDICT',
-        retryCount: run.retryCount,
-        usage: run.usage,
-        rawText: run.rawText,
-        failedLevel: 4,
-      }
-    }
+    const settled = settleJudgeRun(run, signal)
+    if (!settled.ok) return settled
+    const data = settled.value
+    if (!data.verdict) return failedJudgeAttempt('MISSING_VERDICT', settled, 4)
     return {
       ok: true,
       verdict: data.verdict,
       data,
-      retryCount: run.retryCount,
-      usage: run.usage,
-      rawText: run.rawText,
+      retryCount: settled.retryCount,
+      usage: settled.usage,
+      rawText: settled.rawText,
     }
   } catch (error) {
-    if (signal?.aborted) throw error
-    return { ok: false, reason: errorReason(error), retryCount: 0, usage: null, rawText: '', failedLevel: 5 }
+    return failedJudgeCall(error, signal)
   }
 }
 
@@ -802,20 +788,26 @@ export async function evaluatePrompt(
     const baseMessages = [{ role: 'user' as const, content: [{ type: 'text' as const, text: evidence }] }]
     const startedAt = Date.now()
 
-    const run = await runJudgeWithRetry<EvaluationParseOutcome>(deps, selection, system, baseMessages, {
-      signal: options.signal,
-      parse: (content) => {
-        const parsed = parseEvaluationOutput(content, input.mode)
-        if (parsed.status === 'complete') return { status: 'complete', value: parsed }
-        return {
-          status: 'degraded',
-          errorCode: parsed.errorCode,
-          failedLevel: parsed.failedLevel,
-          correction: buildCorrectionMessage(parsed, input.mode, input.language),
-          fallback: parsed,
-        }
+    const run = await runJudgeWithRetry<EvaluationParseOutcome, JudgeParseDegradedWithFallback<EvaluationParseOutcome>>(
+      deps,
+      selection,
+      system,
+      baseMessages,
+      {
+        signal: options.signal,
+        parse: (content) => {
+          const parsed = parseEvaluationOutput(content, input.mode)
+          if (parsed.status === 'complete') return { status: 'complete', value: parsed }
+          return {
+            status: 'degraded',
+            errorCode: parsed.errorCode,
+            failedLevel: parsed.failedLevel,
+            correction: buildCorrectionMessage(parsed, input.mode, input.language),
+            fallback: parsed,
+          }
+        },
       },
-    })
+    )
     retryCount = run.retryCount
     if (run.retryError !== undefined) {
       if (run.retryError instanceof PromptError && run.retryError.code !== ERROR_CODES.providerError) {
@@ -824,7 +816,7 @@ export async function evaluatePrompt(
       deps.logger?.warn?.('prompt-studio: evaluation retry failed', run.retryError)
     }
     const usage: UsageSummary | null = run.usage
-    const parsed = run.outcome.status === 'complete' ? run.outcome.value : run.outcome.fallback!
+    const parsed = run.outcome.status === 'complete' ? run.outcome.value : run.outcome.fallback
 
     const durationMs = Date.now() - startedAt
     const id = `eval-${randomUUID()}`
