@@ -23,6 +23,8 @@ const SOURCE_META: Record<VersionSource, { kind: MessageKey; label: MessageKey; 
   optimize: { kind: 'nodeOptimize', label: 'sourceOptimize' },
   iterate: { kind: 'nodeIterate', label: 'sourceIterate' },
   copy: { kind: 'nodeCopy', label: 'sourceCopy', copied: true },
+  patch: { kind: 'nodePatch', label: 'sourcePatch' },
+  rewrite: { kind: 'nodeRewrite', label: 'sourceRewrite' },
 }
 
 function nodeKindLabel(t: Translate, version: VersionNode): string {

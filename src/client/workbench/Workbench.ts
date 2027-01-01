@@ -13,8 +13,16 @@ import {
   TEMPLATE_META,
   templatesForMode,
 } from '../../shared/template-meta.ts'
-import { activeVersion, canStart, isFocusBriefOverLimit, isOverLimit, isRunning } from '../../core/state/workbench.ts'
+import {
+  activeVersion,
+  canStart,
+  isChainAtCap,
+  isFocusBriefOverLimit,
+  isOverLimit,
+  isRunning,
+} from '../../core/state/workbench.ts'
 import { effectiveContent } from '../../core/state/versions.ts'
+import { resolvePatchAnchor } from '../../core/evaluation/target.ts'
 import { constraintDiff } from '../../core/static/constraint-diff.ts'
 import { runStaticPrecheck } from '../../core/static/precheck.ts'
 import type { RpcConnection, RuntimeConfig } from '../api.ts'
@@ -90,6 +98,8 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
     modelIndex,
     startOptimization,
     startIteration,
+    startRewrite,
+    applyPatches,
     retryLastRun,
     copyChainFromVersion,
     stopOptimization,
@@ -175,6 +185,13 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
     maxChars: maxInputChars,
     boundVariables,
   })
+  // 补丁应用基准：当前查看对象的生效文本（版本含手工微调），而不是评估当时的快照或未微调原文。
+  const patchAnchor = resolvePatchAnchor(state)
+  const patchBaseText = patchAnchor.text
+  const patchBaseVersionId = patchAnchor.versionId
+  const nextVersionNumber = state.chain ? state.chain.versions.length + 1 : 1
+  const evaluationAtCap = state.chain !== null && isChainAtCap(state)
+  const rewriting = state.phase === 'running' && state.streamingKind === 'rewrite'
   const currentVersion = activeVersion(state)
   const constraintMissing =
     state.chain && currentVersion && !running
@@ -453,6 +470,14 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                     },
                     onStop: evaluation.stopEvaluation,
                     onNotify: notify,
+                    targetText: patchBaseText,
+                    targetVersionId: patchBaseVersionId,
+                    nextVersionNumber,
+                    atCap: evaluationAtCap,
+                    readonly: state.readonlySnapshot,
+                    rewriting,
+                    onApplyPatches: applyPatches,
+                    onRewrite: startRewrite,
                   }),
                 }),
               ),

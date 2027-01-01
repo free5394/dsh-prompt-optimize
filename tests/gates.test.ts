@@ -11,6 +11,7 @@ import { checkLocaleKeys } from '../scripts/check-locale-keys.mjs'
 import { browserPath } from '../scripts/lib/chromium.mjs'
 import { redact, requireDshPackagePath } from '../scripts/lib/host-session.mjs'
 import { CI_FAST_STEPS, CI_STEPS, ciEnvironment } from '../scripts/ci.mjs'
+import { EVIDENCE_REFRESH_NEXT_STEP, EVIDENCE_REFRESH_STEPS } from '../scripts/evidence-refresh.mjs'
 import { classifyHit, resolveInput, tarExtractArgs } from '../scripts/check-agpl.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -190,18 +191,19 @@ test('requireDshPackagePath 拒绝空或无效路径，可自动搜索全局根�
   )
 })
 
-test('CI 入口按顺序跑十项门禁，并清除宿主注入的 Git 目录变量', () => {
+test('CI 入口按顺序跑十一项门禁，并清除宿主注入的 Git 目录变量', () => {
   assert.deepEqual(CI_STEPS, [
     'format',
     'lint',
     'typecheck',
     'build',
     'check:styles',
-    'test',
+    'test:fast',
     'check:host-deps',
     'check:locale',
     'verify:prototype',
     'verify:agpl',
+    'verify:evidence',
   ])
   const source = {
     PATH: process.env.PATH,
@@ -241,19 +243,41 @@ test('CI 检出完整提交历史，证据门禁才能校验提交与树对象',
   )
 })
 
-test('十项门禁脚本名为 check，不与 pnpm 内建 ci 重名', async () => {
+test('十一项门禁脚本名为 check，不与 pnpm 内建 ci 重名', async () => {
   const manifest = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
   assert.equal(manifest.scripts.check, 'node scripts/ci.mjs')
   assert.equal(manifest.scripts.ci, undefined, '脚本名 ci 会被 pnpm 内建 ci（按锁文件重装依赖）遮蔽')
   assert.equal(manifest.scripts['verify:agpl'], 'node scripts/check-agpl.mjs --check')
 })
 
-test('快速门禁只跑格式化、静态检查、类型检查与单元测试，并注册 capture:eval', async () => {
-  assert.deepEqual(CI_FAST_STEPS, ['format', 'lint', 'typecheck', 'test'])
+test('快速门禁只跑格式化、静态检查、类型检查与不含证据门禁的单元测试，并注册证据命令', async () => {
+  assert.deepEqual(CI_FAST_STEPS, ['format', 'lint', 'typecheck', 'test:fast'])
   assert.ok(CI_FAST_STEPS.every((step) => CI_STEPS.includes(step)))
   const manifest = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
   assert.equal(manifest.scripts['check:fast'], 'node scripts/ci.mjs --fast')
+  assert.equal(manifest.scripts.test, 'node --test tests/*.test.ts tests/evidence/*.test.ts')
+  assert.equal(manifest.scripts['test:fast'], 'node --test tests/*.test.ts')
+  assert.equal(manifest.scripts['verify:evidence'], 'node --test tests/evidence/evidence.test.ts')
   assert.equal(manifest.scripts['capture:eval'], 'node scripts/capture-eval.mjs')
+  assert.equal(manifest.scripts['capture:patch-rewrite'], 'node scripts/capture-patch-rewrite.mjs')
+  assert.equal(manifest.scripts['evidence:refresh'], 'node scripts/evidence-refresh.mjs')
+})
+
+test('evidence:refresh 按顺序刷新全部证据并提示下一步', () => {
+  assert.deepEqual(EVIDENCE_REFRESH_STEPS, [
+    'build',
+    'check:agpl',
+    'capture:host',
+    'capture:host:chain',
+    'capture:eval',
+    'capture:patch-rewrite',
+  ])
+  assert.match(EVIDENCE_REFRESH_NEXT_STEP, /pnpm check/)
+  assert.match(EVIDENCE_REFRESH_NEXT_STEP, /docs\/evidence/)
+  assert.ok(
+    EVIDENCE_REFRESH_NEXT_STEP.indexOf('docs/evidence') < EVIDENCE_REFRESH_NEXT_STEP.indexOf('pnpm check'),
+    '提示顺序应为先提交证据再跑全量门禁',
+  )
 })
 
 test('AGPL 解压参数按 tar 实现选择，命中分类区分白名单、通用标识符、代码片段与文案', () => {

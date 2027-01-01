@@ -101,11 +101,18 @@ export function renderTemplate(
  * 把用户输入与聚焦说明（或定向迭代的本轮反馈）序列化为不可逃逸的数据块，
  * 避免内容被当成指令标签。
  */
-export function buildEvidenceBlock(payload: { input: string; focusBrief?: string; feedback?: string }): string {
+export function buildEvidenceBlock(payload: {
+  input: string
+  focusBrief?: string
+  feedback?: string
+  evaluation?: unknown
+}): string {
   const body =
-    payload.feedback === undefined
-      ? { input: payload.input, focusBrief: payload.focusBrief ?? '' }
-      : { input: payload.input, feedback: payload.feedback }
+    payload.evaluation !== undefined
+      ? { input: payload.input, evaluation: payload.evaluation }
+      : payload.feedback === undefined
+        ? { input: payload.input, focusBrief: payload.focusBrief ?? '' }
+        : { input: payload.input, feedback: payload.feedback }
   const payloadJson = JSON.stringify(body)
   const escaped = payloadJson.replace(/[<>&]/g, (character) => {
     if (character === '<') return '\\u003c'

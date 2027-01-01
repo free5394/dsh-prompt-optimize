@@ -191,7 +191,8 @@ export function ResultPane({
 
     // ---------- 运行态：全程展示运行头（含目标版本号与已耗时）与不确定进度条 ----------
     if (running) {
-      const targetVersion = state.streamingKind === 'iterate' ? versions.length + 1 : 1
+      const targetVersion =
+        state.streamingKind === 'iterate' || state.streamingKind === 'rewrite' ? versions.length + 1 : 1
       children.push(
         h(
           'div',

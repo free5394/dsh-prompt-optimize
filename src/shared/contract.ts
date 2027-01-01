@@ -1,3 +1,6 @@
+import type { RewriteEvaluationContext } from './evaluation.ts'
+export type { RewriteEvaluationContext }
+
 /** 宿主、浏览器打包产物、测试与活文档共享的稳定标识。 */
 export const PACKAGE_NAME = '@free5394/dsh-prompt-optimize'
 export const PLUGIN_ID = 'prompt-optimize'
@@ -39,22 +42,26 @@ export type PluginConfig = {
 export const PROMPT_MODES = ['user', 'system'] as const
 export type PromptMode = (typeof PROMPT_MODES)[number]
 
-/** 内置原创双语模板的稳定 ID（四条优化模板 + 一条定向迭代模板）；两种语言共用同一 ID。 */
+/** 内置原创双语模板的稳定 ID（四条优化 + 一条定向迭代 + 一条评估驱动重写）；两种语言共用同一 ID。 */
 export const TEMPLATE_IDS = [
   'builtin-optimize-user',
   'builtin-optimize-user-structured',
   'builtin-optimize-system',
   'builtin-optimize-system-agent',
   'builtin-iterate-targeted',
+  'builtin-rewrite-from-evaluation',
 ] as const
 export type TemplateId = (typeof TEMPLATE_IDS)[number]
 
-/** 模板用途：从零优化原始输入，或按反馈对当前版本做定向迭代。 */
-export const TEMPLATE_PURPOSES = ['optimize', 'iterate'] as const
+/** 模板用途：从零优化原始输入、按反馈定向迭代，或按评估结论定向重写。 */
+export const TEMPLATE_PURPOSES = ['optimize', 'iterate', 'rewrite'] as const
 export type TemplatePurpose = (typeof TEMPLATE_PURPOSES)[number]
 
 /** 定向迭代内置模板的稳定 ID；用户提示词与系统提示词共用同一条。 */
 export const ITERATION_TEMPLATE_ID: TemplateId = 'builtin-iterate-targeted'
+
+/** 评估驱动定向重写内置模板的稳定 ID；用户提示词与系统提示词共用同一条。 */
+export const REWRITE_TEMPLATE_ID: TemplateId = 'builtin-rewrite-from-evaluation'
 
 /** 单条版本链允许的不可变版本上限；达上限后需复制当前版本为新链继续迭代。 */
 export const MAX_CHAIN_VERSIONS = 6
@@ -139,6 +146,8 @@ export type PromptStreamRequest = {
   focusBrief?: string
   /** 定向迭代的本轮修改意见；仅迭代模板需要。 */
   feedback?: string
+  /** 评估驱动重写时的评估结论上下文；仅重写模板需要。 */
+  rewriteContext?: RewriteEvaluationContext
   provider?: string
   model?: string
   /** 推理强度：null 表示显式选择模型默认，undefined 表示未指定。 */

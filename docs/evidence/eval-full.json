@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-31T12:04:21.034Z",
+  "generatedAt": "2027-01-01T01:18:46.649Z",
   "script": "scripts/capture-eval.mjs",
   "command": "pnpm capture:eval",
-  "commit": "7ab2b83c00fef1c4afea010fbb34b46eabb4c8b73d6c478a7319975df66fe288",
-  "tree": "a06600012b4b780e991e062d3e78606de61da0bb8b76aa1de0454ca24620d3ff",
+  "commit": "bdc48e8f855c19c9fd69897fab072a631dcd900dc17eca11c8f218a1ef528d35",
+  "tree": "df380b2e16a733b61772a9945d1011338a88f2e810a102f87d37e80390b33faf",
   "worktreeDirty": false,
   "hostVersion": "0.3.0-rc.5",
   "runtime": "Web（独立临时 DSH_HOME + 打包产物 + 本地 mock OpenAI 兼容端点）",
@@ -63,7 +63,7 @@
     {
       "name": "eval-complete-light-390.png",
       "width": 390,
-      "height": 1601,
+      "height": 1641,
       "dark": false,
       "fullPage": true,
       "horizontalOverflow": false
@@ -71,7 +71,7 @@
     {
       "name": "eval-complete-dark-390.png",
       "width": 390,
-      "height": 1601,
+      "height": 1641,
       "dark": true,
       "fullPage": true,
       "horizontalOverflow": false

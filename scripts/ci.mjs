@@ -12,15 +12,16 @@ export const CI_STEPS = [
   'typecheck',
   'build',
   'check:styles',
-  'test',
+  'test:fast',
   'check:host-deps',
   'check:locale',
   'verify:prototype',
   'verify:agpl',
+  'verify:evidence',
 ]
 
-/** 快速反馈回路：只跑格式化、静态检查、类型检查与单元测试，不含打包与原型/样式校验。 */
-export const CI_FAST_STEPS = ['format', 'lint', 'typecheck', 'test']
+/** 快速反馈回路：只跑格式化、静态检查、类型检查与不含证据门禁的单元测试，未提交改动也能通过。 */
+export const CI_FAST_STEPS = ['format', 'lint', 'typecheck', 'test:fast']
 
 /** 从起始目录向上找到可复用的 node_modules/.bin；git worktree 通常没有自己的依赖目录。 */
 export function findToolBin(start = root) {
@@ -47,6 +48,24 @@ export function ciEnvironment(source = process.env, start = root) {
   return environment
 }
 
+/** 按顺序执行 package.json 脚本；返回首个失败步骤的退出码，全部成功返回 0。 */
+export function runPnpmSteps(steps, { onStep } = {}) {
+  const pnpm = resolvePnpm()
+  const environment = ciEnvironment(process.env)
+  for (const step of steps) {
+    onStep?.(step)
+    const result = spawnSync(pnpm.command, [...pnpm.prefix, 'run', step], {
+      cwd: root,
+      env: environment,
+      stdio: 'inherit',
+      shell: pnpm.shell ?? false,
+    })
+    if (result.error) throw result.error
+    if (result.status !== 0) return result.status ?? 1
+  }
+  return 0
+}
+
 function runCi() {
   const fast = process.argv.includes('--fast')
   const steps = fast ? CI_FAST_STEPS : CI_STEPS
@@ -59,21 +78,8 @@ function runCi() {
     process.exitCode = 1
     return
   }
-  const pnpm = resolvePnpm()
-  const environment = ciEnvironment(process.env)
-  for (const step of steps) {
-    const result = spawnSync(pnpm.command, [...pnpm.prefix, 'run', step], {
-      cwd: root,
-      env: environment,
-      stdio: 'inherit',
-      shell: pnpm.shell ?? false,
-    })
-    if (result.error) throw result.error
-    if (result.status !== 0) {
-      process.exitCode = result.status ?? 1
-      return
-    }
-  }
+  const status = runPnpmSteps(steps)
+  if (status !== 0) process.exitCode = status
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) runCi()

@@ -18,6 +18,7 @@ import {
   type ModelSelection,
   type PromptErrorCode,
   type PromptMode,
+  type RewriteEvaluationContext,
   type PluginConfig,
   type PromptStreamRequest,
   type StreamEvent,
@@ -307,6 +308,7 @@ export type StreamRequestOverrides = {
   templateId?: string
   input?: string
   feedback?: string
+  rewriteContext?: RewriteEvaluationContext
 }
 
 /**
@@ -326,6 +328,9 @@ export function buildStreamRequest(
   }
   if (overrides?.feedback !== undefined) {
     request.feedback = overrides.feedback
+  } else if (overrides?.rewriteContext !== undefined) {
+    // 评估驱动重写只发送当前生效文本与评估上下文，不带优化模板变量与 focusBrief。
+    request.rewriteContext = overrides.rewriteContext
   } else {
     const variables: Record<string, string> = {}
     for (const [name, value] of Object.entries(state.variables)) {

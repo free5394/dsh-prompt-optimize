@@ -20,7 +20,7 @@ export const HISTORY_TABLE_CHAINS = 'chains'
 export const HISTORY_TABLE_EVALUATIONS = 'evaluations'
 export const HISTORY_TABLE_TEMPLATES = 'templates'
 
-export const VERSION_SOURCES: readonly VersionSource[] = ['optimize', 'iterate', 'copy']
+export const VERSION_SOURCES: readonly VersionSource[] = ['optimize', 'iterate', 'copy', 'patch', 'rewrite']
 
 export type { EvaluationRecord } from './evaluation.ts'
 
@@ -150,6 +150,13 @@ function validateVersionNode(value: unknown, chainId: string, chainMode: PromptM
   const reasoning = optionalString(value, 'reasoning', `${label}思考过程`)
   const feedback = optionalString(value, 'feedback', `${label}迭代说明`)
   if (feedback !== undefined && feedback.trim().length === 0) fail(`${label}迭代说明不能为空白`)
+  const patchIdsRaw = value.patchIds
+  if (patchIdsRaw !== undefined) {
+    if (!Array.isArray(patchIdsRaw)) fail(`${label} patchIds 必须是数组`)
+    for (const patchId of patchIdsRaw) {
+      if (typeof patchId !== 'string' || patchId.length === 0) fail(`${label} patchIds 条目必须是非空字符串`)
+    }
+  }
 
   const node: VersionNode = {
     id,
@@ -171,6 +178,7 @@ function validateVersionNode(value: unknown, chainId: string, chainMode: PromptM
   if (editedContent !== undefined) node.editedContent = editedContent
   if (reasoning !== undefined) node.reasoning = reasoning
   if (feedback !== undefined) node.feedback = feedback
+  if (patchIdsRaw !== undefined) node.patchIds = [...(patchIdsRaw as string[])]
   const copiedFrom = value.copiedFrom
   if (copiedFrom !== undefined) {
     if (!isRecord(copiedFrom)) fail(`${label} copiedFrom 必须是对象`)
@@ -256,6 +264,21 @@ export const evaluationRecordSchema: RecordSchema<EvaluationRecord> = makeSchema
     if (value.advice.length > 3) fail('评估记录 advice 最多 3 条')
     for (const item of value.advice) {
       if (typeof item !== 'string') fail('评估记录 advice 条目必须是字符串')
+    }
+  }
+  if (value.patchPlan !== undefined) {
+    if (!Array.isArray(value.patchPlan)) fail('评估记录 patchPlan 必须是数组')
+    if (value.patchPlan.length > 5) fail('评估记录 patchPlan 最多 5 条')
+    for (const [index, rawPatch] of value.patchPlan.entries()) {
+      const label = `补丁 ${index + 1}`
+      if (!isRecord(rawPatch)) fail(`${label}必须是对象`)
+      requireString(rawPatch, 'id', `${label} id`)
+      requireString(rawPatch, 'title', `${label} title`)
+      requireString(rawPatch, 'oldText', `${label} oldText`)
+      requireString(rawPatch, 'newText', `${label} newText`, true)
+      optionalString(rawPatch, 'description', `${label} description`)
+      const occurrence = requireFiniteNumber(rawPatch, 'occurrence', `${label} occurrence`)
+      if (!Number.isInteger(occurrence) || occurrence < 1) fail(`${label} occurrence 必须是正整数`)
     }
   }
   if (value.diagnostic !== undefined) {

@@ -36,6 +36,18 @@ export function resolveEvaluationTarget(state: WorkbenchState): ResolvedEvaluati
   return { text: state.input, target: 'input', refLabel: 'input' }
 }
 
+/**
+ * 补丁应用基准：始终锚定当前查看对象的生效文本（版本取 editedContent ?? generatedContent），
+ * 而不是评估当时的快照或未微调原文；版本 id 用于把新版本挂到当前版本之后。
+ */
+export function resolvePatchAnchor(state: WorkbenchState): { text: string; versionId: string | null } {
+  const resolved = resolveEvaluationTarget(state)
+  return {
+    text: resolved.text,
+    versionId: resolved.target === 'version' ? (resolved.versionId ?? null) : null,
+  }
+}
+
 /** 解析某条评估记录当时所评的对象，用于过期判定与报告页脚引用标签。 */
 export function resolveEvaluationTargetForRecord(
   record: { target?: EvaluationTarget; chainId?: string; versionId?: string },

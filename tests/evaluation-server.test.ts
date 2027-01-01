@@ -425,3 +425,68 @@ test('RPC 评估输入校验：非法模式、空提示词、超长提示词、�
   assert.equal(llm.calls.length, 0)
   host.dispose()
 })
+
+test('RPC 评估：完整评估的 patchPlan 随评估记录落库，降级记录不写入 patchPlan', async () => {
+  const storage = fakeStorage()
+  const withPlan = JSON.stringify({
+    dimensions: PO_IDS.map((id, index) => ({
+      id,
+      quote: `原文证据 ${index + 1}`,
+      rationale: `诊断说明 ${index + 1}`,
+      level: [4, 3, 3, 2, 2][index],
+    })),
+    advice: ['补充验收标准'],
+    patchPlan: [
+      {
+        id: 'p1',
+        title: '补充验收标准',
+        description: '把目标改成可测试条目',
+        oldText: '写一份报告',
+        newText: '写一份含三条验收标准的报告',
+        occurrence: 1,
+      },
+    ],
+  })
+  const llm = createLlm([withPlan])
+  const host = createServerHost(
+    { persistHistory: true },
+    {
+      llm: llm as never,
+      services: { storageDomain: storage.service, agentDefaultModel: defaultModel('deepseek', 'chat') },
+    },
+  )
+  host.load()
+  const saved = await invokeRpc(host, RPC_ENDPOINT_HISTORY_SAVE, { chain: makeChain('chain-patch-1', 4000) })
+  assert.equal(saved.ok, true)
+  const result = await invokeRpc(host, RPC_ENDPOINT_EVALUATE, {
+    mode: 'prompt-only',
+    prompt: '写一份报告',
+    chainId: 'chain-patch-1',
+    versionId: 'v-1',
+    target: 'version',
+  })
+  assert.equal(result.ok, true)
+  if (!result.ok) return
+  const value = result.value as EvaluatePromptResult
+  assert.equal(value.persisted, true)
+  assert.equal(value.evaluation.status, 'complete')
+  assert.deepEqual(value.evaluation.patchPlan, [
+    {
+      id: 'p1',
+      title: '补充验收标准',
+      description: '把目标改成可测试条目',
+      oldText: '写一份报告',
+      newText: '写一份含三条验收标准的报告',
+      occurrence: 1,
+    },
+  ])
+  const listed = await invokeRpc(host, RPC_ENDPOINT_HISTORY_LIST, null)
+  assert.equal(listed.ok, true)
+  if (listed.ok) {
+    const snapshot = listed.value as HistorySnapshot
+    assert.equal(snapshot.evaluations.length, 1)
+    assert.equal(snapshot.evaluations[0]?.patchPlan?.length, 1)
+    assert.equal(snapshot.evaluations[0]?.patchPlan?.[0]?.id, 'p1')
+  }
+  host.dispose()
+})

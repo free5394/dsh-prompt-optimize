@@ -1,7 +1,7 @@
 import type { PromptMode, UsageSummary } from './contract.ts'
 
-/** 版本来源：首次优化、定向迭代，或从旧链复制的版本。 */
-export type VersionSource = 'optimize' | 'iterate' | 'copy'
+/** 版本来源：首次优化、定向迭代、应用精确补丁、评估驱动重写，或从旧链复制的版本。 */
+export type VersionSource = 'optimize' | 'iterate' | 'copy' | 'patch' | 'rewrite'
 
 /** 不可变版本节点；generatedContent 一经写入不再修改，手工微调只写入 editedContent。 */
 export type VersionNode = {
@@ -30,6 +30,8 @@ export type VersionNode = {
   copiedFrom?: { chainId: string; version: number }
   /** 仅 source === 'iterate' 时存在：触发本次迭代的用户修改意见。 */
   feedback?: string
+  /** 仅 source === 'patch' 时存在：本次精确命中的补丁 ID 列表。 */
+  patchIds?: string[]
 }
 
 export type VersionChain = {

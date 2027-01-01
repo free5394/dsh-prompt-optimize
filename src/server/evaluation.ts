@@ -217,6 +217,7 @@ export async function evaluatePrompt(
     record.score = outcome.data.score
     record.dimensions = outcome.data.dimensions
     record.advice = outcome.data.advice
+    if (outcome.data.patchPlan.length > 0) record.patchPlan = outcome.data.patchPlan
   } else {
     record.score = null
     record.dimensions = []

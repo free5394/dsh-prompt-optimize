@@ -616,6 +616,14 @@
   background: var(--dsw-alias-state-business-tertiary);
   color: var(--dsw-alias-state-business-primary);
 }
+.po-histsrc-patch {
+  background: var(--dsw-alias-state-business-tertiary);
+  color: var(--dsw-alias-state-business-primary);
+}
+.po-histsrc-rewrite {
+  background: var(--dsw-alias-state-success-tertiary);
+  color: var(--dsw-alias-state-success-primary);
+}
 .po-histvtime {
   font-size: 11px;
   color: var(--dsw-alias-label-tertiary);
@@ -1238,6 +1246,93 @@
   font-family: var(--ps-mono);
   font-size: 11px;
   overflow-wrap: anywhere;
+}
+
+/* ---------- 评估补丁计划与重写入口（对齐原型 .pp / .ppitem / .ppfoot / .pppreview / .setnote） ---------- */
+.po-linkbtn {
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-link);
+  font-size: var(--ps-text-sm);
+  padding: 0 2px;
+  cursor: pointer;
+}
+.po-linkbtn:hover {
+  text-decoration: underline;
+}
+.po-linkbtn[disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.po-push {
+  margin-left: auto;
+}
+.po-pp {
+  margin-top: 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  overflow: hidden;
+}
+.po-pphead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  background: var(--dsw-alias-bg-layer-3);
+  font-size: var(--ps-text-sm);
+  font-weight: 600;
+}
+.po-ppitem {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 7px 10px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+  font-size: var(--ps-text-sm);
+}
+.po-ppitem input {
+  margin-top: 3px;
+  accent-color: var(--dsw-alias-state-business-primary);
+}
+.po-pptext {
+  flex: 1;
+}
+.po-ppitem p {
+  margin: 2px 0 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--ps-text-xs);
+}
+.po-ppfoot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+}
+.po-ppfoot .po-dim {
+  font-size: var(--ps-text-xs);
+  color: var(--dsw-alias-label-tertiary);
+}
+.po-pppreview {
+  border-top: 1px solid var(--dsw-alias-border-l1);
+  padding: 8px 10px;
+  background: var(--dsw-alias-bg-layer-1);
+}
+.po-pppreview .po-ppcap {
+  font-size: var(--ps-text-xs);
+  color: var(--dsw-alias-label-tertiary);
+  margin-bottom: 4px;
+}
+.po-pppreview .po-difflines {
+  max-height: 200px;
+}
+.po-setnote {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--ps-text-xs);
+  margin-top: 6px;
+}
+.po-rewritebar {
+  margin-top: 8px;
 }
 
 @media (max-width: 520px) {
