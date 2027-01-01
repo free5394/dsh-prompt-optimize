@@ -25,6 +25,6 @@ Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/d
 ## 验证与证据习惯
 
 1. 改代码后先跑 `pnpm check:fast` 做快速反馈（格式化、静态检查、类型检查与不含证据门禁的单元测试）；提交前跑完整 `pnpm check`。
-2. 改工作台或评估界面后，先提交代码，再跑 `pnpm evidence:refresh`（或按需单独运行 `pnpm capture:host` / `pnpm run capture:host:chain` / `pnpm capture:eval` / `pnpm capture:patch-rewrite`）重拍 `docs/evidence/` 截图与证据 JSON，并单独提交证据；证据必须来自已提交代码树（`worktreeDirty: false`）。仅剩证据 `worktreeDirty` 门禁失败时，直接请求本地提交确认，获批后按「提交实现 → 刷新证据 → 提交证据 → 全量门禁」执行。
+2. 改工作台或评估界面后，先提交代码，再跑 `pnpm evidence:refresh`（或按需单独运行 `pnpm capture:host` / `pnpm run capture:host:chain` / `pnpm capture:eval` / `pnpm capture:patch-rewrite`）重拍 `docs/evidence/` 截图与证据 JSON，并单独提交证据；证据必须来自已提交代码树（`worktreeDirty: false`）。
 3. 新增或重命名交互控件时保留稳定 `data-testid`（`tab-*`、`input-*`、`eval-*`），同步截图脚本与验收断言；证据工作流与未验边界见 `README.md`「证据与复核」；交付说明按其中的「四要素交付证明」撰写（可复现命令、绑定 commit 的原始证据、反例验证、未验项声明）。
 4. 改到可能涉及上游代码的实现时，按 `README.md`「证据与复核」运行 `pnpm run check:agpl -- --archive <tar.gz>`（或默认缓存 `~/.cache/po-agpl/prompt-optimizer-2.19.4.tar.gz`）离线查重并更新 `docs/evidence/agpl-dedup.json`；`pnpm check` 已包含只读门禁 `verify:agpl`，证据摘要过期会失败。

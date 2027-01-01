@@ -57,12 +57,14 @@
 运行真实宿主相关命令（`pnpm verify:host`、`pnpm capture:host`、`pnpm run capture:host:chain`、`pnpm capture:eval`、`pnpm capture:patch-rewrite`、`pnpm evidence:refresh`、`pnpm run manual-host`、`pnpm probe:transport`）前：
 
 - 将 `DSH_PACKAGE_PATH` 指向本机已安装的 `@deepseek-ai/dsh` 根目录（含 `package.json` 与 `lib/bin.js`）。
+- 单独运行 `pnpm capture:*` 前需先有 `pnpm build` 产物；`pnpm evidence:refresh` 会自动先执行构建。
 - 浏览器脚本优先读取 `DSH_VERIFY_BROWSER`，否则自动探测系统路径与 Playwright 缓存；未找到时会打印已探测路径列表。
 - 仓库已在 `pnpm-workspace.yaml` 配置 `pmOnFail: ignore`，避免只读 store 下 pnpm 12 版本切换失败；临时命令行覆写使用 `pnpm_config_pm_on_fail=ignore`。
 - 当前环境未安装 Desktop 载体，上述探针与截图只覆盖 Web，不把 Web 结果当作 Desktop 实测。
 
 ## 证据与复核
 
+- 需要重拍或复核全部证据时，先提交代码，再运行 `pnpm evidence:refresh`：它统一执行构建、AGPL 查重与下列全部真实宿主截图脚本，并在结束时提示先提交证据再跑 `pnpm check`。以下逐条说明各脚本与证据文件。
 - Web 挂载证据见 [host-mount-web.json](./docs/evidence/host-mount-web.json)：记录被测 `commit`、提交树 `tree` 与 `worktreeDirty`（忽略证据文件自身）；门禁校验 `tree` 是仓库中的真实树对象，并在 `commit` 对象可查时校验 `commit^{tree}` 与之一致，不再要求 `commit` 是当前分支祖先；压缩合并丢弃对象时保留记录，浅克隆会报错并要求完整历史检出。传输证据见 [transport-web.json](./docs/evidence/transport-web.json)。
 - 工作台亮/暗主题与 390px 窄屏的**空态**截图在 [docs/evidence/](./docs/evidence/) 下的 `workbench-*.png`，由 `pnpm capture:host` 产生。
 - 真实宿主**全链路**交互截图（结果、运行态、中断、微调、Diff、6 版上限、复制新链，亮暗 × 1280/390 共 10 张）与记录见 [host-full-chain.json](./docs/evidence/host-full-chain.json)，由 `pnpm run capture:host:chain` 产生；它运行在隔离 `DSH_HOME` 的真实 Web 宿主上，用本地 mock SSE 后端驱动，不调用真实模型，只覆盖 Web、不含 Desktop。
