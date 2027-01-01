@@ -135,12 +135,13 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
   // 已达单链上限时与结果页同源提示，提供复制新链入口。
   if (props.chainAtCap) {
     const copyTarget = props.capCopyVersion
+    const onCopy = props.onCopyChain
     children.push(
       h(ChainLimitBanner, {
         key: 'cmp-chainlimit',
         t,
         copyLabel: copyTarget ? t('copyChain', { version: `v${copyTarget.version}` }) : undefined,
-        onCopy: copyTarget && props.onCopyChain ? () => props.onCopyChain?.(copyTarget.id) : undefined,
+        onCopy: copyTarget && onCopy ? () => onCopy(copyTarget.id) : undefined,
       }),
     )
   }
@@ -260,7 +261,7 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
   )
 
   // 同输入测试样本。
-  const judge = props.level === 'strict' ? t('evalLevelMult') : t('evalJudgeStandard')
+  const judge = (evaluation?.level ?? props.level) === 'strict' ? t('evalLevelMult') : t('evalJudgeStandard')
   children.push(
     h(
       'div',

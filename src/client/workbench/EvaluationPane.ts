@@ -247,7 +247,7 @@ export function EvaluationPane({
           ' ',
           h(
             Badge,
-            { tone: 'ghost' },
+            { tone: 'ghost', key: 'level-badge' },
             (evaluation?.level ?? level) === 'strict' ? t('evalLevelMult') : t('evalJudgeStandard'),
           ),
         ]
@@ -342,7 +342,6 @@ export function EvaluationPane({
             ),
             ' ',
             h(Badge, { tone: 'ghost' }, judgeName),
-            compareLevelBadge,
           ),
           h(
             'div',

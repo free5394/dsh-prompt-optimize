@@ -2198,6 +2198,7 @@ test('三轮评审修复：对比输入缺项拦截与补丁勾选函数式更�
   assert.equal(isCompareInputIncomplete({ ...complete, testInput: '  ' }), true)
   assert.equal(isCompareInputIncomplete({ ...complete, currentOutput: '' }), true)
   assert.equal(isCompareInputIncomplete({ ...complete, originalOutput: '\n' }), true)
+  assert.equal(isCompareInputIncomplete({ ...complete, originalPrompt: ' ' }), true)
 
   const plan = ['p1', 'p2'].map((id) => ({
     id,
@@ -3260,8 +3261,10 @@ test('E2E: 双栏实测右列选型联动清空、清空覆写与默认推理强
     await page.getByRole('button', { name: /开始优化/ }).click()
     await page.waitForSelector('.po-verline')
     await page.locator('[data-testid="tab-compare"]').click()
-    await page.locator('[data-testid="cmp-override-toggle"]').check()
     const right = page.locator('[data-testid="cmp-right-model"]')
+    await page.locator('[data-testid="cmp-override-toggle"]').check()
+    // P-2：勾选覆写后默认选中右列首个候选，不再停留在「同主模型」占位。
+    assert.notEqual(await right.inputValue(), '')
     const left = page.locator('[data-testid="cmp-test-model"]')
     await right.selectOption('deepseek\u0000reasoner')
     assert.equal(await right.inputValue(), 'deepseek\u0000reasoner')

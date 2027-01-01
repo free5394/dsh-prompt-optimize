@@ -369,7 +369,7 @@
     "evalLevelStrict": "Strict",
     "evalLevelMult": "3× Judge",
     "evalJudgeStandard": "1 Judge",
-    "histEvalNote": "History keeps only the evaluation summary; details are not stored.",
+    "histEvalNote": "History keeps only the evaluation summary; details not saved.",
     "evalPartialBannerCompare": "Partial evaluation · status: partial · {count} item(s) failed ({items}). Available results shown.",
     "compareItem-pairwise-ab": "AB pairwise judge",
     "compareItem-pairwise-ba": "BA pairwise judge",
