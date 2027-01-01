@@ -16,6 +16,9 @@ import { Switch } from '../src/client/primitives/index.ts'
 import { EvaluationPane } from '../src/client/workbench/EvaluationPane.ts'
 import { ComparePane } from '../src/client/workbench/ComparePane.ts'
 import {
+  applyCompareEvent,
+  emptyCompareState,
+  finalizeCompareState,
   mergeCompareVariables,
   readComparePreference,
   resolveCompareSideSelections,
@@ -1521,6 +1524,7 @@ test('对比实测面板：测试模型选择器解除禁用并渲染继承项�
       onCompareVariableChange: noop,
       compare: {
         phase: 'idle',
+        sidePhase: { original: 'idle', current: 'idle' },
         output: { original: '', current: '' },
         reasoning: { original: '', current: '' },
         stats: { original: { ...emptyStats }, current: { ...emptyStats } },
@@ -1570,6 +1574,7 @@ test('对比实测面板：提示词含变量时渲染折叠变量输入区并�
       onCompareVariableChange: noop,
       compare: {
         phase: 'idle',
+        sidePhase: { original: 'idle', current: 'idle' },
         output: { original: '', current: '' },
         reasoning: { original: '', current: '' },
         stats: { original: { ...emptyStats }, current: { ...emptyStats } },
@@ -1592,4 +1597,153 @@ test('对比实测面板：提示词含变量时渲染折叠变量输入区并�
   assert.ok(topicInput.includes('value="缓存"'))
   const formatInput = html.match(/<input[^>]*data-testid="cmp-var-user.format"[^>]*>/)?.[0] ?? ''
   assert.ok(formatInput.includes('value=""'))
+})
+
+test('双栏实测单侧先终态不提前结束：左侧 done 后整体保持 running，两侧均终态后才 done', () => {
+  const running = {
+    ...emptyCompareState(),
+    phase: 'running' as const,
+    sidePhase: { original: 'running' as const, current: 'running' as const },
+  }
+  const leftDone = applyCompareEvent(running, {
+    type: 'done',
+    side: 'original',
+    finishReason: 'stop',
+    stopped: false,
+    usage: null,
+    durationMs: 120,
+    ttftMs: 30,
+  })
+  assert.equal(leftDone.phase, 'running')
+  assert.deepEqual(leftDone.sidePhase, { original: 'done', current: 'running' })
+  assert.equal(leftDone.stats.original.durationMs, 120)
+  assert.equal(leftDone.stats.current.durationMs, 0)
+
+  const bothDone = applyCompareEvent(leftDone, {
+    type: 'done',
+    side: 'current',
+    finishReason: 'stop',
+    stopped: false,
+    usage: null,
+    durationMs: 200,
+    ttftMs: 40,
+  })
+  assert.equal(bothDone.phase, 'done')
+  assert.deepEqual(bothDone.sidePhase, { original: 'done', current: 'done' })
+  assert.equal(bothDone.stats.current.durationMs, 200)
+})
+
+test('双栏实测单侧报错或停止：另一侧未终态时仍为 running，外层结束才收尾', () => {
+  const running = {
+    ...emptyCompareState(),
+    phase: 'running' as const,
+    sidePhase: { original: 'running' as const, current: 'running' as const },
+  }
+  const leftError = applyCompareEvent(running, {
+    type: 'error',
+    side: 'original',
+    code: 'PROVIDER_ERROR',
+  })
+  assert.equal(leftError.phase, 'running')
+  assert.deepEqual(leftError.sidePhase, { original: 'error', current: 'running' })
+  const rightDone = applyCompareEvent(leftError, {
+    type: 'done',
+    side: 'current',
+    finishReason: 'stop',
+    stopped: false,
+    usage: null,
+    durationMs: 100,
+    ttftMs: 10,
+  })
+  assert.equal(rightDone.phase, 'error')
+  assert.deepEqual(rightDone.sidePhase, { original: 'error', current: 'done' })
+
+  const leftStopped = applyCompareEvent(running, {
+    type: 'done',
+    side: 'original',
+    finishReason: 'aborted',
+    stopped: true,
+    usage: null,
+    durationMs: 50,
+    ttftMs: 10,
+  })
+  assert.equal(leftStopped.phase, 'running')
+  assert.deepEqual(leftStopped.sidePhase, { original: 'stopped', current: 'running' })
+  const finalized = finalizeCompareState(leftStopped, 'done')
+  assert.equal(finalized.phase, 'stopped')
+  assert.deepEqual(finalized.sidePhase, { original: 'stopped', current: 'done' })
+})
+
+test('对比实测面板：左侧先 done 仍展示停止按钮并禁用送评，两侧完成后才可送评', () => {
+  const models = [{ provider: 'p', providerName: 'P', model: 'main', name: 'Main Model' }]
+  const emptyStats = { durationMs: 0, ttftMs: null, usage: null }
+  const baseProps = {
+    t: translateZh,
+    language: 'zh' as const,
+    level: 'standard' as const,
+    onLevelChange: noop,
+    models,
+    mainSelection: { provider: 'p', model: 'main', reasoningEffort: null },
+    readonly: false,
+    chainAtCap: false,
+    nextVersionNumber: 1,
+    testInput: '测试',
+    onTestInputChange: noop,
+    rightOverride: false,
+    onRightOverrideChange: noop,
+    rightSelection: {},
+    onRightSelectionChange: noop,
+    testSelection: {},
+    onTestSelectionChange: noop,
+    originalPrompt: '',
+    currentPrompt: '',
+    variableDefaults: {},
+    compareVariables: {},
+    onCompareVariableChange: noop,
+    error: null,
+    evaluation: null,
+    onRun: noop,
+    onStop: noop,
+    onSend: noop,
+    onBringDefect: noop,
+  }
+  const runningHtml = renderToStaticMarkup(
+    React.createElement(ComparePane, {
+      ...baseProps,
+      compare: {
+        phase: 'running',
+        sidePhase: { original: 'done', current: 'running' },
+        output: { original: '完整输出', current: '部分' },
+        reasoning: { original: '', current: '' },
+        stats: {
+          original: { ...emptyStats, durationMs: 120, ttftMs: 30 },
+          current: { ...emptyStats },
+        },
+      },
+    }),
+  )
+  assert.ok(runningHtml.includes('data-testid="cmp-stop"'))
+  assert.ok(!runningHtml.includes('data-testid="cmp-run"'))
+  const runningSend = runningHtml.match(/<button[^>]*data-testid="cmp-send"[^>]*>/)?.[0] ?? ''
+  assert.ok(runningSend.includes('disabled'))
+
+  const doneHtml = renderToStaticMarkup(
+    React.createElement(ComparePane, {
+      ...baseProps,
+      compare: {
+        phase: 'done',
+        sidePhase: { original: 'done', current: 'done' },
+        output: { original: '完整输出', current: '完整输出' },
+        reasoning: { original: '', current: '' },
+        stats: {
+          original: { ...emptyStats, durationMs: 120, ttftMs: 30 },
+          current: { ...emptyStats, durationMs: 200, ttftMs: 40 },
+        },
+      },
+    }),
+  )
+  assert.ok(doneHtml.includes('data-testid="cmp-run"'))
+  assert.ok(!doneHtml.includes('data-testid="cmp-stop"'))
+  const doneSend = doneHtml.match(/<button[^>]*data-testid="cmp-send"[^>]*>/)?.[0] ?? ''
+  assert.ok(!doneSend.includes('disabled'))
 })

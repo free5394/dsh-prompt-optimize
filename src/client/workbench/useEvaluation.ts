@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { CatalogModel, CompareSideSelection, PromptErrorCode, UsageSummary } from '../../shared/contract.ts'
+import type {
+  CatalogModel,
+  CompareSideSelection,
+  CompareStreamEvent,
+  PromptErrorCode,
+  UsageSummary,
+} from '../../shared/contract.ts'
 import type {
   EvaluatePromptPayload,
   EvaluationLevel,
@@ -181,6 +187,8 @@ function pickLatestForChain(records: readonly EvaluationRecord[], chainId: strin
 
 export type ComparePhase = 'idle' | 'running' | 'done' | 'error' | 'stopped'
 
+export type CompareSidePhase = 'idle' | 'running' | 'done' | 'error' | 'stopped'
+
 export type CompareSideStats = {
   durationMs: number
   ttftMs: number | null
@@ -189,6 +197,7 @@ export type CompareSideStats = {
 
 export type CompareRunState = {
   phase: ComparePhase
+  sidePhase: { original: CompareSidePhase; current: CompareSidePhase }
   output: { original: string; current: string }
   reasoning: { original: string; current: string }
   stats: { original: CompareSideStats; current: CompareSideStats }
@@ -196,12 +205,78 @@ export type CompareRunState = {
 
 const EMPTY_COMPARE_STATS: CompareSideStats = { durationMs: 0, ttftMs: null, usage: null }
 
-function emptyCompareState(): CompareRunState {
+export function emptyCompareState(): CompareRunState {
   return {
     phase: 'idle',
+    sidePhase: { original: 'idle', current: 'idle' },
     output: { original: '', current: '' },
     reasoning: { original: '', current: '' },
     stats: { original: { ...EMPTY_COMPARE_STATS }, current: { ...EMPTY_COMPARE_STATS } },
+  }
+}
+
+export function isCompareSideTerminal(phase: CompareSidePhase): boolean {
+  return phase === 'done' || phase === 'error' || phase === 'stopped'
+}
+
+function overallComparePhase(sidePhase: CompareRunState['sidePhase']): ComparePhase {
+  if (sidePhase.original === 'error' || sidePhase.current === 'error') return 'error'
+  if (sidePhase.original === 'stopped' || sidePhase.current === 'stopped') return 'stopped'
+  return 'done'
+}
+
+/** 外层流结束或中止时收尾：把仍未到达终态的一侧标为 fallback，并在两侧均终态后退出 running。 */
+export function finalizeCompareState(prev: CompareRunState, fallback: CompareSidePhase): CompareRunState {
+  const sidePhase = {
+    original: isCompareSideTerminal(prev.sidePhase.original) ? prev.sidePhase.original : fallback,
+    current: isCompareSideTerminal(prev.sidePhase.current) ? prev.sidePhase.current : fallback,
+  }
+  if (
+    prev.phase !== 'running' &&
+    isCompareSideTerminal(prev.sidePhase.original) &&
+    isCompareSideTerminal(prev.sidePhase.current)
+  ) {
+    return { ...prev, sidePhase }
+  }
+  return { ...prev, sidePhase, phase: overallComparePhase(sidePhase) }
+}
+
+/** 应用单个双栏流事件：单侧 done/error 只更新该侧终态，两侧都终态后才切换整体 phase。 */
+export function applyCompareEvent(prev: CompareRunState, event: CompareStreamEvent): CompareRunState {
+  switch (event.type) {
+    case 'delta':
+      return { ...prev, output: { ...prev.output, [event.side]: prev.output[event.side] + event.text } }
+    case 'reasoning':
+      return { ...prev, reasoning: { ...prev.reasoning, [event.side]: prev.reasoning[event.side] + event.text } }
+    case 'usage':
+      return { ...prev, stats: { ...prev.stats, [event.side]: { ...prev.stats[event.side], usage: event.usage } } }
+    case 'done': {
+      const sidePhase = {
+        ...prev.sidePhase,
+        [event.side]: event.stopped ? ('stopped' as const) : ('done' as const),
+      }
+      const bothTerminal = isCompareSideTerminal(sidePhase.original) && isCompareSideTerminal(sidePhase.current)
+      return {
+        ...prev,
+        sidePhase,
+        phase: bothTerminal ? overallComparePhase(sidePhase) : prev.phase,
+        stats: {
+          ...prev.stats,
+          [event.side]: {
+            durationMs: event.durationMs,
+            ttftMs: event.ttftMs,
+            usage: event.usage ?? prev.stats[event.side].usage,
+          },
+        },
+      }
+    }
+    case 'error': {
+      const sidePhase = { ...prev.sidePhase, [event.side]: 'error' as const }
+      const bothTerminal = isCompareSideTerminal(sidePhase.original) && isCompareSideTerminal(sidePhase.current)
+      return { ...prev, sidePhase, phase: bothTerminal ? overallComparePhase(sidePhase) : prev.phase }
+    }
+    default:
+      return prev
   }
 }
 
@@ -401,7 +476,14 @@ export function useEvaluation({
     const controller = compareAbortRef.current
     compareAbortRef.current = null
     controller?.abort()
-    setCompare((current) => ({ ...current, phase: 'stopped' }))
+    setCompare((current) => ({
+      ...current,
+      phase: 'stopped',
+      sidePhase: {
+        original: isCompareSideTerminal(current.sidePhase.original) ? current.sidePhase.original : 'stopped',
+        current: isCompareSideTerminal(current.sidePhase.current) ? current.sidePhase.current : 'stopped',
+      },
+    }))
   }, [])
 
   const runCompare = useCallback(async (): Promise<void> => {
@@ -442,64 +524,34 @@ export function useEvaluation({
     })
     const controller = new AbortController()
     compareAbortRef.current = controller
-    setCompare({ ...emptyCompareState(), phase: 'running' })
-    const patchSide = (side: 'original' | 'current', updater: (value: CompareSideStats) => CompareSideStats): void => {
-      setCompare((prev) => ({ ...prev, stats: { ...prev.stats, [side]: updater(prev.stats[side]) } }))
-    }
+    setCompare({
+      ...emptyCompareState(),
+      phase: 'running',
+      sidePhase: { original: 'running', current: 'running' },
+    })
     try {
       const outcome = await runCompareStream(request, {
         signal: controller.signal,
         onEvent: (event) => {
           if (!mountedRef.current || compareAbortRef.current !== controller) return
-          switch (event.type) {
-            case 'delta':
-              setCompare((prev) => ({
-                ...prev,
-                output: { ...prev.output, [event.side]: prev.output[event.side] + event.text },
-              }))
-              break
-            case 'reasoning':
-              setCompare((prev) => ({
-                ...prev,
-                reasoning: { ...prev.reasoning, [event.side]: prev.reasoning[event.side] + event.text },
-              }))
-              break
-            case 'usage':
-              patchSide(event.side, (value) => ({ ...value, usage: event.usage }))
-              break
-            case 'done':
-              setCompare((prev) => ({
-                ...prev,
-                phase: event.stopped ? 'stopped' : 'done',
-                stats: {
-                  ...prev.stats,
-                  [event.side]: {
-                    durationMs: event.durationMs,
-                    ttftMs: event.ttftMs,
-                    usage: event.usage ?? prev.stats[event.side].usage,
-                  },
-                },
-              }))
-              break
-            case 'error':
-              setCompare((prev) => ({ ...prev, phase: 'error' }))
-              setCompareError(tRef.current((ERROR_KEYS[event.code] ?? 'evalErrorProvider') as Parameters<Translate>[0]))
-              break
-            default:
-              break
+          setCompare((prev) => applyCompareEvent(prev, event))
+          if (event.type === 'error') {
+            setCompareError(tRef.current((ERROR_KEYS[event.code] ?? 'evalErrorProvider') as Parameters<Translate>[0]))
           }
         },
       })
       if (!mountedRef.current || compareAbortRef.current !== controller) return
       if (outcome.status === 'error') {
-        setCompare((prev) => ({ ...prev, phase: 'error' }))
+        setCompare((prev) => ({ ...finalizeCompareState(prev, 'error'), phase: 'error' }))
         setCompareError(tRef.current((ERROR_KEYS[outcome.code] ?? 'evalErrorProvider') as Parameters<Translate>[0]))
       } else if (outcome.status === 'stopped') {
-        setCompare((prev) => ({ ...prev, phase: 'stopped' }))
+        setCompare((prev) => ({ ...finalizeCompareState(prev, 'stopped'), phase: 'stopped' }))
       }
     } finally {
       if (compareAbortRef.current === controller) compareAbortRef.current = null
-      if (mountedRef.current) setCompare((prev) => (prev.phase === 'running' ? { ...prev, phase: 'done' } : prev))
+      if (mountedRef.current) {
+        setCompare((prev) => (prev.phase === 'running' ? finalizeCompareState(prev, 'done') : prev))
+      }
     }
   }, [])
 
