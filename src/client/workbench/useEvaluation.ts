@@ -188,8 +188,7 @@ export function pickLatestForChain(records: readonly EvaluationRecord[], chainId
 /** 对比评估前置校验：四段输入任一为空白都视为未就绪。 */
 export function isCompareInputIncomplete(
   compareInput:
-    | { originalPrompt: string; originalOutput: string; currentOutput: string; testInput: string }
-    | undefined,
+    { originalPrompt: string; originalOutput: string; currentOutput: string; testInput: string } | undefined,
 ): boolean {
   return (
     !compareInput ||
