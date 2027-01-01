@@ -189,6 +189,21 @@ export class HistoryService {
     })
   }
 
+  /** 按标识读取单条评估记录；隐私模式读内存，持久模式读存储；缺失或损坏返回 null。 */
+  async getEvaluation(id: unknown): Promise<EvaluationRecord | null> {
+    if (typeof id !== 'string' || id.length === 0 || id.length > 128) return null
+    return this.run(async () => {
+      if (!this.options.isPersistEnabled()) {
+        return this.memoryEvaluations.get(id) ?? null
+      }
+      const tables = await this.ensureOpen()
+      const raw: unknown = tables.evaluations.get(id)
+      if (raw === undefined) return null
+      const parsed = evaluationRecordSchema.safeParse(raw)
+      return parsed.success ? parsed.data : null
+    })
+  }
+
   /** 删除单条版本链及其关联评估；隐私模式仅删内存，持久模式仅操作持久化域。 */
   async deleteChain(id: unknown): Promise<boolean> {
     if (typeof id !== 'string' || !isValidHistoryKey(id)) {

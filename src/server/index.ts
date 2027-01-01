@@ -13,6 +13,7 @@ import {
   RPC_ENDPOINT_HISTORY_SAVE,
   RPC_ENDPOINT_EVALUATE,
   STREAM_ROUTE_PATH,
+  COMPARE_STREAM_ROUTE_PATH,
   ERROR_CODES,
   type PluginConfig,
 } from '../shared/contract.ts'
@@ -26,7 +27,7 @@ import {
   type HostLlmService,
 } from './gateway.ts'
 import { HistoryError, HistoryService, type HostStorageDomainService } from './history.ts'
-import { createStreamHandler } from './routes.ts'
+import { createCompareStreamHandler, createStreamHandler } from './routes.ts'
 import { evaluatePrompt } from './evaluation.ts'
 
 export type PromptOptimizeConfig = {
@@ -167,6 +168,17 @@ export function apply(ctx: HostPluginContext, config: PromptOptimizeConfig): voi
         fetch: createStreamHandler(deps, getConfig),
       }),
     'prompt-studio: stream route',
+  )
+
+  effect(
+    () =>
+      ctx.connection.fetch.register({
+        path: COMPARE_STREAM_ROUTE_PATH,
+        methods: ['POST'],
+        requestBody: 'streaming',
+        fetch: createCompareStreamHandler(deps, getConfig),
+      }),
+    'prompt-studio: compare stream route',
   )
 
   effect(

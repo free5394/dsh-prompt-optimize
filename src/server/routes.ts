@@ -7,11 +7,14 @@ import {
   type PromptErrorCode,
   type PromptMode,
   type StreamEvent,
+  type CompareSide,
+  type CompareSideSelection,
+  type CompareStreamEvent,
 } from '../shared/contract.ts'
 import { errorStatus, PromptError } from '../core/errors.ts'
 import { buildEvidenceBlock, renderTemplate, type TemplateDefinition } from '../core/template/render.ts'
 import { findTemplate } from './templates.ts'
-import { resolveSelection, streamOptimization, type GatewayDeps } from './gateway.ts'
+import { resolveSelection, streamCompareSide, streamOptimization, type GatewayDeps } from './gateway.ts'
 import type { PluginConfig } from '../shared/contract.ts'
 import { EVALUATION_LIMITS, isValidEvaluationMode, type RewriteEvaluationContext } from '../shared/evaluation.ts'
 
@@ -47,7 +50,8 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 /** 校验评估驱动重写的评估上下文：只接受收敛后的维度、建议与静态检查摘要。 */
 function parseRewriteContext(raw: unknown): RewriteEvaluationContext {
   if (!isPlainObject(raw)) throw new PromptError(ERROR_CODES.invalidRequest, 400)
-  if (!isValidEvaluationMode(raw.mode)) throw new PromptError(ERROR_CODES.invalidRequest, 400)
+  // 重写上下文只接受单份报告（prompt-only/result）；compare 结果通过缺陷带入迭代。
+  if (!isValidEvaluationMode(raw.mode) || raw.mode === 'compare') throw new PromptError(ERROR_CODES.invalidRequest, 400)
   if (
     raw.score !== null &&
     (typeof raw.score !== 'number' || !Number.isFinite(raw.score) || raw.score < 0 || raw.score > 100)
@@ -380,6 +384,257 @@ export function createStreamHandler(
     }
 
     return createSseResponse(guardedStream(), () => {
+      streamAbort.abort()
+      request.signal.removeEventListener('abort', onRequestAbort)
+    })
+  }
+}
+
+export type ParsedCompareRequest = {
+  language: 'zh' | 'en'
+  testInput: string
+  originalPrompt: string
+  currentPrompt: string
+  variables: Record<string, unknown> | undefined
+  left: CompareSideSelection | undefined
+  right: CompareSideSelection | undefined
+  rightOverride: boolean
+}
+
+function parseCompareSelection(raw: unknown): CompareSideSelection | undefined {
+  if (raw === undefined || raw === null) return undefined
+  if (!isPlainObject(raw)) throw new PromptError(ERROR_CODES.invalidRequest, 400)
+  const selection: CompareSideSelection = {}
+  if (raw.provider !== undefined) {
+    if (typeof raw.provider !== 'string' || raw.provider.length === 0)
+      throw new PromptError(ERROR_CODES.invalidRequest, 400)
+    selection.provider = raw.provider
+  }
+  if (raw.model !== undefined) {
+    if (typeof raw.model !== 'string' || raw.model.length === 0) throw new PromptError(ERROR_CODES.invalidRequest, 400)
+    selection.model = raw.model
+  }
+  if (raw.reasoningEffort !== undefined && raw.reasoningEffort !== null) {
+    if (typeof raw.reasoningEffort !== 'string') throw new PromptError(ERROR_CODES.invalidRequest, 400)
+    selection.reasoningEffort = raw.reasoningEffort
+  }
+  return selection
+}
+
+/** 校验双栏实测请求：两份提示词 + 同一测试输入 + 可选变量与两侧模型覆写。 */
+export function parseCompareRequest(
+  body: Record<string, unknown>,
+  config: PluginConfig,
+  acceptLanguage: string | null,
+): ParsedCompareRequest {
+  const language = resolveLanguage(body.language, acceptLanguage)
+  const maxInputChars = config.maxInputChars
+  const readPrompt = (raw: unknown): string => {
+    if (typeof raw !== 'string' || raw.trim().length === 0) throw new PromptError(ERROR_CODES.emptyInput, 400)
+    if (raw.length > maxInputChars) throw new PromptError(ERROR_CODES.inputTooLong, 400)
+    return raw
+  }
+  const originalPrompt = readPrompt(body.originalPrompt)
+  const currentPrompt = readPrompt(body.currentPrompt)
+  if (typeof body.testInput !== 'string' || body.testInput.trim().length === 0) {
+    throw new PromptError(ERROR_CODES.emptyInput, 400)
+  }
+  const testInput = body.testInput
+  if (testInput.length > maxInputChars) throw new PromptError(ERROR_CODES.inputTooLong, 400)
+  let variables: Record<string, unknown> | undefined
+  if (body.variables !== undefined) {
+    if (!isPlainObject(body.variables)) throw new PromptError(ERROR_CODES.variableInvalid, 400)
+    variables = body.variables
+  }
+  if (body.rightOverride !== undefined && typeof body.rightOverride !== 'boolean') {
+    throw new PromptError(ERROR_CODES.invalidRequest, 400)
+  }
+  return {
+    language,
+    testInput,
+    originalPrompt,
+    currentPrompt,
+    variables,
+    left: parseCompareSelection(body.left),
+    right: parseCompareSelection(body.right),
+    rightOverride: body.rightOverride === true,
+  }
+}
+
+const VARIABLE_PLACEHOLDER = /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g
+
+/** 把提示词中的 {{变量}} 替换为实际值；缺失变量视为非法输入。 */
+function substituteVariables(text: string, variables: Record<string, unknown> | undefined): string {
+  return text.replace(VARIABLE_PLACEHOLDER, (match, name: string) => {
+    const value = variables?.[name]
+    if (value === undefined || value === null || value === '') {
+      throw new PromptError(ERROR_CODES.variableInvalid, 400)
+    }
+    return String(value)
+  })
+}
+
+export function encodeCompareSseEvent(event: CompareStreamEvent): string {
+  return `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`
+}
+
+function createCompareSseResponse(
+  generator: AsyncGenerator<CompareStreamEvent, void, void>,
+  onCancel?: () => void,
+): Response {
+  const encoder = new TextEncoder()
+  let closed = false
+  let iterator: AsyncIterator<CompareStreamEvent> | undefined
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      iterator = generator[Symbol.asyncIterator]()
+      try {
+        for (;;) {
+          const next = await iterator.next()
+          if (next.done || closed) break
+          controller.enqueue(encoder.encode(encodeCompareSseEvent(next.value)))
+        }
+        if (!closed) {
+          closed = true
+          controller.close()
+        }
+      } catch {
+        if (!closed) {
+          closed = true
+          controller.close()
+        }
+      }
+    },
+    cancel() {
+      closed = true
+      onCancel?.()
+      void iterator?.return?.(undefined).catch(() => undefined)
+    },
+  })
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-cache, no-transform',
+      connection: 'keep-alive',
+      'x-accel-buffering': 'no',
+    },
+  })
+}
+
+/** 并发合流两侧事件：任一侧先产出即先下发，保持双栏实时感。 */
+async function* mergeCompareStreams(
+  generators: Record<CompareSide, AsyncGenerator<CompareStreamEvent, void, void>>,
+): AsyncGenerator<CompareStreamEvent, void, void> {
+  const queue: CompareStreamEvent[] = []
+  let running = 0
+  let wake: (() => void) | null = null
+  const notify = (): void => {
+    wake?.()
+    wake = null
+  }
+  for (const side of ['original', 'current'] as const) {
+    running += 1
+    const generator = generators[side]
+    void (async () => {
+      try {
+        for await (const event of generator) {
+          queue.push(event)
+          notify()
+        }
+      } catch {
+        queue.push({ type: 'error', side, code: ERROR_CODES.internalError })
+        notify()
+      } finally {
+        running -= 1
+        notify()
+      }
+    })()
+  }
+  for (;;) {
+    if (queue.length === 0) {
+      if (running === 0) break
+      await new Promise<void>((resolve) => {
+        wake = resolve
+      })
+      continue
+    }
+    yield queue.shift()!
+  }
+}
+
+/** 构造双栏实测流式路由：两侧共享同一测试输入，默认共模，右列可单独覆写。 */
+export function createCompareStreamHandler(
+  deps: GatewayDeps,
+  getConfig: () => PluginConfig,
+): (request: Request) => Promise<Response> {
+  return async (request: Request): Promise<Response> => {
+    let parsed: ParsedCompareRequest
+    let left: Awaited<ReturnType<typeof resolveSelection>>
+    let right: Awaited<ReturnType<typeof resolveSelection>>
+    let leftSystem: string
+    let rightSystem: string
+    try {
+      const body = await readJsonBody(request, INPUT_LIMITS.maxRequestBodyBytes)
+      parsed = parseCompareRequest(body, getConfig(), request.headers.get('accept-language'))
+      left = await resolveSelection(deps, {
+        provider: parsed.left?.provider,
+        model: parsed.left?.model,
+        reasoningEffort: parsed.left?.reasoningEffort,
+      })
+      right = parsed.rightOverride
+        ? await resolveSelection(deps, {
+            provider: parsed.right?.provider,
+            model: parsed.right?.model,
+            reasoningEffort: parsed.right?.reasoningEffort,
+          })
+        : left
+      leftSystem = substituteVariables(parsed.originalPrompt, parsed.variables)
+      rightSystem = substituteVariables(parsed.currentPrompt, parsed.variables)
+    } catch (error) {
+      if (error instanceof PromptError) return jsonError(error.code, error.status)
+      deps.logger?.warn?.('prompt-studio: compare request failed', error)
+      return jsonError(ERROR_CODES.internalError)
+    }
+    const requestId = globalThis.crypto?.randomUUID?.() ?? `ps-${Date.now()}-${Math.random().toString(36).slice(2)}`
+    const streamAbort = new AbortController()
+    const onRequestAbort = (): void => streamAbort.abort()
+    if (request.signal.aborted) streamAbort.abort()
+    else request.signal.addEventListener('abort', onRequestAbort, { once: true })
+    const messages = [{ role: 'user' as const, content: [{ type: 'text' as const, text: parsed.testInput }] }]
+
+    async function* guardedStream(): AsyncGenerator<CompareStreamEvent, void, void> {
+      try {
+        yield {
+          type: 'meta',
+          requestId,
+          sides: {
+            original: { provider: left.provider, model: left.model },
+            current: { provider: right.provider, model: right.model },
+          },
+        }
+        yield* mergeCompareStreams({
+          original: streamCompareSide(deps, {
+            side: 'original',
+            selection: left,
+            system: leftSystem,
+            messages,
+            signal: streamAbort.signal,
+          }),
+          current: streamCompareSide(deps, {
+            side: 'current',
+            selection: right,
+            system: rightSystem,
+            messages,
+            signal: streamAbort.signal,
+          }),
+        })
+      } finally {
+        request.signal.removeEventListener('abort', onRequestAbort)
+      }
+    }
+
+    return createCompareSseResponse(guardedStream(), () => {
       streamAbort.abort()
       request.signal.removeEventListener('abort', onRequestAbort)
     })

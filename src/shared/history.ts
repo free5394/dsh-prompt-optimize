@@ -3,6 +3,10 @@ import {
   isValidEvaluationMode,
   isValidEvaluationStatus,
   isValidEvaluationTarget,
+  isValidEvaluationLevel,
+  isValidCompareWinner,
+  isValidStopRecommendation,
+  isValidCompareConfidence,
   type EvaluationRecord,
 } from './evaluation.ts'
 import type { VersionChain, VersionNode, VersionSource } from './versions.ts'
@@ -290,6 +294,66 @@ export const evaluationRecordSchema: RecordSchema<EvaluationRecord> = makeSchema
     if (!Number.isInteger(retryCount) || retryCount < 0) fail('评估记录 diagnostic.retryCount 无效')
     requireString(value.diagnostic, 'modelName', '评估记录 diagnostic.modelName')
     requireString(value.diagnostic, 'templateId', '评估记录 diagnostic.templateId')
+  }
+  if (value.level !== undefined && !isValidEvaluationLevel(value.level)) fail('评估记录 level 无效')
+  if (value.verdict !== undefined) {
+    const verdict = value.verdict
+    if (!isRecord(verdict)) fail('评估记录 verdict 必须是对象')
+    if (!isValidCompareWinner(verdict.winner)) fail('评估记录 verdict.winner 无效')
+    requireString(verdict, 'summary', '评估记录 verdict.summary', true)
+    if (!isValidStopRecommendation(verdict.stopRecommendation)) fail('评估记录 verdict.stopRecommendation 无效')
+    if (!isValidCompareConfidence(verdict.confidence)) fail('评估记录 verdict.confidence 无效')
+    for (const key of ['conflictSignals', 'stopSignals'] as const) {
+      const signals = verdict[key]
+      if (!Array.isArray(signals)) fail(`评估记录 verdict.${key} 必须是数组`)
+      if (signals.length > 8) fail(`评估记录 verdict.${key} 最多 8 条`)
+      for (const rawSignal of signals) {
+        if (!isRecord(rawSignal)) fail(`评估记录 verdict.${key} 条目必须是对象`)
+        const signalId = requireString(rawSignal, 'id', `评估记录 verdict.${key}.id`)
+        if (signalId.length > 64) fail(`评估记录 verdict.${key}.id 过长`)
+        const description = requireString(rawSignal, 'description', `评估记录 verdict.${key}.description`, true)
+        if (description.length > 300) fail(`评估记录 verdict.${key}.description 过长`)
+      }
+    }
+  }
+  if (value.pairwise !== undefined) {
+    if (!Array.isArray(value.pairwise)) fail('评估记录 pairwise 必须是数组')
+    if (value.pairwise.length > 2) fail('评估记录 pairwise 最多 2 条')
+    for (const [index, rawPair] of value.pairwise.entries()) {
+      const label = `成对评判 ${index + 1}`
+      if (!isRecord(rawPair)) fail(`${label}必须是对象`)
+      if (rawPair.order !== 'ab' && rawPair.order !== 'ba') fail(`${label} order 必须是 ab 或 ba`)
+      if (!isValidCompareWinner(rawPair.winner)) fail(`${label} winner 无效`)
+      if (!['A', 'B', 'tie', 'uncertain'].includes(String(rawPair.rawWinner))) {
+        fail(`${label} rawWinner 无效`)
+      }
+      requireString(rawPair, 'rationale', `${label} rationale`, true)
+      if (rawPair.durationMs !== undefined && rawPair.durationMs !== null) {
+        if (typeof rawPair.durationMs !== 'number' || !Number.isFinite(rawPair.durationMs) || rawPair.durationMs < 0) {
+          fail(`${label} durationMs 必须是非负有限数值`)
+        }
+      }
+      if (rawPair.usage !== undefined && rawPair.usage !== null) validateUsage(rawPair.usage, `${label}用量`)
+    }
+  }
+  if (value.failedItems !== undefined) {
+    if (!Array.isArray(value.failedItems)) fail('评估记录 failedItems 必须是数组')
+    if (value.failedItems.length > 4) fail('评估记录 failedItems 最多 4 条')
+    const allowed = ['pairwise-ab', 'pairwise-ba', 'summary', 'standard']
+    for (const rawItem of value.failedItems) {
+      if (!isRecord(rawItem)) fail('评估记录 failedItems 条目必须是对象')
+      if (!allowed.includes(String(rawItem.item))) fail('评估记录 failedItems.item 无效')
+      requireString(rawItem, 'reason', '评估记录 failedItems.reason', true)
+    }
+  }
+  if (value.inflation !== undefined) {
+    const inflation = value.inflation
+    if (!isRecord(inflation)) fail('评估记录 inflation 必须是对象')
+    for (const key of ['originalChars', 'currentChars', 'ratio', 'penalty'] as const) {
+      const amount = requireFiniteNumber(inflation, key, `评估记录 inflation.${key}`)
+      if (amount < 0) fail(`评估记录 inflation.${key} 不能为负数`)
+    }
+    requireString(inflation, 'note', '评估记录 inflation.note', true)
   }
   return { ...value, id, chainId, createdAt }
 })

@@ -12,6 +12,11 @@ export type EvaluationDimensionId =
   | 'outputQuality'
   | 'constraintAdherence'
   | 'promptEffectiveness'
+  | 'goalAchievementRobustness'
+  | 'outputQualityCeiling'
+  | 'promptPatternQuality'
+  | 'crossSnapshotRobustness'
+  | 'migrationUsability'
 
 export type EvaluationDimensionMeta = {
   id: EvaluationDimensionId
@@ -33,6 +38,21 @@ export const EVALUATION_DIMENSIONS: Record<EvaluationMode, readonly EvaluationDi
     { id: 'outputQuality', weight: 25, label: { zh: '输出质量', en: 'Output quality' } },
     { id: 'constraintAdherence', weight: 25, label: { zh: '约束遵守度', en: 'Constraint adherence' } },
     { id: 'promptEffectiveness', weight: 15, label: { zh: '提示词有效性', en: 'Prompt effectiveness' } },
+  ],
+  compare: [
+    { id: 'goalAchievementRobustness', weight: 25, label: { zh: '目标达成稳健性', en: 'Goal-achievement robustness' } },
+    { id: 'outputQualityCeiling', weight: 20, label: { zh: '输出质量上限', en: 'Output-quality ceiling' } },
+    {
+      id: 'promptPatternQuality',
+      weight: 20,
+      label: { zh: '提示词模式质量', en: 'Prompt-pattern quality' },
+    },
+    {
+      id: 'crossSnapshotRobustness',
+      weight: 20,
+      label: { zh: '跨快照稳健性', en: 'Cross-snapshot robustness' },
+    },
+    { id: 'migrationUsability', weight: 15, label: { zh: '迁移可用性', en: 'Migration usability' } },
   ],
 }
 
