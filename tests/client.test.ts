@@ -14,7 +14,7 @@ import { apply, PromptStudioIcon, PromptStudioPage, shellStyles, StudioErrorBoun
 import { createTranslate, en, NS, zh, type Translate } from '../src/client/locales.ts'
 import { Switch } from '../src/client/primitives/index.ts'
 import { EvaluationPane, togglePatchSelection } from '../src/client/workbench/EvaluationPane.ts'
-import { ComparePane } from '../src/client/workbench/ComparePane.ts'
+import { ComparePane, defaultRightSelection } from '../src/client/workbench/ComparePane.ts'
 import { InputPane } from '../src/client/workbench/InputPane.ts'
 import { IterationBar } from '../src/client/workbench/IterationBar.ts'
 import { createWorkbenchState } from '../src/core/state/workbench.ts'
@@ -2152,6 +2152,39 @@ test('二轮评审回归：CSS 折列顺序、超限禁用、档位尾注、TTFT
   assert.ok(cmpBringOne.includes('po-linkbtn'))
   assert.ok(compareHtml.includes(' — '))
 
+  // 三轮评审修复：compare 档位徽标、只读历史摘要说明、上限横幅、页脚预计文案与停止按钮危险样式。
+  assert.ok(renderEval({}).includes(translateZh('evalJudgeStandard')))
+  const readonlyHtml = renderEval({ readonly: true })
+  assert.ok(readonlyHtml.includes('data-testid="eval-hist-note"'))
+  assert.ok(readonlyHtml.includes(translateZh('histEvalNote')))
+  assert.ok(readonlyHtml.indexOf('data-testid="eval-hist-note"') < readonlyHtml.indexOf('data-testid="eval-footer"'))
+  const capHtml = renderCompare({
+    chainAtCap: true,
+    capCopyVersion: { id: 'v6', version: 6 },
+    onCopyChain: noop,
+  })
+  assert.ok(capHtml.includes('po-chainlimit'))
+  assert.ok(capHtml.includes('data-testid="cmp-footer"'))
+  assert.ok(capHtml.indexOf('po-chainlimit') < capHtml.indexOf('data-testid="cmp-footer"'))
+  assert.ok(capHtml.includes('复制 v6 为新链'))
+  const estimatedHtml = renderCompare({ evaluation: null })
+  assert.ok(estimatedHtml.includes('对比评估预计 3× Judge'))
+  assert.ok(!estimatedHtml.includes('双栏实测 1.0s / 1.0s · 3× Judge'))
+  const runningHtml = renderCompare({
+    compare: { ...compareProps.compare, phase: 'running' as const },
+  })
+  const stopTag = runningHtml.match(/<button[^>]*data-testid="cmp-stop"[^>]*>/)?.[0] ?? ''
+  assert.ok(stopTag.includes('po-btn-danger'))
+})
+
+test('三轮评审修复：右列覆写默认选中首个候选', () => {
+  const models = [
+    { provider: 'p', providerName: 'P', model: 'a', name: 'A', reasoning: { efforts: [], defaultEffort: 'high' } },
+    { provider: 'p', providerName: 'P', model: 'b', name: 'B' },
+  ]
+  assert.deepEqual(defaultRightSelection(models), { provider: 'p', model: 'a', reasoningEffort: 'high' })
+  assert.deepEqual(defaultRightSelection(models.slice(1)), { provider: 'p', model: 'b', reasoningEffort: null })
+  assert.equal(defaultRightSelection([]), null)
 })
 
 test('三轮评审修复：对比输入缺项拦截与补丁勾选函数式更新', () => {

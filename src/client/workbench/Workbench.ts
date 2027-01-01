@@ -536,6 +536,8 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                     mainSelection: evaluation.mainSelection,
                     readonly: state.readonlySnapshot,
                     chainAtCap: evaluationAtCap,
+                    capCopyVersion: state.chain?.versions[state.chain.versions.length - 1],
+                    onCopyChain: copyChainFromVersion,
                     nextVersionNumber,
                     currentRefLabel: currentVersion ? `v${currentVersion.version}` : t('versionOriginal'),
                     testInput: evaluation.compareTestInput,

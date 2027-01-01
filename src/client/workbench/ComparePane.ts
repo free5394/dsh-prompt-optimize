@@ -1,12 +1,14 @@
 import { createElement as h, type ReactNode } from 'react'
 import type { CatalogModel, CompareSideSelection } from '../../shared/contract.ts'
 import type { CompareVerdict, EvaluationLevel, EvaluationRecord } from '../../shared/evaluation.ts'
+import type { VersionNode } from '../../core/state/versions.ts'
 import { VARIABLE_PATTERN } from '../../core/static/precheck.ts'
 import { decodeModelKey, encodeModelKey } from '../../shared/model-key.ts'
 import type { Translate } from '../locales.ts'
 import { Banner, Button, Collapsible, SegmentedControl } from '../primitives/index.ts'
 import { CompareDefectsSection, CompareVerdictCard, formatPartialItems } from './CompareSummaryBlocks.ts'
 import type { CompareRunState } from './useEvaluation.ts'
+import { ChainLimitBanner } from './VersionChainBar.ts'
 
 export type ComparePaneProps = {
   t: Translate
@@ -17,6 +19,10 @@ export type ComparePaneProps = {
   mainSelection: { provider: string; model: string; reasoningEffort: string | null }
   readonly: boolean
   chainAtCap: boolean
+  /** 链尾版本：上限横幅里的复制新链入口目标。 */
+  capCopyVersion?: Pick<VersionNode, 'id' | 'version'>
+  /** 以指定版本复制新链。 */
+  onCopyChain?: (versionId: string) => void
   nextVersionNumber: number
   /** 当前查看的真实版本标签：有链时为当前节点 vN，无链时为「原文」。 */
   currentRefLabel: string
@@ -71,6 +77,17 @@ function sideLabel(stats: CompareRunState['stats']['original']): string {
   return `${seconds}s · ${tokens}`
 }
 
+/** 勾选右列覆写且尚未选模型时，默认取右列可选模型的第一项。 */
+export function defaultRightSelection(rightOptions: readonly CatalogModel[]): CompareSideSelection | null {
+  const first = rightOptions[0]
+  if (!first) return null
+  return {
+    provider: first.provider,
+    model: first.model,
+    reasoningEffort: first.reasoning?.defaultEffort ?? null,
+  }
+}
+
 function partialNotice(t: Translate, language: 'zh' | 'en', evaluation: EvaluationRecord | null): string | null {
   if (evaluation?.mode !== 'compare' || evaluation.status !== 'partial') return null
   const failed = evaluation.failedItems ?? []
@@ -112,6 +129,19 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
       ),
     )
     return h('div', { className: 'po-pane po-evalpane', 'data-testid': 'compare-pane' }, children)
+  }
+
+  // 已达单链上限时与结果页同源提示，提供复制新链入口。
+  if (props.chainAtCap) {
+    const copyTarget = props.capCopyVersion
+    children.push(
+      h(ChainLimitBanner, {
+        key: 'cmp-chainlimit',
+        t,
+        copyLabel: copyTarget ? t('copyChain', { version: `v${copyTarget.version}` }) : undefined,
+        onCopy: copyTarget && props.onCopyChain ? () => props.onCopyChain?.(copyTarget.id) : undefined,
+      }),
+    )
   }
 
   // 顶部控制条：测试模型、右列覆写、档位、说明。
@@ -168,7 +198,14 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
           type: 'checkbox',
           checked: props.rightOverride,
           'data-testid': 'cmp-override-toggle',
-          onChange: (event: { target: { checked: boolean } }) => props.onRightOverrideChange(event.target.checked),
+          onChange: (event: { target: { checked: boolean } }) => {
+            const checked = event.target.checked
+            props.onRightOverrideChange(checked)
+            if (checked && !(props.rightSelection.provider && props.rightSelection.model) && rightOptions[0]) {
+              const selection = defaultRightSelection(rightOptions)
+              if (selection) props.onRightSelectionChange(selection)
+            }
+          },
         }),
         t('evalOverrideRight'),
       ),
@@ -315,7 +352,7 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
       'div',
       { key: 'cmpacts', className: 'po-cmpacts' },
       running
-        ? h(Button, { variant: 'default', testId: 'cmp-stop', onClick: props.onStop }, t('evalStopCompare'))
+        ? h(Button, { variant: 'danger', testId: 'cmp-stop', onClick: props.onStop }, t('evalStopCompare'))
         : h(
             Button,
             {
@@ -419,10 +456,10 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
         'span',
         null,
         ran
-          ? t('evalCmpFootRan', {
+          ? t(evaluation?.mode === 'compare' ? 'evalCmpFootRan' : 'evalCmpFootRanEstimate', {
               left: sideLabel(compare.stats.original),
               right: sideLabel(compare.stats.current),
-              judge: props.level === 'strict' ? '3× Judge' : '1× Judge',
+              judge: props.level === 'strict' ? t('evalJudgeStrict') : t('evalJudgeStandard'),
             })
           : t('evalCmpFootIdle'),
       ),

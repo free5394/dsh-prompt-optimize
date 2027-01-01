@@ -331,6 +331,16 @@ export function EvaluationPane({
             ),
             ' ',
             h(Badge, { tone: 'ghost' }, judgeName),
+            recordMode === 'compare'
+              ? [
+                  ' ',
+                  h(
+                    Badge,
+                    { tone: 'ghost', key: 'level-badge' },
+                    (evaluation.level ?? level) === 'strict' ? t('evalJudgeStrict') : t('evalJudgeStandard'),
+                  ),
+                ]
+              : null,
           ),
           h(
             'div',
@@ -347,6 +357,7 @@ export function EvaluationPane({
           ),
         ),
       ),
+      h('p', { className: 'po-setnote', 'data-testid': 'eval-hist-note' }, t('histEvalNote')),
       h(
         'div',
         { className: 'po-panefoot', 'data-testid': 'eval-footer' },
@@ -688,6 +699,16 @@ export function EvaluationPane({
             ),
             ' ',
             h(Badge, { tone: 'ghost' }, judgeName),
+            recordMode === 'compare'
+              ? [
+                  ' ',
+                  h(
+                    Badge,
+                    { tone: 'ghost', key: 'level-badge' },
+                    (evaluation.level ?? level) === 'strict' ? t('evalJudgeStrict') : t('evalJudgeStandard'),
+                  ),
+                ]
+              : null,
           ),
           h(
             'div',

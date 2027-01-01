@@ -18,6 +18,27 @@ export type VersionChainBarProps = {
   onToggleDiff: () => void
 }
 
+export type ChainLimitBannerProps = {
+  t: Translate
+  copyLabel?: string
+  onCopy?: () => void
+}
+
+/** 单链达到上限时的提示条：说明已达 v6 并提供复制新链入口，结果页与对比页共用。 */
+export function ChainLimitBanner({ t, copyLabel, onCopy }: ChainLimitBannerProps): ReactNode {
+  return h(
+    Banner,
+    { key: 'chainlimit', tone: 'info', role: 'status', className: 'po-chainlimit' },
+    h(
+      'span',
+      { className: 'po-chainlimit-text' },
+      h('strong', null, t('capTitle', { max: MAX_CHAIN_VERSIONS })),
+      ` · ${t('capBody', { max: MAX_CHAIN_VERSIONS, next: MAX_CHAIN_VERSIONS + 1 })}`,
+    ),
+    copyLabel && onCopy ? h(Button, { key: 'cap-copy', size: 'xs', onClick: onCopy }, copyLabel) : null,
+  )
+}
+
 /** 版本来源单一映射表：节点后缀与来源徽标共用，不再按 source 重复分支。 */
 const SOURCE_META: Record<VersionSource, { kind: MessageKey; label: MessageKey; copied?: boolean }> = {
   optimize: { kind: 'nodeOptimize', label: 'sourceOptimize' },
@@ -149,27 +170,11 @@ export function VersionChainBar({
   if (atCap) {
     const copyTarget = versions[versions.length - 1]
     children.push(
-      h(
-        Banner,
-        { key: 'chainlimit', tone: 'info', role: 'status', className: 'po-chainlimit' },
-        h(
-          'span',
-          { className: 'po-chainlimit-text' },
-          h('strong', null, t('capTitle', { max: MAX_CHAIN_VERSIONS })),
-          ` · ${t('capBody', { max: MAX_CHAIN_VERSIONS, next: MAX_CHAIN_VERSIONS + 1 })}`,
-        ),
-        copyTarget
-          ? h(
-              Button,
-              {
-                key: 'cap-copy',
-                size: 'xs',
-                onClick: () => onCopyChain(copyTarget),
-              },
-              t('copyChain', { version: `v${copyTarget.version}` }),
-            )
-          : null,
-      ),
+      h(ChainLimitBanner, {
+        t,
+        copyLabel: copyTarget ? t('copyChain', { version: `v${copyTarget.version}` }) : undefined,
+        onCopy: copyTarget ? () => onCopyChain(copyTarget) : undefined,
+      }),
     )
   } else {
     const firstVersion = versions[0]
