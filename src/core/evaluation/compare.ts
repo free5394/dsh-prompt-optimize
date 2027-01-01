@@ -95,25 +95,17 @@ function truncateOutput(text: string): { text: string; truncated: boolean } {
   return { text: text.slice(0, limit), truncated: true }
 }
 
-/** 按匿名顺序组装候选证据：ab 表示 A=原始、B=当前；ba 表示 A=当前、B=原始。 */
+/** 按匿名顺序组装候选证据：首项固定为 Candidate A、次项固定为 Candidate B；ab 时 A=原始、B=当前，ba 时相反。 */
 function candidatesFor(input: CompareEvidenceInput, order: 'ab' | 'ba'): CandidateEvidence[] {
   const original = truncateOutput(input.originalOutput)
   const current = truncateOutput(input.currentOutput)
-  const originalCandidate: CandidateEvidence = {
-    label: 'Candidate A',
-    prompt: input.originalPrompt,
-    output: original.text,
-    outputTruncated: original.truncated,
-    staticIssues: [],
-  }
-  const currentCandidate: CandidateEvidence = {
-    label: 'Candidate B',
-    prompt: input.currentPrompt,
-    output: current.text,
-    outputTruncated: current.truncated,
-    staticIssues: [],
-  }
-  return order === 'ab' ? [originalCandidate, currentCandidate] : [currentCandidate, originalCandidate]
+  const originalSide = { prompt: input.originalPrompt, output: original.text, outputTruncated: original.truncated }
+  const currentSide = { prompt: input.currentPrompt, output: current.text, outputTruncated: current.truncated }
+  const [first, second] = order === 'ab' ? [originalSide, currentSide] : [currentSide, originalSide]
+  return [
+    { label: 'Candidate A', ...first, staticIssues: [] },
+    { label: 'Candidate B', ...second, staticIssues: [] },
+  ]
 }
 
 function escapeEvidence(payload: unknown): string {
@@ -150,8 +142,6 @@ export function buildCompareEvidence(input: CompareEvidenceInput, order: 'ab' | 
       constraintMissing: checks.constraintMissing,
     },
     inflation: {
-      originalChars: checks.inflation.originalChars,
-      currentChars: checks.inflation.currentChars,
       ratio: checks.inflation.ratio,
       penalty: checks.inflation.penalty,
     },
@@ -200,8 +190,6 @@ export function buildCompareSummaryEvidence(
     })),
     constraintMissing: checks.constraintMissing,
     inflation: {
-      originalChars: checks.inflation.originalChars,
-      currentChars: checks.inflation.currentChars,
       ratio: checks.inflation.ratio,
       penalty: checks.inflation.penalty,
     },

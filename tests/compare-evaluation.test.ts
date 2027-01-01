@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import {
   aggregateCompareResult,
   buildCompareEvidence,
+  buildCompareSummaryEvidence,
   computeLengthInflation,
   mapWinnerToIdentity,
 } from '../src/core/evaluation/compare.ts'
@@ -134,7 +135,7 @@ test('compare 核心：篇幅膨胀比与简洁度惩罚按阈值单调递增', 
   assert.ok(massive.penalty >= heavy.penalty)
 })
 
-test('compare 核心：匿名化证据不泄露原始/优化身份且 AB/BA 候选顺序对称', () => {
+test('compare 核心：匿名化证据不泄露原始/优化身份且 AB/BA 候选标签与顺序对齐', () => {
   const input = {
     testInput: '测试输入样本',
     originalPrompt: '提示词甲',
@@ -153,13 +154,71 @@ test('compare 核心：匿名化证据不泄露原始/优化身份且 AB/BA 候�
   assert.equal(JSON.stringify(ab).includes('"label":"Candidate B"'), true)
   const abCandidates = ab.candidates as Array<{ label: string; prompt: string }>
   const baCandidates = ba.candidates as Array<{ label: string; prompt: string }>
+  assert.equal(abCandidates[0]?.label, 'Candidate A')
   assert.equal(abCandidates[0]?.prompt, '提示词甲')
+  assert.equal(abCandidates[1]?.label, 'Candidate B')
   assert.equal(abCandidates[1]?.prompt, '优化提示词乙')
+  assert.equal(baCandidates[0]?.label, 'Candidate A')
   assert.equal(baCandidates[0]?.prompt, '优化提示词乙')
+  assert.equal(baCandidates[1]?.label, 'Candidate B')
   assert.equal(baCandidates[1]?.prompt, '提示词甲')
-  const inflation = ab.inflation as { originalChars: number; currentChars: number }
-  assert.equal(inflation.originalChars, 4)
-  assert.equal(inflation.currentChars, 6)
+  const inflation = ab.inflation as { ratio: number; penalty: number }
+  assert.equal(inflation.ratio, 1.5)
+  assert.equal(inflation.penalty, 0)
+})
+
+test('compare 核心：证据块不泄露身份键名、原始/优化字样与字符数', () => {
+  const input = {
+    testInput: '测试输入样本',
+    originalPrompt: '提示词甲',
+    currentPrompt: '提示词乙',
+    originalOutput: '输出一',
+    currentOutput: '输出二',
+  }
+  for (const order of ['ab', 'ba'] as const) {
+    const raw = buildCompareEvidence(input, order)
+    for (const forbidden of ['originalChars', 'currentChars', '"original"', '"current"', '原始', '优化后']) {
+      assert.equal(raw.includes(forbidden), false, `${order} 证据不应包含 ${forbidden}`)
+    }
+  }
+  const summaryRaw = buildCompareSummaryEvidence(input, [])
+  for (const forbidden of ['originalChars', 'currentChars', '"original"', '"current"', '原始', '优化后']) {
+    assert.equal(summaryRaw.includes(forbidden), false, `汇总证据不应包含 ${forbidden}`)
+  }
+})
+
+test('compare 核心：真实裁判在 ab 选 B、ba 选 A 时无 order-flip', () => {
+  const input = {
+    testInput: '测试输入样本',
+    originalPrompt: '提示词甲',
+    currentPrompt: '提示词乙',
+    originalOutput: '输出一',
+    currentOutput: '输出二',
+  }
+  const ba = parseEvidence(buildCompareEvidence(input, 'ba'))
+  const baCandidates = ba.candidates as Array<{ label: string; prompt: string }>
+  assert.equal(baCandidates[0]?.label, 'Candidate A')
+  assert.equal(baCandidates[0]?.prompt, '提示词乙')
+  const pairwise: ComparePairwiseRecord[] = [
+    { order: 'ab', rawWinner: 'B', winner: mapWinnerToIdentity('B', 'ab'), rationale: 'ab 判断' },
+    { order: 'ba', rawWinner: 'A', winner: mapWinnerToIdentity('A', 'ba'), rationale: 'ba 判断' },
+  ]
+  assert.equal(pairwise[0]?.winner, 'current')
+  assert.equal(pairwise[1]?.winner, 'current')
+  const verdict = aggregateCompareResult({
+    level: 'strict',
+    partial: false,
+    pairwise,
+    summary: { winner: 'current', summary: 's', confidence: 'high', conflictSignals: [], stopSignals: [] },
+    constraintMissingCount: 0,
+    inflation: computeLengthInflation('提示词甲', '提示词乙'),
+    language: 'zh',
+  })
+  assert.equal(
+    verdict.conflictSignals.some((signal) => signal.id === 'order-flip'),
+    false,
+  )
+  assert.equal(verdict.stopRecommendation, 'stop')
 })
 
 test('compare 核心：成对胜负映射与解析', () => {
