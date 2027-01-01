@@ -1,4 +1,9 @@
-import { EVALUATION_LIMITS, type EvaluationDimensionRecord, type EvaluationMode } from '../../shared/evaluation.ts'
+import {
+  EVALUATION_LIMITS,
+  type EvaluationDimensionRecord,
+  type EvaluationMode,
+  type PatchSuggestion,
+} from '../../shared/evaluation.ts'
 import { parseStructuredJson } from '../structured/json.ts'
 import {
   EVALUATION_DIMENSIONS,
@@ -34,6 +39,7 @@ type EvaluationOutputIssue = { path: string; code: string }
 type EvaluationOutputData = {
   dimensions: Array<{ id: EvaluationDimensionId; quote: string; rationale: string; level: number }>
   advice: string[]
+  patchPlan: PatchSuggestion[]
 }
 
 /** 领域校验：只检查评估输出约定的字段，错误码保持稳定以便纠错提示与降级诊断使用。 */
@@ -102,8 +108,65 @@ function validateEvaluationOutput(
       else advice.push(raw)
     }
   }
+  const patchPlan: PatchSuggestion[] = []
+  if (record.patchPlan !== undefined) {
+    if (!Array.isArray(record.patchPlan)) {
+      push('patchPlan', 'EXPECTED_ARRAY')
+    } else {
+      if (record.patchPlan.length > EVALUATION_LIMITS.maxPatchPlanItems) push('patchPlan', 'ARRAY_TOO_LONG')
+      const seenPatchIds = new Set<string>()
+      for (const [index, raw] of record.patchPlan.entries()) {
+        const path = `patchPlan[${index}]`
+        if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+          push(path, 'EXPECTED_OBJECT')
+          continue
+        }
+        const item = raw as Record<string, unknown>
+        const before = issues.length
+        if (typeof item.id !== 'string' || item.id.trim().length === 0) push(`${path}.id`, 'EMPTY_STRING')
+        else if (item.id.length > EVALUATION_LIMITS.maxPatchIdChars) push(`${path}.id`, 'STRING_TOO_LONG')
+        else if (seenPatchIds.has(item.id)) push(`${path}.id`, 'DUPLICATE_ID')
+        else seenPatchIds.add(item.id)
+        if (typeof item.title !== 'string' || item.title.trim().length === 0) push(`${path}.title`, 'EMPTY_STRING')
+        else if (item.title.length > EVALUATION_LIMITS.maxPatchTitleChars) push(`${path}.title`, 'STRING_TOO_LONG')
+        const descriptionKey = 'description'
+        const descriptionPath = path + '.' + descriptionKey
+        if (item.description !== undefined) {
+          if (typeof item.description !== 'string') push(descriptionPath, 'EXPECTED_STRING')
+          else if (item.description.length > EVALUATION_LIMITS.maxPatchDescriptionChars) {
+            push(descriptionPath, 'STRING_TOO_LONG')
+          }
+        }
+        if (typeof item.oldText !== 'string' || item.oldText.length === 0) push(`${path}.oldText`, 'EMPTY_STRING')
+        else if (item.oldText.length > EVALUATION_LIMITS.maxPatchTextChars) push(`${path}.oldText`, 'STRING_TOO_LONG')
+        if (typeof item.newText !== 'string') push(`${path}.newText`, 'EXPECTED_STRING')
+        else if (item.newText.length > EVALUATION_LIMITS.maxPatchTextChars) {
+          push(`${path}.newText`, 'STRING_TOO_LONG')
+        }
+        const occurrence = item.occurrence === undefined ? 1 : item.occurrence
+        if (typeof occurrence !== 'number' || !Number.isFinite(occurrence) || !Number.isInteger(occurrence)) {
+          push(`${path}.occurrence`, 'EXPECTED_INTEGER')
+        } else if (occurrence < 1) {
+          push(`${path}.occurrence`, 'NUMBER_TOO_SMALL')
+        } else if (occurrence > EVALUATION_LIMITS.maxPatchOccurrence) {
+          push(`${path}.occurrence`, 'NUMBER_TOO_LARGE')
+        }
+        if (issues.length === before) {
+          const patch: PatchSuggestion = {
+            id: item.id as string,
+            title: item.title as string,
+            oldText: item.oldText as string,
+            newText: item.newText as string,
+            occurrence: occurrence as number,
+          }
+          if (typeof item.description === 'string') patch.description = item.description
+          patchPlan.push(patch)
+        }
+      }
+    }
+  }
   if (issues.length > 0) return { ok: false, issues }
-  return { ok: true, value: { dimensions, advice } }
+  return { ok: true, value: { dimensions, advice, patchPlan } }
 }
 
 /** 行为锚点按维度存储：zh1, en1, zh2, en2, …, zh5, en5。 */
@@ -245,6 +308,7 @@ export function getRubric(mode: EvaluationMode): EvaluationRubric {
 export type ParsedEvaluationData = {
   dimensions: EvaluationDimensionRecord[]
   advice: string[]
+  patchPlan: PatchSuggestion[]
   score: number
 }
 
@@ -396,6 +460,7 @@ export function parseEvaluationOutput(raw: string, mode: EvaluationMode): Evalua
         rationale: dimension.rationale,
       })),
       advice: validated.value.advice,
+      patchPlan: validated.value.patchPlan,
       score,
     },
   }
@@ -411,15 +476,17 @@ export function buildCorrectionMessage(
   if (language === 'en') {
     return [
       `Your previous reply failed structural validation (failed level ${outcome.failedLevel}, error code ${outcome.errorCode}).`,
-      `Reply with ONLY one JSON object: {"dimensions":[{"id":"...","quote":"...","rationale":"...","level":1-5}],"advice":["..."]}.`,
+      `Reply with ONLY one JSON object: {"dimensions":[{"id":"...","quote":"...","rationale":"...","level":1-5}],"advice":["..."],"patchPlan":[{"id":"p1","title":"...","oldText":"...","newText":"...","occurrence":1}]}.`,
       `Dimensions must appear exactly once in this order of fields: quote, rationale, level. Dimension ids: ${ids}.`,
+      'patchPlan is optional: when present, every oldText must be a verbatim substring of the prompt inside <evidence>, occurrence is the 1-based index when it appears more than once, and every patch must include id, title, oldText, newText, occurrence.',
       'Do not output any total score, markdown fences, or prose outside the JSON.',
     ].join(' ')
   }
   return [
     `上一次回复未通过结构校验（失败层级 ${outcome.failedLevel}，错误码 ${outcome.errorCode}）。`,
-    '请只返回一个 JSON 对象：{"dimensions":[{"id":"...","quote":"...","rationale":"...","level":1-5}],"advice":["..."]}。',
+    '请只返回一个 JSON 对象：{"dimensions":[{"id":"...","quote":"...","rationale":"...","level":1-5}],"advice":["..."],"patchPlan":[{"id":"p1","title":"...","oldText":"...","newText":"...","occurrence":1}]}。',
     `每个维度必须恰好出现一次，字段顺序固定为 quote、rationale、level；维度 id：${ids}。`,
+    'patchPlan 为可选项；提供时每条 oldText 必须是 <evidence> 中提示词原文的逐字子串，occurrence 为其多次出现时的第几次（从 1 开始），每条必须包含 id、title、oldText、newText、occurrence。',
     '不要输出总分、Markdown 代码围栏或 JSON 之外的说明文字。',
   ].join(' ')
 }

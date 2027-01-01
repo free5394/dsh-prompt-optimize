@@ -3,6 +3,7 @@ import {
   INPUT_LIMITS,
   ITERATION_TEMPLATE_ID,
   MAX_CHAIN_VERSIONS,
+  REWRITE_TEMPLATE_ID,
   isValidIterationFeedback,
   type PromptErrorCode,
   type PromptMode,
@@ -27,7 +28,7 @@ import {
 } from './versions.ts'
 
 export type WorkbenchPhase = 'idle' | 'running' | 'done' | 'stopped' | 'error'
-export type RunKind = 'optimize' | 'iterate'
+export type RunKind = 'optimize' | 'iterate' | 'rewrite'
 
 export const ORIGINAL_VERSION_ID = 'original'
 
@@ -92,6 +93,14 @@ export type WorkbenchAction =
   | { type: 'saveEdit'; versionId: string; text: string; now?: number }
   | { type: 'resetEdit'; versionId: string; now?: number }
   | { type: 'copyChain'; versionId: string; chainId: string; now: number }
+  | {
+      type: 'applyPatches'
+      versionId: string | null
+      text: string
+      patchIds: string[]
+      chainId?: string
+      now?: number
+    }
   | { type: 'restoreChain'; chain: VersionChain; versionId?: string; readonly?: boolean }
   | { type: 'setIterationFeedback'; feedback: string }
   | { type: 'toggleDiff'; open?: boolean }
@@ -215,6 +224,35 @@ function startRun(state: WorkbenchState, action: Extract<WorkbenchAction, { type
       iterationFeedback: feedback,
     })
   }
+  if (kind === 'rewrite') {
+    if (state.readonlySnapshot) return state
+    const baseId =
+      action.baseVersionId ?? (state.activeVersionId !== ORIGINAL_VERSION_ID ? state.activeVersionId : undefined)
+    let chain = state.chain
+    let base: VersionNode | undefined
+    if (chain) {
+      if (!canAppendVersion(chain)) return state
+      if (baseId) {
+        base = findVersion(chain, baseId)
+        if (!base) return state
+      }
+    } else {
+      if (state.input.trim().length === 0) return state
+      chain = createChain({
+        id: action.chainId ?? 'chain',
+        originalPrompt: state.input,
+        mode: state.mode,
+        now,
+      })
+    }
+    return beginRun(state, now, {
+      chain,
+      streamingKind: 'rewrite',
+      streamingBaseVersionId: base ? base.id : null,
+      iterationFeedback: '',
+      diffBase: 'previous',
+    })
+  }
   const chain = createChain({
     id: action.chainId ?? 'chain',
     originalPrompt: state.input,
@@ -286,10 +324,12 @@ function finishRun(state: WorkbenchState, event: Extract<StreamEvent, { type: 'd
   let emptyStop = false
   if (kind !== null && chain && state.output.trim().length > 0) {
     const base =
-      kind === 'iterate' && state.streamingBaseVersionId ? findVersion(chain, state.streamingBaseVersionId) : undefined
+      kind !== 'optimize' && state.streamingBaseVersionId ? findVersion(chain, state.streamingBaseVersionId) : undefined
+    const templateId =
+      kind === 'iterate' ? state.iterationTemplateId : kind === 'rewrite' ? REWRITE_TEMPLATE_ID : state.templateId
     const appended = appendVersion(chain, {
       source: kind,
-      templateId: kind === 'iterate' ? state.iterationTemplateId : state.templateId,
+      templateId,
       generatedContent: state.output,
       aborted: event.stopped,
       usage: event.usage ?? state.usage,
@@ -297,7 +337,7 @@ function finishRun(state: WorkbenchState, event: Extract<StreamEvent, { type: 'd
       ttftMs: event.ttftMs,
       provider: state.runProvider || state.provider,
       model: state.runModel || state.model,
-      previousId: kind === 'iterate' ? (base ? base.id : null) : null,
+      previousId: kind === 'optimize' ? null : base ? base.id : null,
       createdAt: state.startedAt ?? undefined,
       reasoning: state.reasoning,
       feedback: kind === 'iterate' ? state.iterationFeedback : undefined,
@@ -434,6 +474,47 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
         readonlySnapshot: false,
         chain,
         activeVersionId: first.id,
+        diffBase: 'previous',
+      }
+    }
+    case 'applyPatches': {
+      if (state.phase === 'running' || state.readonlySnapshot) return state
+      if (action.text.trim().length === 0 || action.patchIds.length === 0) return state
+      const now = action.now ?? Date.now()
+      let chain = state.chain
+      if (!chain) {
+        if (state.input.trim().length === 0) return state
+        chain = createChain({
+          id: action.chainId ?? 'chain',
+          originalPrompt: state.input,
+          mode: state.mode,
+          now,
+        })
+      }
+      const base = action.versionId ? findVersion(chain, action.versionId) : undefined
+      if (action.versionId !== null && !base) return state
+      const appended = appendVersion(chain, {
+        source: 'patch',
+        templateId: base?.templateId ?? primaryOptimizeTemplateId(chain),
+        generatedContent: action.text,
+        aborted: false,
+        usage: null,
+        durationMs: null,
+        ttftMs: null,
+        provider: base?.provider ?? state.provider,
+        model: base?.model ?? state.model,
+        previousId: base ? base.id : null,
+        createdAt: now,
+        patchIds: action.patchIds,
+      })
+      if (!appended) return state
+      return {
+        ...state,
+        ...IDLE_RUN_STATE,
+        phase: 'done',
+        readonlySnapshot: false,
+        chain: appended.chain,
+        activeVersionId: appended.version.id,
         diffBase: 'previous',
       }
     }

@@ -55,6 +55,8 @@ export type AppendVersionInput = {
   reasoning?: string
   /** 触发本次迭代的用户修改意见；为空或非迭代时不写入节点。 */
   feedback?: string
+  /** 应用精确补丁时命中的补丁 ID 列表；为空时不写入节点。 */
+  patchIds?: string[]
   provider: string
   model: string
   /** 不传时沿用链尾节点；显式传 null 表示来源为原文。 */
@@ -93,6 +95,7 @@ export function appendVersion(
     ttftMs: input.ttftMs,
     ...(input.reasoning ? { reasoning: input.reasoning } : {}),
     ...(input.feedback ? { feedback: input.feedback } : {}),
+    ...(input.patchIds && input.patchIds.length > 0 ? { patchIds: [...input.patchIds] } : {}),
   }
   return {
     chain: { ...chain, versions: [...chain.versions, version], updatedAt: Math.max(chain.updatedAt, createdAt) },

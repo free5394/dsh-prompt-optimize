@@ -1,6 +1,7 @@
 import {
   DEFAULT_TEMPLATE_BY_MODE,
   ITERATION_TEMPLATE_ID,
+  REWRITE_TEMPLATE_ID,
   type PromptMode,
   type TemplateId,
   type TemplatePurpose,
@@ -124,6 +125,17 @@ export const TEMPLATE_META: readonly TemplateMeta[] = [
     description: {
       zh: '按本轮自然语言反馈对当前版本做最小而完整的修订，未涉及的段落保持原样。',
       en: 'Applies this round’s natural-language feedback as the smallest complete revision and leaves untouched sections as they are.',
+    },
+    variables: [],
+  },
+  {
+    id: REWRITE_TEMPLATE_ID,
+    mode: 'any',
+    purpose: 'rewrite',
+    name: { zh: '评估驱动定向重写', en: 'Evaluation-driven rewrite' },
+    description: {
+      zh: '结合评估短板、改进建议与静态检查项对当前提示词做定向重写，未提及的内容保持原样。',
+      en: 'Rewrites the current prompt around low-scoring dimensions, advice, and static check findings while leaving everything else intact.',
     },
     variables: [],
   },

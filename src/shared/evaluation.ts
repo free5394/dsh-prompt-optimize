@@ -18,6 +18,12 @@ export const EVALUATION_LIMITS = {
   maxAdviceChars: 400,
   maxOutputChars: 80000,
   maxModelOutputChars: 200000,
+  maxPatchPlanItems: 5,
+  maxPatchIdChars: 64,
+  maxPatchTitleChars: 120,
+  maxPatchDescriptionChars: 400,
+  maxPatchTextChars: 4000,
+  maxPatchOccurrence: 100,
 } as const
 
 export const EVALUATION_TARGETS = ['version', 'original', 'input'] as const
@@ -44,6 +50,27 @@ export type EvaluationJudge = {
   reasoningEffort?: string
 }
 
+/** 精确锚点补丁：oldText 按 occurrence（1 起始）精确命中当前生效文本后替换为 newText。 */
+export type PatchSuggestion = {
+  id: string
+  title: string
+  description?: string
+  oldText: string
+  newText: string
+  occurrence: number
+}
+
+/** 评估驱动重写时随请求发送的评估结论上下文，作为证据数据注入重写模板。 */
+export type RewriteEvaluationContext = {
+  evaluationId?: string
+  mode: EvaluationMode
+  score: number | null
+  dimensions: Array<{ id: string; level: number | null; rationale?: string }>
+  advice: string[]
+  /** Layer 1 静态检查与硬约束差分检出的问题摘要（纯文本）。 */
+  staticChecks: string[]
+}
+
 /** 评估记录：成功与降级共用同一结构，降级态 score 为 null 且保留原始模型输出与诊断摘要。 */
 export type EvaluationRecord = {
   id: string
@@ -59,6 +86,7 @@ export type EvaluationRecord = {
   score?: number | null
   dimensions?: EvaluationDimensionRecord[]
   advice?: string[]
+  patchPlan?: PatchSuggestion[]
   rawOutput?: string
   diagnostic?: EvaluationDiagnostic
   durationMs?: number

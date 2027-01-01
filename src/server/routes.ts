@@ -13,6 +13,7 @@ import { buildEvidenceBlock, renderTemplate, type TemplateDefinition } from '../
 import { findTemplate } from './templates.ts'
 import { resolveSelection, streamOptimization, type GatewayDeps } from './gateway.ts'
 import type { PluginConfig } from '../shared/contract.ts'
+import { EVALUATION_LIMITS, isValidEvaluationMode, type RewriteEvaluationContext } from '../shared/evaluation.ts'
 
 export type StreamRequestBody = {
   language?: unknown
@@ -22,6 +23,7 @@ export type StreamRequestBody = {
   variables?: unknown
   focusBrief?: unknown
   feedback?: unknown
+  rewriteContext?: unknown
   provider?: unknown
   model?: unknown
   reasoningEffort?: unknown
@@ -34,11 +36,82 @@ export type ParsedStreamRequest = {
   input: string
   focusBrief: string
   feedback: string
+  rewriteContext: RewriteEvaluationContext | undefined
   variables: Record<string, unknown> | undefined
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** 校验评估驱动重写的评估上下文：只接受收敛后的维度、建议与静态检查摘要。 */
+function parseRewriteContext(raw: unknown): RewriteEvaluationContext {
+  if (!isPlainObject(raw)) throw new PromptError(ERROR_CODES.invalidRequest, 400)
+  if (!isValidEvaluationMode(raw.mode)) throw new PromptError(ERROR_CODES.invalidRequest, 400)
+  if (
+    raw.score !== null &&
+    (typeof raw.score !== 'number' || !Number.isFinite(raw.score) || raw.score < 0 || raw.score > 100)
+  ) {
+    throw new PromptError(ERROR_CODES.invalidRequest, 400)
+  }
+  if (!Array.isArray(raw.dimensions) || raw.dimensions.length > 12) {
+    throw new PromptError(ERROR_CODES.invalidRequest, 400)
+  }
+  const dimensions: RewriteEvaluationContext['dimensions'] = []
+  for (const entry of raw.dimensions) {
+    if (!isPlainObject(entry)) throw new PromptError(ERROR_CODES.invalidRequest, 400)
+    if (typeof entry.id !== 'string' || entry.id.length === 0 || entry.id.length > 64) {
+      throw new PromptError(ERROR_CODES.invalidRequest, 400)
+    }
+    if (
+      entry.level !== null &&
+      (typeof entry.level !== 'number' || !Number.isInteger(entry.level) || entry.level < 1 || entry.level > 5)
+    ) {
+      throw new PromptError(ERROR_CODES.invalidRequest, 400)
+    }
+    const dimension: RewriteEvaluationContext['dimensions'][number] = {
+      id: entry.id,
+      level: entry.level as number | null,
+    }
+    if (entry.rationale !== undefined) {
+      if (typeof entry.rationale !== 'string' || entry.rationale.length > EVALUATION_LIMITS.maxRationaleChars) {
+        throw new PromptError(ERROR_CODES.invalidRequest, 400)
+      }
+      dimension.rationale = entry.rationale
+    }
+    dimensions.push(dimension)
+  }
+  if (!Array.isArray(raw.advice) || raw.advice.length > 3) throw new PromptError(ERROR_CODES.invalidRequest, 400)
+  const advice: string[] = []
+  for (const entry of raw.advice) {
+    if (typeof entry !== 'string' || entry.length > EVALUATION_LIMITS.maxAdviceChars) {
+      throw new PromptError(ERROR_CODES.invalidRequest, 400)
+    }
+    advice.push(entry)
+  }
+  const staticChecksRaw = raw.staticChecks === undefined ? [] : raw.staticChecks
+  if (!Array.isArray(staticChecksRaw) || staticChecksRaw.length > 16) {
+    throw new PromptError(ERROR_CODES.invalidRequest, 400)
+  }
+  const staticChecks: string[] = []
+  for (const entry of staticChecksRaw) {
+    if (typeof entry !== 'string' || entry.length > 500) throw new PromptError(ERROR_CODES.invalidRequest, 400)
+    staticChecks.push(entry)
+  }
+  const context: RewriteEvaluationContext = {
+    mode: raw.mode,
+    score: raw.score as number | null,
+    dimensions,
+    advice,
+    staticChecks,
+  }
+  if (raw.evaluationId !== undefined) {
+    if (typeof raw.evaluationId !== 'string' || raw.evaluationId.length === 0 || raw.evaluationId.length > 100) {
+      throw new PromptError(ERROR_CODES.invalidRequest, 400)
+    }
+    context.evaluationId = raw.evaluationId
+  }
+  return context
 }
 
 export function jsonError(code: PromptErrorCode, status = errorStatus(code)): Response {
@@ -151,7 +224,7 @@ export function parseStreamRequest(
   if (typeof body.input !== 'string') throw new PromptError(ERROR_CODES.invalidRequest, 400)
   const input = body.input
   if (input.trim().length === 0) throw new PromptError(ERROR_CODES.emptyInput, 400)
-  const inputLimit = template.purpose === 'iterate' ? INPUT_LIMITS.maxIterationBaseChars : config.maxInputChars
+  const inputLimit = template.purpose === 'optimize' ? config.maxInputChars : INPUT_LIMITS.maxIterationBaseChars
   if (input.length > inputLimit) throw new PromptError(ERROR_CODES.inputTooLong, 400)
 
   let focusBrief = ''
@@ -167,6 +240,13 @@ export function parseStreamRequest(
     feedback = body.feedback.trim()
     if (!isValidIterationFeedback(feedback)) throw new PromptError(ERROR_CODES.iterationFeedbackInvalid, 400)
   } else if (body.feedback !== undefined && typeof body.feedback !== 'string') {
+    throw new PromptError(ERROR_CODES.invalidRequest, 400)
+  }
+
+  let rewriteContext: RewriteEvaluationContext | undefined
+  if (template.purpose === 'rewrite') {
+    rewriteContext = parseRewriteContext(body.rewriteContext)
+  } else if (body.rewriteContext !== undefined) {
     throw new PromptError(ERROR_CODES.invalidRequest, 400)
   }
 
@@ -192,6 +272,7 @@ export function parseStreamRequest(
     input,
     focusBrief,
     feedback,
+    rewriteContext,
     variables,
   }
 }
@@ -264,9 +345,11 @@ export function createStreamHandler(
       })
       renderedTemplate = renderTemplate(parsed.template, parsed.variables, parsed.language)
       evidence =
-        parsed.template.purpose === 'iterate'
-          ? buildEvidenceBlock({ input: parsed.input, feedback: parsed.feedback })
-          : buildEvidenceBlock({ input: parsed.input, focusBrief: parsed.focusBrief })
+        parsed.template.purpose === 'rewrite'
+          ? buildEvidenceBlock({ input: parsed.input, evaluation: parsed.rewriteContext })
+          : parsed.template.purpose === 'iterate'
+            ? buildEvidenceBlock({ input: parsed.input, feedback: parsed.feedback })
+            : buildEvidenceBlock({ input: parsed.input, focusBrief: parsed.focusBrief })
     } catch (error) {
       if (error instanceof PromptError) return jsonError(error.code, error.status)
       deps.logger?.warn?.('prompt-studio: request failed', error)

@@ -95,16 +95,18 @@ test('ThinkStripper 未闭合的思考只归入 reasoning，flush 不把标签�
   assert.deepEqual(dangling.flush(), { content: '<thi', reasoning: '' })
 })
 
-test('五条内置模板（四条优化 + 一条定向迭代）通过结构校验，ID 与模式分布符合契约', () => {
-  assert.equal(TEMPLATES.length, 5)
+test('六条内置模板（四条优化 + 一条定向迭代 + 一条评估重写）通过结构校验，ID 与模式分布符合契约', () => {
+  assert.equal(TEMPLATES.length, 6)
   assert.deepEqual(TEMPLATES.map((template) => template.id).toSorted(), [...TEMPLATE_IDS].toSorted())
-  assert.equal(new Set(TEMPLATES.map((template) => template.id)).size, 5)
+  assert.equal(new Set(TEMPLATES.map((template) => template.id)).size, 6)
   for (const template of TEMPLATES) validateTemplateDefinition(template)
   assert.equal(TEMPLATES.filter((template) => template.mode === 'user').length, 2)
   assert.equal(TEMPLATES.filter((template) => template.mode === 'system').length, 2)
   assert.equal(TEMPLATES.filter((template) => template.purpose === 'iterate').length, 1)
-  assert.equal(TEMPLATES.filter((template) => template.mode === 'any').length, 1)
+  assert.equal(TEMPLATES.filter((template) => template.purpose === 'rewrite').length, 1)
+  assert.equal(TEMPLATES.filter((template) => template.mode === 'any').length, 2)
   assert.equal(findTemplate('builtin-iterate-targeted')?.purpose, 'iterate')
+  assert.equal(findTemplate('builtin-rewrite-from-evaluation')?.purpose, 'rewrite')
   for (const id of TEMPLATE_IDS) assert.equal(findTemplate(id)?.id, id)
 })
 
@@ -258,7 +260,7 @@ test('TEMPLATES 与 TEMPLATE_META 全字段一致且五条模板均包含 E3 防
   }
 })
 
-test('内置 5 模板互查与查重阈值算法验证（AGPL 门禁）', () => {
+test('内置 6 模板互查与查重阈值算法验证（AGPL 门禁）', () => {
   const entries = TEMPLATES.flatMap((template) => [
     { id: `${template.id}:zh`, text: template.body.zh },
     { id: `${template.id}:en`, text: template.body.en },

@@ -44,11 +44,12 @@ function composeBody(mode: EvaluationMode, language: 'zh' | 'en'): string {
       '',
       '## Response contract',
       '1. Reply with exactly one JSON object. No markdown fences, prose, or prefixes/suffixes.',
-      '2. Shape: {"dimensions":[{"id":"...","quote":"...","rationale":"...","level":3}],"advice":["..."]}.',
+      '2. Shape: {"dimensions":[{"id":"...","quote":"...","rationale":"...","level":3}],"advice":["..."],"patchPlan":[{"id":"p1","title":"...","oldText":"...","newText":"...","occurrence":1}]}.',
       `3. dimensions must list each dimension id exactly once, in this order: ${dimensionIds}. Each dimension object must keep field order quote -> rationale -> level.`,
       `4. quote must be a verbatim excerpt from <evidence> (at most ${maxQuote} characters) anchoring the judgment; rationale explains the score in English; level is an integer from 1 to 5.`,
       `5. advice contains 0-3 concrete actionable suggestions, each at most ${maxAdvice} characters.`,
-      '6. Never compute or output a total score; the total is computed deterministically from weights outside your reply.',
+      '6. patchPlan is optional (0-5 items). Each item must carry id, title, oldText, newText, occurrence (1-based when oldText occurs multiple times). oldText must be a verbatim substring of the prompt inside <evidence>, never paraphrased; omit patchPlan or use an empty array when no safe patch applies.',
+      '7. Never compute or output a total score; the total is computed deterministically from weights outside your reply.',
     ].join('\n')
   }
   const modeText =
@@ -66,11 +67,12 @@ function composeBody(mode: EvaluationMode, language: 'zh' | 'en'): string {
     '',
     '## 输出协议',
     '1. 只输出一个 JSON 对象，不要 Markdown 代码围栏、解释或前后缀文字。',
-    '2. 结构固定为 {"dimensions":[{"id":"...","quote":"...","rationale":"...","level":3}],"advice":["..."]}。',
+    '2. 结构固定为 {"dimensions":[{"id":"...","quote":"...","rationale":"...","level":3}],"advice":["..."],"patchPlan":[{"id":"p1","title":"...","oldText":"...","newText":"...","occurrence":1}]}。',
     `3. dimensions 必须按以下维度顺序列出、每个维度恰好一次：${dimensionIds}；每个维度对象的字段顺序固定为 quote → rationale → level。`,
     `4. quote 必须是从 <evidence> 中逐字摘录的原文片段（不超过 ${maxQuote} 字符），用于锚定评分证据；rationale 用简体中文说明打分理由；level 为 1–5 的整数。`,
     `5. advice 为 0–3 条具体可执行的改进建议，每条不超过 ${maxAdvice} 字符。`,
-    '6. 不要自行计算或输出总分；总分由外部按权重确定性计算。',
+    '6. patchPlan 为可选项（0–5 条），每条必须含 id、title、oldText、newText、occurrence（oldText 多次出现时从 1 开始的第几次）；oldText 必须是 <evidence> 中提示词原文的逐字子串，不得改写；没有可安全落地的修改时省略或返回空数组。',
+    '7. 不要自行计算或输出总分；总分由外部按权重确定性计算。',
   ].join('\n')
 }
 
