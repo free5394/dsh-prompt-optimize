@@ -549,6 +549,23 @@ function compareInputFingerprint(input: ValidatedEvaluationInput, selection: Jud
   }
 }
 
+/** 持久化用完整输入指纹：只存摘要，跨实例重试时仍能确认实测输入与裁判选型未变。 */
+function compareInputFingerprintHash(fingerprint: CompareInputFingerprint): string {
+  return contentFingerprint(
+    JSON.stringify([
+      fingerprint.originalPrompt,
+      fingerprint.prompt,
+      fingerprint.testInput,
+      fingerprint.originalOutput,
+      fingerprint.modelOutput,
+      fingerprint.judgeProvider,
+      fingerprint.judgeModel,
+      fingerprint.judgeReasoningEffort,
+      fingerprint.level,
+    ]),
+  )
+}
+
 function sameCompareInputFingerprint(a: CompareInputFingerprint, b: CompareInputFingerprint): boolean {
   return (
     a.originalPrompt === b.originalPrompt &&
@@ -572,11 +589,13 @@ function canReusePreviousPairwise(
 ): boolean {
   if (previous.mode !== 'compare' || previous.status !== 'partial') return false
   if (previous.level !== 'strict' || input.level !== 'strict') return false
-  if (cachedFingerprint)
-    return sameCompareInputFingerprint(cachedFingerprint, compareInputFingerprint(input, selection))
-  if (previous.contentFingerprint !== contentFingerprint(input.prompt)) return false
-  if (previous.judge?.provider !== selection.provider || previous.judge?.model !== selection.model) return false
-  return (previous.judge?.reasoningEffort ?? null) === (selection.reasoningEffort ?? null)
+  const expected = compareInputFingerprint(input, selection)
+  if (cachedFingerprint) return sameCompareInputFingerprint(cachedFingerprint, expected)
+  // 跨实例重试时内存缓存已失效，退回校验记录中持久化的完整输入指纹；无指纹的旧记录不复用。
+  return (
+    previous.compareInputFingerprint !== undefined &&
+    previous.compareInputFingerprint === compareInputFingerprintHash(expected)
+  )
 }
 
 function truncateStaticCheckLine(line: string): string {
@@ -699,6 +718,7 @@ async function evaluateCompare(
     level: input.level,
     templateId,
     contentFingerprint: contentFingerprint(input.prompt),
+    compareInputFingerprint: compareInputFingerprintHash(compareInputFingerprint(input, selection)),
     judge,
     status,
     verdict,
@@ -759,7 +779,8 @@ export async function evaluatePrompt(
     const stored = await deps.history.getEvaluation(input.retryEvaluationId)
     previous = stored ?? cached?.record ?? null
     previousFromCache = stored === null && cached !== undefined
-    if (previousFromCache && cached) cachedFingerprint = cached.fingerprint
+    // 即使旧记录来自历史持久化，只要实例缓存仍在就用完整指纹校验，不退回只看提示词的宽松判断。
+    cachedFingerprint = cached?.fingerprint ?? null
     if (previous) {
       if (previous.mode !== input.mode) invalid()
       // 仅历史持久化记录回填链 id；仅命中内存缓存的旧 chainId 可能已随清空/隐私切换失效，不跨界回填。

@@ -895,6 +895,74 @@ test('compare 服务：重试输入指纹变化时拒绝复用旧成对评判并
   host.dispose()
 })
 
+test('compare 服务：历史持久化记录命中重试但实测输入变化时仍拒绝复用旧成对评判', async () => {
+  const storage = createSharedStorage()
+  const llm = scriptedCompareLlm([
+    pairwiseOk('B'),
+    MALFORMED_PAIRWISE,
+    MALFORMED_PAIRWISE,
+    pairwiseOk('A'),
+    pairwiseOk('B'),
+    compareSummary(),
+  ])
+  const host = createServerHost(
+    { persistHistory: true },
+    {
+      llm: llm as never,
+      services: { storageDomain: storage, agentDefaultModel: defaultModel('deepseek', 'chat') },
+    },
+  )
+  host.load()
+  const emptyChain = createChain({
+    id: 'chain-fingerprint',
+    originalPrompt: '请写一份测试报告',
+    mode: 'user',
+    now: 1000,
+  })
+  const chain = appendVersion(emptyChain, {
+    source: 'optimize',
+    templateId: 'builtin-optimize-user',
+    generatedContent: '请写一份测试报告，并列出验收标准',
+    aborted: false,
+    usage: null,
+    durationMs: 10,
+    ttftMs: 5,
+    provider: 'deepseek',
+    model: 'chat',
+    createdAt: 1001,
+  })?.chain
+  assert.ok(chain)
+  assert.equal((await invokeRpc(host, RPC_ENDPOINT_HISTORY_SAVE, { chain })).ok, true)
+  const partialRes = await invokeRpc(
+    host,
+    RPC_ENDPOINT_EVALUATE,
+    comparePayload({ level: 'strict', chainId: 'chain-fingerprint' }),
+  )
+  assert.equal(partialRes.ok, true)
+  if (!partialRes.ok) return
+  const partial = (partialRes.value as EvaluatePromptResult).evaluation
+  assert.equal(partial.status, 'partial')
+  assert.equal(partial.persisted, true)
+  assert.equal(llm.calls.length, 3)
+
+  const retryRes = await invokeRpc(
+    host,
+    RPC_ENDPOINT_EVALUATE,
+    comparePayload({
+      retryEvaluationId: partial.id,
+      level: undefined,
+      testInput: '请写一份完全不同的测试输入',
+    }),
+  )
+  assert.equal(retryRes.ok, true)
+  if (!retryRes.ok) return
+  const retried = (retryRes.value as EvaluatePromptResult).evaluation
+  assert.equal(retried.status, 'complete')
+  assert.equal(llm.calls.length, 6)
+  assert.equal(retried.pairwise?.length, 2)
+  host.dispose()
+})
+
 test('compare 服务：携带已 complete 的 retryEvaluationId 不复用跳过而重跑完整子项', async () => {
   const storage = createSharedStorage()
   const llm = scriptedCompareLlm([

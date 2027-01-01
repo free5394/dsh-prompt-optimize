@@ -690,21 +690,39 @@ test('runCompareStream 汇聚双侧事件并在两侧 done 后判定完成，中
     ),
     { status: 'stopped' },
   )
-
-  // 413 与错误码 JSON 收敛
-  const tooLargeFetch = tooLargeFetchStub
+  // 反向顺序：先 original 停止、后 current 正常结束，仍应判定为 stopped
+  const stoppedReverseFetch: typeof fetch = async () => {
+    const body = [
+      frame('meta', {
+        type: 'meta',
+        requestId: 'r2b',
+        sides: { original: { provider: 'p', model: 'a' }, current: { provider: 'p', model: 'b' } },
+      }),
+      frame('done', { type: 'done', side: 'original', finishReason: 'aborted', stopped: true }),
+      frame('done', { type: 'done', side: 'current', finishReason: 'stop', stopped: false }),
+    ].join('')
+    return new Response(sseBody([body]), { status: 200 })
+  }
   assert.deepEqual(
     await runCompareStream(
       { language: 'zh', testInput: 't', originalPrompt: 'o', currentPrompt: 'c' },
-      { signal: new AbortController().signal, onEvent: ignoreEvent, fetchImpl: tooLargeFetch },
+      { signal: new AbortController().signal, onEvent: ignoreEvent, fetchImpl: stoppedReverseFetch },
+    ),
+    { status: 'stopped' },
+  )
+
+  // 413 与错误码 JSON 收敛
+  assert.deepEqual(
+    await runCompareStream(
+      { language: 'zh', testInput: 't', originalPrompt: 'o', currentPrompt: 'c' },
+      { signal: new AbortController().signal, onEvent: ignoreEvent, fetchImpl: tooLargeFetchStub },
     ),
     { status: 'error', code: ERROR_CODES.payloadTooLarge },
   )
-  const badFetch = badFetchStub
   assert.deepEqual(
     await runCompareStream(
       { language: 'zh', testInput: 't', originalPrompt: 'o', currentPrompt: 'c' },
-      { signal: new AbortController().signal, onEvent: ignoreEvent, fetchImpl: badFetch },
+      { signal: new AbortController().signal, onEvent: ignoreEvent, fetchImpl: badFetchStub },
     ),
     { status: 'error', code: ERROR_CODES.internalError },
   )
@@ -724,6 +742,28 @@ test('runCompareStream 汇聚双侧事件并在两侧 done 后判定完成，中
     await runCompareStream(
       { language: 'zh', testInput: 't', originalPrompt: 'o', currentPrompt: 'c' },
       { signal: new AbortController().signal, onEvent: ignoreEvent, fetchImpl: errorEventFetch },
+    ),
+    { status: 'error', code: ERROR_CODES.providerTimeout },
+  )
+
+  // error 先到、两侧随后都 done 时仍保留错误，不被 done 覆盖
+  const errorThenDoneFetch: typeof fetch = async () => {
+    const body = [
+      frame('meta', {
+        type: 'meta',
+        requestId: 'r4',
+        sides: { original: { provider: 'p', model: 'a' }, current: { provider: 'p', model: 'b' } },
+      }),
+      frame('error', { type: 'error', side: 'original', code: 'PROVIDER_TIMEOUT' }),
+      frame('done', { type: 'done', side: 'original', finishReason: 'error', stopped: false }),
+      frame('done', { type: 'done', side: 'current', finishReason: 'stop', stopped: false }),
+    ].join('')
+    return new Response(sseBody([body]), { status: 200 })
+  }
+  assert.deepEqual(
+    await runCompareStream(
+      { language: 'zh', testInput: 't', originalPrompt: 'o', currentPrompt: 'c' },
+      { signal: new AbortController().signal, onEvent: ignoreEvent, fetchImpl: errorThenDoneFetch },
     ),
     { status: 'error', code: ERROR_CODES.providerTimeout },
   )
