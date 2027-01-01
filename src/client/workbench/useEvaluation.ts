@@ -61,6 +61,86 @@ function writeJudgePreference(preference: JudgePreference): void {
   }
 }
 
+/** 对比实测偏好：测试模型、右列覆写与对比档位只记在当前浏览器会话，不进全局设置页。 */
+export type ComparePreference = {
+  testSelection: CompareSideSelection
+  rightOverride: boolean
+  rightSelection: CompareSideSelection
+  level: EvaluationLevel
+}
+
+const COMPARE_STORAGE_KEY = 'prompt-studio.compare-preference'
+
+function sanitizeCompareSelection(value: unknown): CompareSideSelection {
+  if (typeof value !== 'object' || value === null) return {}
+  const raw = value as Record<string, unknown>
+  const selection: CompareSideSelection = {}
+  if (typeof raw.provider === 'string' && raw.provider) selection.provider = raw.provider
+  if (typeof raw.model === 'string' && raw.model) selection.model = raw.model
+  if (typeof raw.reasoningEffort === 'string') selection.reasoningEffort = raw.reasoningEffort
+  else if (raw.reasoningEffort === null) selection.reasoningEffort = null
+  return selection
+}
+
+export function readComparePreference(): ComparePreference {
+  const fallback: ComparePreference = {
+    testSelection: {},
+    rightOverride: false,
+    rightSelection: {},
+    level: 'standard',
+  }
+  try {
+    const raw = globalThis.sessionStorage?.getItem(COMPARE_STORAGE_KEY)
+    if (!raw) return fallback
+    const parsed = JSON.parse(raw) as Record<string, unknown>
+    return {
+      testSelection: sanitizeCompareSelection(parsed.testSelection),
+      rightOverride: parsed.rightOverride === true,
+      rightSelection: sanitizeCompareSelection(parsed.rightSelection),
+      level: parsed.level === 'strict' ? 'strict' : 'standard',
+    }
+  } catch {
+    return fallback
+  }
+}
+
+export function writeComparePreference(preference: ComparePreference): void {
+  try {
+    globalThis.sessionStorage?.setItem(COMPARE_STORAGE_KEY, JSON.stringify(preference))
+  } catch {
+    // 会话存储不可用时仅保留内存态，不影响双栏实测。
+  }
+}
+
+export type CompareSideSelections = {
+  left: CompareSideSelection | undefined
+  right: CompareSideSelection | undefined
+  rightOverride: boolean
+}
+
+/** 解析双栏实测两侧选型：测试模型（未选时继承主模型）作为左列；右列覆写开启时走覆写选型，否则跟随左列。 */
+export function resolveCompareSideSelections(
+  preference: ComparePreference,
+  mainSelection: { provider: string; model: string; reasoningEffort: string | null },
+): CompareSideSelections {
+  const test = preference.testSelection
+  const left: CompareSideSelection | undefined =
+    test.provider && test.model
+      ? { provider: test.provider, model: test.model, reasoningEffort: test.reasoningEffort ?? null }
+      : mainSelection.provider && mainSelection.model
+        ? {
+            provider: mainSelection.provider,
+            model: mainSelection.model,
+            reasoningEffort: mainSelection.reasoningEffort,
+          }
+        : undefined
+  return {
+    left,
+    right: preference.rightOverride ? preference.rightSelection : undefined,
+    rightOverride: preference.rightOverride,
+  }
+}
+
 function pickLatestForChain(records: readonly EvaluationRecord[], chainId: string): EvaluationRecord | null {
   let latest: EvaluationRecord | null = null
   for (const record of records) {
@@ -129,13 +209,17 @@ export function useEvaluation({
 }: UseEvaluationArgs) {
   const [tab, setTab] = useState<EvaluationTab>('optimize')
   const [evalMode, setEvalMode] = useState<EvaluationMode>('prompt-only')
-  const [level, setLevel] = useState<EvaluationLevel>('standard')
+  const [comparePreference, setComparePreferenceState] = useState<ComparePreference>(() => readComparePreference())
   const [judge, setJudgeState] = useState<JudgePreference>(() => readJudgePreference())
   const [testInput, setTestInput] = useState('')
   const [modelOutput, setModelOutput] = useState('')
   const [compareTestInput, setCompareTestInput] = useState('')
-  const [rightOverride, setRightOverrideState] = useState(false)
-  const [rightSelection, setRightSelectionState] = useState<CompareSideSelection>({})
+  const comparePreferenceRef = useRef(comparePreference)
+  comparePreferenceRef.current = comparePreference
+  const level = comparePreference.level
+  const rightOverride = comparePreference.rightOverride
+  const rightSelection = comparePreference.rightSelection
+  const testSelection = comparePreference.testSelection
   const [compare, setCompare] = useState<CompareRunState>(() => emptyCompareState())
   const [compareError, setCompareError] = useState<string | null>(null)
   const lastCompareInputRef = useRef<{
@@ -163,10 +247,6 @@ export function useEvaluation({
   levelRef.current = level
   const compareTestInputRef = useRef(compareTestInput)
   compareTestInputRef.current = compareTestInput
-  const rightOverrideRef = useRef(rightOverride)
-  rightOverrideRef.current = rightOverride
-  const rightSelectionRef = useRef(rightSelection)
-  rightSelectionRef.current = rightSelection
   const compareAbortRef = useRef<AbortController | null>(null)
   const testInputRef = useRef(testInput)
   testInputRef.current = testInput
@@ -180,13 +260,38 @@ export function useEvaluation({
     setJudgeState(next)
   }, [])
 
-  const setRightOverride = useCallback((next: boolean): void => {
-    setRightOverrideState(next)
+  const updateComparePreference = useCallback((patch: Partial<ComparePreference>): void => {
+    const next = { ...comparePreferenceRef.current, ...patch }
+    comparePreferenceRef.current = next
+    writeComparePreference(next)
+    setComparePreferenceState(next)
   }, [])
 
-  const setRightSelection = useCallback((next: CompareSideSelection): void => {
-    setRightSelectionState(next)
-  }, [])
+  const setLevel = useCallback(
+    (next: EvaluationLevel): void => updateComparePreference({ level: next }),
+    [updateComparePreference],
+  )
+
+  const setRightOverride = useCallback(
+    (next: boolean): void => {
+      updateComparePreference({ rightOverride: next })
+    },
+    [updateComparePreference],
+  )
+
+  const setRightSelection = useCallback(
+    (next: CompareSideSelection): void => {
+      updateComparePreference({ rightSelection: next })
+    },
+    [updateComparePreference],
+  )
+
+  const setTestSelection = useCallback(
+    (next: CompareSideSelection): void => {
+      updateComparePreference({ testSelection: next })
+    },
+    [updateComparePreference],
+  )
 
   const target: ResolvedEvaluationTarget = resolveEvaluationTarget(state)
   const evaluationTarget: ResolvedEvaluationTarget | null =
@@ -279,19 +384,20 @@ export function useEvaluation({
       setCompareError(tRef.current('evalErrorEmpty'))
       return
     }
-    const left: CompareSideSelection | undefined =
-      current.provider && current.model
-        ? { provider: current.provider, model: current.model, reasoningEffort: current.reasoningEffort }
-        : undefined
+    const selection = resolveCompareSideSelections(comparePreferenceRef.current, {
+      provider: current.provider,
+      model: current.model,
+      reasoningEffort: current.reasoningEffort,
+    })
     const request = buildCompareRequest({
       language: languageRef.current,
       testInput: test,
       originalPrompt,
       currentPrompt,
       variables: current.variables,
-      left,
-      right: rightOverrideRef.current ? rightSelectionRef.current : undefined,
-      rightOverride: rightOverrideRef.current,
+      left: selection.left,
+      right: selection.right,
+      rightOverride: selection.rightOverride,
     })
     const controller = new AbortController()
     compareAbortRef.current = controller
@@ -501,6 +607,8 @@ export function useEvaluation({
     setRightOverride,
     rightSelection,
     setRightSelection,
+    testSelection,
+    setTestSelection,
     compare,
     compareError,
     runCompare,

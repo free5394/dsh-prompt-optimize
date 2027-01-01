@@ -21,6 +21,8 @@ export type ComparePaneProps = {
   onRightOverrideChange: (value: boolean) => void
   rightSelection: CompareSideSelection
   onRightSelectionChange: (selection: CompareSideSelection) => void
+  testSelection: CompareSideSelection
+  onTestSelectionChange: (selection: CompareSideSelection) => void
   compare: CompareRunState
   error: string | null
   evaluation: EvaluationRecord | null
@@ -60,9 +62,12 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
   const verdict: CompareVerdict | null =
     evaluation?.mode === 'compare' && evaluation.verdict ? evaluation.verdict : null
   const partial = partialNotice(t, evaluation)
-  const rightOptions = models.filter(
-    (model) => modelKey(model.provider, model.model) !== modelKey(mainSelection.provider, mainSelection.model),
-  )
+  const testModelKey =
+    props.testSelection.provider && props.testSelection.model
+      ? modelKey(props.testSelection.provider, props.testSelection.model)
+      : ''
+  const leftModelKey = testModelKey || modelKey(mainSelection.provider, mainSelection.model)
+  const rightOptions = models.filter((model) => modelKey(model.provider, model.model) !== leftModelKey)
 
   const children: ReactNode[] = []
 
@@ -88,11 +93,31 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
         'select',
         {
           className: 'po-evalselect',
-          disabled: true,
           'data-testid': 'cmp-test-model',
           'aria-label': t('evalTestModel'),
+          value: testModelKey,
+          onChange: (event: { target: { value: string } }) => {
+            const [provider = '', model = ''] = event.target.value.split('\u0000')
+            if (!provider || !model) {
+              props.onTestSelectionChange({})
+              return
+            }
+            const picked = models.find((item) => item.provider === provider && item.model === model)
+            props.onTestSelectionChange({
+              provider,
+              model,
+              reasoningEffort: picked?.reasoning?.defaultEffort ?? null,
+            })
+          },
         },
-        h('option', { value: 'inherit' }, t('evalInheritMain')),
+        h('option', { value: '' }, t('evalInheritMain')),
+        models.map((model) =>
+          h(
+            'option',
+            { key: modelKey(model.provider, model.model), value: modelKey(model.provider, model.model) },
+            model.name,
+          ),
+        ),
       ),
       h(
         'label',
@@ -311,7 +336,12 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
   }
 
   // 页脚：并排展示两侧耗时与 Token，严格档旁注 3× Judge，覆写时标出右列模型。
-  const rightModel = props.rightOverride && props.rightSelection.model ? props.rightSelection.model : t('evalSameModel')
+  const testModelLabel = testModelKey
+    ? (models.find((model) => modelKey(model.provider, model.model) === testModelKey)?.name ??
+      props.testSelection.model)
+    : null
+  const leftModelLabel = testModelLabel ?? t('evalSameModel')
+  const rightModel = props.rightOverride && props.rightSelection.model ? props.rightSelection.model : leftModelLabel
   children.push(
     h(
       'div',

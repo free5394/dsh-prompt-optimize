@@ -14,6 +14,12 @@ import { apply, PromptStudioIcon, PromptStudioPage, shellStyles, StudioErrorBoun
 import { createTranslate, en, NS, zh, type Translate } from '../src/client/locales.ts'
 import { Switch } from '../src/client/primitives/index.ts'
 import { EvaluationPane } from '../src/client/workbench/EvaluationPane.ts'
+import { ComparePane } from '../src/client/workbench/ComparePane.ts'
+import {
+  readComparePreference,
+  resolveCompareSideSelections,
+  writeComparePreference,
+} from '../src/client/workbench/useEvaluation.ts'
 import { EVALUATION_TEMPLATE_IDS, type EvaluationRecord } from '../src/shared/evaluation.ts'
 import { createStreamHandler } from '../src/server/routes.ts'
 import { PANEL_ID, STREAM_ROUTE_PATH } from '../src/shared/contract.ts'
@@ -1395,4 +1401,109 @@ test('评估面板：rawOutput 为空但存在诊断摘要时仍渲染复制诊�
   assert.ok(html.includes('data-testid="eval-copy-diagnostic"'))
   assert.ok(!html.includes('po-evalrawpre'))
   assert.ok(html.includes('JSON_SCANNER_MISS'))
+})
+
+test('对比实测偏好：会话级持久化并恢复测试模型、右列覆写与档位', () => {
+  const store = new Map<string, string>()
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+  Object.defineProperty(globalThis, 'sessionStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        store.set(key, value)
+      },
+      removeItem: (key: string) => {
+        store.delete(key)
+      },
+    },
+  })
+  try {
+    const fallback = { testSelection: {}, rightOverride: false, rightSelection: {}, level: 'standard' as const }
+    assert.deepEqual(readComparePreference(), fallback)
+    // 写入后模拟组件重新挂载：初始化重新读取 sessionStorage 得到同一份偏好。
+    const saved = {
+      testSelection: { provider: 'p', model: 'alt', reasoningEffort: null },
+      rightOverride: true,
+      rightSelection: { provider: 'p', model: 'other', reasoningEffort: 'high' },
+      level: 'strict' as const,
+    }
+    writeComparePreference(saved)
+    assert.deepEqual(readComparePreference(), saved)
+    store.set('prompt-studio.compare-preference', '{bad')
+    assert.deepEqual(readComparePreference(), fallback)
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'sessionStorage', previous)
+    else delete (globalThis as { sessionStorage?: unknown }).sessionStorage
+  }
+})
+
+test('对比实测选型：测试模型作为左列，右列覆写时走覆写模型', () => {
+  const main = { provider: 'p', model: 'main', reasoningEffort: null }
+  const inherit = { testSelection: {}, rightOverride: false, rightSelection: {}, level: 'standard' as const }
+  assert.deepEqual(resolveCompareSideSelections(inherit, main), {
+    left: main,
+    right: undefined,
+    rightOverride: false,
+  })
+  const testSelection = { provider: 'p', model: 'alt', reasoningEffort: null }
+  const withTest = { ...inherit, testSelection }
+  assert.deepEqual(resolveCompareSideSelections(withTest, main), {
+    left: testSelection,
+    right: undefined,
+    rightOverride: false,
+  })
+  const rightSelection = { provider: 'p', model: 'other', reasoningEffort: 'high' }
+  assert.deepEqual(resolveCompareSideSelections({ ...withTest, rightOverride: true, rightSelection }, main), {
+    left: testSelection,
+    right: rightSelection,
+    rightOverride: true,
+  })
+})
+
+test('对比实测面板：测试模型选择器解除禁用并渲染继承项与目录全部模型', () => {
+  const models = [
+    { provider: 'p', providerName: 'P', model: 'main', name: 'Main Model' },
+    { provider: 'p', providerName: 'P', model: 'alt', name: 'Alt Model' },
+  ]
+  const emptyStats = { durationMs: 0, ttftMs: null, usage: null }
+  const html = renderToStaticMarkup(
+    React.createElement(ComparePane, {
+      t: translateZh,
+      language: 'zh',
+      level: 'standard',
+      onLevelChange: noop,
+      models,
+      mainSelection: { provider: 'p', model: 'main', reasoningEffort: null },
+      readonly: false,
+      chainAtCap: false,
+      nextVersionNumber: 1,
+      testInput: '',
+      onTestInputChange: noop,
+      rightOverride: false,
+      onRightOverrideChange: noop,
+      rightSelection: {},
+      onRightSelectionChange: noop,
+      testSelection: {},
+      onTestSelectionChange: noop,
+      compare: {
+        phase: 'idle',
+        output: { original: '', current: '' },
+        reasoning: { original: '', current: '' },
+        stats: { original: { ...emptyStats }, current: { ...emptyStats } },
+      },
+      error: null,
+      evaluation: null,
+      onRun: noop,
+      onStop: noop,
+      onSend: noop,
+      onBringDefect: noop,
+    }),
+  )
+  const testSelect = html.match(/<select[^>]*data-testid="cmp-test-model"[^>]*>[\s\S]*?<\/select>/)?.[0] ?? ''
+  assert.ok(testSelect.length > 0)
+  assert.ok(!testSelect.includes('disabled'))
+  assert.ok(testSelect.includes(translateZh('evalInheritMain')))
+  assert.ok(testSelect.includes('Main Model'))
+  assert.ok(testSelect.includes('Alt Model'))
 })

@@ -501,6 +501,8 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                     onRightOverrideChange: evaluation.setRightOverride,
                     rightSelection: evaluation.rightSelection,
                     onRightSelectionChange: evaluation.setRightSelection,
+                    testSelection: evaluation.testSelection,
+                    onTestSelectionChange: evaluation.setTestSelection,
                     compare: evaluation.compare,
                     error: evaluation.compareError,
                     evaluation: evaluation.evaluation,
