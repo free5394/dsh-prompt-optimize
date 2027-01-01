@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-01T07:54:22.433Z",
+  "generatedAt": "2027-01-01T13:27:24.541Z",
   "script": "scripts/check-agpl.mjs",
   "command": "pnpm run check:agpl -- --archive <prompt-optimizer-2.19.4.tar.gz>",
-  "commit": "dab0be8c64c95ae0af6f2f99d6d12a5f4b5fa0b091ce115a94be2ee366d318bb",
-  "tree": "e09c4eb48c80c9db335d5daa474be1017fdb5d99e60bffa5c0ddb532d9501bd9",
-  "worktreeDirty": false,
+  "commit": "d4cc7727fc3b59372a0001e13362d9bed4919dfa976df884ce5b0f684a2d9e24",
+  "tree": "1537af02d0a4a0a6a391bccb3f84f5ca02fbf13be267c01600f23b8cdb558b8d",
+  "worktreeDirty": true,
   "reproduce": "curl -L -o prompt-optimizer-2.19.4.tar.gz https://github.com/linshenkx/prompt-optimizer/archive/refs/tags/v2.19.4.tar.gz && pnpm run check:agpl -- --archive prompt-optimizer-2.19.4.tar.gz",
   "comparisonTarget": "prompt-optimizer@v2.19.4（linshenkx/prompt-optimizer 源码归档，本地离线解包）",
   "upstream": {
@@ -18,8 +18,8 @@
     "tarballBytes": 46556856
   },
   "upstreamFilesScanned": 2109,
-  "ownSourceFilesScanned": 68,
-  "ownStringLiteralsChecked": 1523,
+  "ownSourceFilesScanned": 71,
+  "ownStringLiteralsChecked": 1615,
   "verbatimHits": [
     {
       "file": "src/client/api.ts",
@@ -167,6 +167,16 @@
       "kind": "allowlisted"
     },
     {
+      "file": "src/client/messages.json",
+      "value": "{count} variables",
+      "kind": "allowlisted"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "manual review",
+      "kind": "allowlisted"
+    },
+    {
       "file": "src/client/primitives/Panel.ts",
       "value": "aria-labelledby",
       "kind": "generic-token"
@@ -198,7 +208,7 @@
     },
     {
       "file": "src/client/workbench/EvaluationPane.ts",
-      "value": "aria-expanded",
+      "value": "[role=\"dialog\"]",
       "kind": "generic-token"
     },
     {
@@ -209,6 +219,11 @@
     {
       "file": "src/client/workbench/ModelPicker.ts",
       "value": "aria-haspopup",
+      "kind": "generic-token"
+    },
+    {
+      "file": "src/client/workbench/ModelPicker.ts",
+      "value": "aria-expanded",
       "kind": "generic-token"
     },
     {
@@ -377,9 +392,9 @@
       "kind": "generic-token"
     }
   ],
-  "genericTokenHits": 50,
+  "genericTokenHits": 51,
   "codeFragmentHits": 2,
-  "allowlistedHits": 19,
+  "allowlistedHits": 21,
   "proseHits": [],
   "conclusion": "未发现任何自然语言文案/提示词片段与上游 v2.19.4 逐字相同；命中的为通用技术标识符（HTTP 头、ARIA 属性、i18n key 片段、错误码、字段名、MIME 类型声明）、代码片段与白名单通用 UI 短标签，不构成 AGPL 文案复制。",
   "limits": "仅逐字比对字符串字面量；不覆盖改名后的算法结构相似性；通用技术词（如 JSON 字段名）若命中会在 verbatimHits 中列出供人工判断。"
