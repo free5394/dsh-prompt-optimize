@@ -1,5 +1,6 @@
 import { createElement as h, useMemo, type ReactNode } from 'react'
 import { diffTextByLines } from '../../core/diff/text-diff.ts'
+import { DiffLines } from './DiffLines.ts'
 import {
   diffTextsFor,
   findVersion,
@@ -18,20 +19,6 @@ export type DiffPanelProps = {
   edited: boolean
   diffBase: DiffBase
   onDiffBaseChange: (base: DiffBase) => void
-}
-
-/** 词/字级片段渲染：same 为纯文本，del 用 del.po-diffmark-del，add 用 ins.po-diffmark-add。 */
-function renderLineSegments(line: ReturnType<typeof diffTextByLines>[number]): ReactNode {
-  if (line.type === 'same') return line.text
-  return line.segments.map((segment, index) =>
-    segment.type === 'same'
-      ? h('span', { key: index }, segment.text)
-      : h(
-          segment.type === 'add' ? 'ins' : 'del',
-          { key: index, className: segment.type === 'add' ? 'po-diffmark-add' : 'po-diffmark-del' },
-          segment.text,
-        ),
-  )
 }
 
 /** Diff 面板：位于正文上方，按逻辑行展示整行淡底色与行首符号，行内精确高亮变动的词/字。 */
@@ -82,30 +69,8 @@ export function DiffPanel({ t, chain, version, edited, diffBase, onDiffBaseChang
         onChange: (value: DiffBase) => onDiffBaseChange(value),
       }),
     ),
-    h(
-      'div',
-      { className: 'po-difflines', role: 'region', 'aria-label': t('diffAria') },
-      noDiff
-        ? h('p', { className: 'po-diffempty' }, t('diffEmpty'))
-        : visibleLines.map((line, index) =>
-            h(
-              'div',
-              {
-                key: index,
-                className: `po-diffline po-diff-${line.type}`,
-                'data-diff': line.type,
-              },
-              h(
-                'span',
-                { className: 'po-diffsign', 'aria-hidden': true },
-                line.type === 'add' ? '+' : line.type === 'del' ? '−' : ' ',
-              ),
-              line.type === 'same'
-                ? null
-                : h('span', { className: 'po-sr' }, line.type === 'add' ? t('diffAddedLabel') : t('diffRemovedLabel')),
-              h('span', { className: 'po-difftext' }, renderLineSegments(line)),
-            ),
-          ),
-    ),
+    noDiff
+      ? h('p', { className: 'po-diffempty' }, t('diffEmpty'))
+      : h(DiffLines, { t, lines: visibleLines, ariaLabel: t('diffAria') }),
   )
 }

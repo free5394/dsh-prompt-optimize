@@ -2,6 +2,7 @@ import { createElement as h, type ReactNode } from 'react'
 import type { CatalogModel, CompareSideSelection } from '../../shared/contract.ts'
 import type { CompareVerdict, EvaluationLevel, EvaluationRecord } from '../../shared/evaluation.ts'
 import { VARIABLE_PATTERN } from '../../core/static/precheck.ts'
+import { decodeModelKey, encodeModelKey } from '../../shared/model-key.ts'
 import type { Translate } from '../locales.ts'
 import { Banner, Button, Collapsible, SegmentedControl } from '../primitives/index.ts'
 import type { CompareRunState } from './useEvaluation.ts'
@@ -44,10 +45,6 @@ export type ComparePaneProps = {
   hasChain?: boolean
   /** 严格档局部降级后重试失败子项。 */
   onRetryCompare?: () => void
-}
-
-function modelKey(provider: string, model: string): string {
-  return `${provider}\u0000${model}`
 }
 
 /** 提取双栏提示词中出现的 {{变量}} 名（保持首次出现顺序）。 */
@@ -98,10 +95,10 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
   const partial = partialNotice(t, props.language, evaluation)
   const testModelKey =
     props.testSelection.provider && props.testSelection.model
-      ? modelKey(props.testSelection.provider, props.testSelection.model)
+      ? encodeModelKey(props.testSelection.provider, props.testSelection.model)
       : ''
-  const leftModelKey = testModelKey || modelKey(mainSelection.provider, mainSelection.model)
-  const rightOptions = models.filter((model) => modelKey(model.provider, model.model) !== leftModelKey)
+  const leftModelKey = testModelKey || encodeModelKey(mainSelection.provider, mainSelection.model)
+  const rightOptions = models.filter((model) => encodeModelKey(model.provider, model.model) !== leftModelKey)
 
   const children: ReactNode[] = []
 
@@ -131,15 +128,15 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
           'aria-label': t('evalTestModel'),
           value: testModelKey,
           onChange: (event: { target: { value: string } }) => {
-            const [provider = '', model = ''] = event.target.value.split('\u0000')
-            if (!provider || !model) {
+            const decoded = decodeModelKey(event.target.value)
+            if (!decoded) {
               props.onTestSelectionChange({})
               return
             }
-            const picked = models.find((item) => item.provider === provider && item.model === model)
+            const picked = models.find((item) => item.provider === decoded.provider && item.model === decoded.model)
             props.onTestSelectionChange({
-              provider,
-              model,
+              provider: decoded.provider,
+              model: decoded.model,
               reasoningEffort: picked?.reasoning?.defaultEffort ?? null,
             })
           },
@@ -148,7 +145,7 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
         models.map((model) =>
           h(
             'option',
-            { key: modelKey(model.provider, model.model), value: modelKey(model.provider, model.model) },
+            { key: encodeModelKey(model.provider, model.model), value: encodeModelKey(model.provider, model.model) },
             model.name,
           ),
         ),
@@ -173,18 +170,23 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
           'aria-label': t('evalRightModelAria'),
           value:
             props.rightOverride && props.rightSelection.provider && props.rightSelection.model
-              ? modelKey(props.rightSelection.provider, props.rightSelection.model)
+              ? encodeModelKey(props.rightSelection.provider, props.rightSelection.model)
               : '',
           onChange: (event: { target: { value: string } }) => {
-            const [provider = '', model = ''] = event.target.value.split('\u0000')
-            props.onRightSelectionChange({ provider, model, reasoningEffort: props.mainSelection.reasoningEffort })
+            const decoded = decodeModelKey(event.target.value)
+            if (!decoded) return
+            props.onRightSelectionChange({
+              provider: decoded.provider,
+              model: decoded.model,
+              reasoningEffort: props.mainSelection.reasoningEffort,
+            })
           },
         },
         h('option', { value: '' }, t('evalSameModel')),
         rightOptions.map((model) =>
           h(
             'option',
-            { key: modelKey(model.provider, model.model), value: modelKey(model.provider, model.model) },
+            { key: encodeModelKey(model.provider, model.model), value: encodeModelKey(model.provider, model.model) },
             model.name,
           ),
         ),
