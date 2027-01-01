@@ -22,6 +22,7 @@ const allowedDocs = new Set([
   ...contractDocs,
   'docs/agents/domain.md',
   'docs/agents/issue-tracker.md',
+  'docs/agents/plan-template.md',
   'docs/agents/triage-labels.md',
 ])
 const ignoredDirs = new Set(['node_modules', '.git', '.tmp', '.agents', '.idea', 'dist', 'coverage'])

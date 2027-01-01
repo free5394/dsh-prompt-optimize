@@ -12,6 +12,10 @@ Default five-role vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `
 
 Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+### 修改计划
+
+实施前把计划写成条目：目标、位置、预期行为、验证命令或断言。见 `docs/agents/plan-template.md`。
+
 ## Git 与分支纪律
 
 1. 一次提交只表达一个 `type`：`fix` 不混入 `refactor`、`perf`、`style` 或 `docs`；混合改动必须拆成可独立编译、测试通过的提交。type 定义见 `~/.agents/docs/git-commit-guidelines.md`。
