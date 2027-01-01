@@ -252,6 +252,17 @@ test('轻量修复：ASCII 双引号字符串内的中文右引号按字面保�
   assert.deepEqual(JSON.parse(mixed.text), { a: '中文内容', b: '保持“原样”' })
 })
 
+test('五级解析：中文引号字符串与尾随逗号经轻量修复后返回 complete', () => {
+  const raw = `{"dimensions":[${PO_IDS.map((id, index) => `{"id":"${id}","quote":"引用“${index}”","rationale":"诊断","level":${[5, 4, 4, 3, 2][index]}}`).join(',')},],"advice":["避免“空话”",],}`
+  const outcome = parseEvaluationOutput(raw, 'prompt-only')
+  assert.equal(outcome.status, 'complete')
+})
+
+test('轻量修复：中文引号字符串内嵌 ASCII 双引号被转义并保持字符串完整', () => {
+  const repaired = repairJsonText('{“rationale”: “她说"好"”}')
+  assert.deepEqual(JSON.parse(repaired.text), { rationale: '她说"好"' })
+})
+
 test('五级解析：区分语法损坏（level 2）与语义字段非法（level 4）', () => {
   const syntax = parseEvaluationOutput(
     '{"dimensions":[{"id":"goalClarity","quote":"证据",}] "advice":[]}',

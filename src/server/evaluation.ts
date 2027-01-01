@@ -37,8 +37,10 @@ import {
   parsePairwiseOutput,
   type CompareJudgeVerdict,
   type EvaluationParseDegraded,
+  type EvaluationParseOutcome,
+  type ParsedEvaluationData,
 } from '../core/evaluation/rubric.ts'
-import { collectCompletion, resolveSelection, type GatewayDeps } from './gateway.ts'
+import { collectCompletion, resolveSelection, type CompletionResult, type GatewayDeps } from './gateway.ts'
 import {
   buildPairwiseSystemPrompt,
   findEvaluationTemplate,
@@ -57,6 +59,8 @@ export type EvaluationServiceDeps = {
   maxInputChars?: number
   /** 对比评估单个子项（成对评判 / 汇总）的硬超时，默认 60 秒。 */
   compareItemTimeoutMs?: number
+  /** 实例级局部降级缓存；未注入时不承接无 chainId 的局部重试。 */
+  partialCache?: PartialCompareCache
 }
 
 /** 严格档成对评判的并发上限；产品口径为 2。 */
@@ -224,6 +228,72 @@ function errorReason(error: unknown): string {
   return ERROR_CODES.providerError
 }
 
+type JudgeSelection = { provider: string; model: string; reasoningEffort?: string }
+
+type JudgeMessages = Array<{ role: 'user' | 'assistant'; content: Array<{ type: 'text'; text: string }> }>
+
+type JudgeParseResult<T> =
+  | { status: 'complete'; value: T }
+  | { status: 'degraded'; errorCode: string; failedLevel: number; correction: string; fallback?: T }
+
+type JudgeRunResult<T> = {
+  outcome: JudgeParseResult<T>
+  retryCount: number
+  usage: UsageSummary | null
+  rawText: string
+  retryError?: unknown
+}
+
+/**
+ * 统一裁判调用的超时控制、解析失败 1 次纠错重试与真实用量累加。
+ * 首次调用异常向上抛出；纠错重试异常写入 retryError 并保留首次解析结果与用量，由调用方决定收敛方式。
+ */
+async function runJudgeWithRetry<T>(
+  deps: EvaluationServiceDeps,
+  selection: JudgeSelection,
+  system: string,
+  messages: JudgeMessages,
+  options: {
+    timeoutMs?: number
+    signal?: AbortSignal
+    parse: (content: string) => JudgeParseResult<T>
+  },
+): Promise<JudgeRunResult<T>> {
+  const call = (callMessages: JudgeMessages): Promise<CompletionResult> => {
+    const run = (callSignal: AbortSignal | undefined): Promise<CompletionResult> =>
+      collectCompletion(deps.gateway, { selection, system, messages: callMessages, signal: callSignal })
+    return options.timeoutMs !== undefined
+      ? withItemTimeout(options.timeoutMs, options.signal, (itemSignal) => run(itemSignal))
+      : run(options.signal)
+  }
+  const first = await call(messages)
+  const firstUsage = mergeUsage(null, first.usage)
+  let outcome = options.parse(first.content)
+  if (outcome.status !== 'degraded') {
+    return { outcome, retryCount: 0, usage: firstUsage, rawText: first.content }
+  }
+  const correction = outcome.correction
+  const retryMessages: JudgeMessages = [
+    ...messages,
+    {
+      role: 'assistant',
+      content: [{ type: 'text', text: first.content.slice(0, EVALUATION_LIMITS.maxOutputChars) }],
+    },
+    { role: 'user', content: [{ type: 'text', text: correction }] },
+  ]
+  try {
+    const second = await call(retryMessages)
+    return {
+      outcome: options.parse(second.content),
+      retryCount: 1,
+      usage: mergeUsage(firstUsage, second.usage),
+      rawText: second.content,
+    }
+  } catch (error) {
+    return { outcome, retryCount: 1, usage: firstUsage, rawText: first.content, retryError: error }
+  }
+}
+
 type PairwiseAttempt =
   | { ok: true; record: ComparePairwiseRecord; retryCount: number; usage: UsageSummary | null }
   | {
@@ -254,7 +324,7 @@ function mergeUsage(current: UsageSummary | null, next: UsageSummary | null): Us
 async function runPairwise(
   deps: EvaluationServiceDeps,
   input: ValidatedEvaluationInput,
-  selection: { provider: string; model: string; reasoningEffort?: string },
+  selection: JudgeSelection,
   order: 'ab' | 'ba',
   timeoutMs: number,
   signal: AbortSignal | undefined,
@@ -263,66 +333,62 @@ async function runPairwise(
   const item = order === 'ab' ? 'pairwise-ab' : 'pairwise-ba'
   const startedAt = Date.now()
   const system = buildPairwiseSystemPrompt(input.language)
-  const messages = [{ role: 'user' as const, content: [{ type: 'text' as const, text: evidence }] }]
-  let usage: UsageSummary | null = null
-  let retryCount = 0
-  let rawText = ''
+  const messages: JudgeMessages = [{ role: 'user', content: [{ type: 'text', text: evidence }] }]
   try {
-    const completion = await withItemTimeout(timeoutMs, signal, (itemSignal) =>
-      collectCompletion(deps.gateway, { selection, system, messages, signal: itemSignal }),
-    )
-    usage = mergeUsage(usage, completion.usage)
-    rawText = completion.content
-    let outcome = parsePairwiseOutput(completion.content)
-    if (outcome.status === 'degraded') {
-      retryCount = 1
-      const correction = buildPairwiseCorrectionMessage(outcome, input.language)
-      const retry = await withItemTimeout(timeoutMs, signal, (itemSignal) =>
-        collectCompletion(deps.gateway, {
-          selection,
-          system,
-          messages: [
-            ...messages,
-            {
-              role: 'assistant',
-              content: [{ type: 'text', text: completion.content.slice(0, EVALUATION_LIMITS.maxOutputChars) }],
-            },
-            { role: 'user', content: [{ type: 'text', text: correction }] },
-          ],
-          signal: itemSignal,
-        }),
-      )
-      usage = mergeUsage(usage, retry.usage)
-      rawText = retry.content
-      outcome = parsePairwiseOutput(retry.content)
-    }
-    if (outcome.status === 'degraded') {
+    const run = await runJudgeWithRetry(deps, selection, system, messages, {
+      timeoutMs,
+      signal,
+      parse: (content) => {
+        const parsed = parsePairwiseOutput(content)
+        if (parsed.status === 'complete') return { status: 'complete', value: parsed }
+        return {
+          status: 'degraded',
+          errorCode: parsed.errorCode,
+          failedLevel: parsed.failedLevel,
+          correction: buildPairwiseCorrectionMessage(parsed, input.language),
+        }
+      },
+    })
+    if (run.retryError !== undefined) {
+      if (signal?.aborted) throw run.retryError
       return {
         ok: false,
         item,
-        reason: outcome.errorCode,
-        retryCount,
-        usage,
-        rawText,
-        failedLevel: outcome.failedLevel,
+        reason: errorReason(run.retryError),
+        retryCount: run.retryCount,
+        usage: run.usage,
+        rawText: run.rawText,
+        failedLevel: 5,
       }
     }
+    if (run.outcome.status === 'degraded') {
+      return {
+        ok: false,
+        item,
+        reason: run.outcome.errorCode,
+        retryCount: run.retryCount,
+        usage: run.usage,
+        rawText: run.rawText,
+        failedLevel: run.outcome.failedLevel,
+      }
+    }
+    const outcome = run.outcome.value
     return {
       ok: true,
-      retryCount,
-      usage,
+      retryCount: run.retryCount,
+      usage: run.usage,
       record: {
         order,
         rawWinner: outcome.winner,
         winner: mapWinnerToIdentity(outcome.winner, order),
         rationale: outcome.rationale,
         durationMs: Date.now() - startedAt,
-        usage,
+        usage: run.usage,
       },
     }
   } catch (error) {
     if (signal?.aborted) throw error
-    return { ok: false, item, reason: errorReason(error), retryCount, usage, rawText, failedLevel: 5 }
+    return { ok: false, item, reason: errorReason(error), retryCount: 0, usage: null, rawText: '', failedLevel: 5 }
   }
 }
 
@@ -330,7 +396,7 @@ type SummaryAttempt =
   | {
       ok: true
       verdict: CompareJudgeVerdict
-      data: Extract<ReturnType<typeof parseEvaluationOutput>, { status: 'complete' }>
+      data: ParsedEvaluationData
       retryCount: number
       usage: UsageSummary | null
       rawText: string
@@ -347,7 +413,7 @@ type SummaryAttempt =
 async function runCompareSummary(
   deps: EvaluationServiceDeps,
   input: ValidatedEvaluationInput,
-  selection: { provider: string; model: string; reasoningEffort?: string },
+  selection: JudgeSelection,
   templateId: string,
   pairwise: readonly ComparePairwiseRecord[],
   timeoutMs: number,
@@ -359,65 +425,163 @@ async function runCompareSummary(
   }
   const evidence = buildCompareSummaryEvidence(toCompareEvidenceInput(input), pairwise)
   const system = template.body[input.language]
-  const messages = [{ role: 'user' as const, content: [{ type: 'text' as const, text: evidence }] }]
-  let usage: UsageSummary | null = null
-  let retryCount = 0
-  let rawText = ''
+  const messages: JudgeMessages = [{ role: 'user', content: [{ type: 'text', text: evidence }] }]
   try {
-    const completion = await withItemTimeout(timeoutMs, signal, (itemSignal) =>
-      collectCompletion(deps.gateway, { selection, system, messages, signal: itemSignal }),
-    )
-    usage = mergeUsage(usage, completion.usage)
-    rawText = completion.content
-    let outcome = parseEvaluationOutput(completion.content, 'compare')
-    if (outcome.status === 'degraded') {
-      retryCount = 1
-      const correction = buildCorrectionMessage(outcome, 'compare', input.language)
-      const retry = await withItemTimeout(timeoutMs, signal, (itemSignal) =>
-        collectCompletion(deps.gateway, {
-          selection,
-          system,
-          messages: [
-            ...messages,
-            {
-              role: 'assistant',
-              content: [{ type: 'text', text: completion.content.slice(0, EVALUATION_LIMITS.maxOutputChars) }],
-            },
-            { role: 'user', content: [{ type: 'text', text: correction }] },
-          ],
-          signal: itemSignal,
-        }),
-      )
-      usage = mergeUsage(usage, retry.usage)
-      rawText = retry.content
-      outcome = parseEvaluationOutput(retry.content, 'compare')
+    const run = await runJudgeWithRetry(deps, selection, system, messages, {
+      timeoutMs,
+      signal,
+      parse: (content) => {
+        const parsed = parseEvaluationOutput(content, 'compare')
+        if (parsed.status === 'complete') return { status: 'complete', value: parsed.data }
+        return {
+          status: 'degraded',
+          errorCode: parsed.errorCode,
+          failedLevel: parsed.failedLevel,
+          correction: buildCorrectionMessage(parsed, 'compare', input.language),
+        }
+      },
+    })
+    if (run.retryError !== undefined) {
+      if (signal?.aborted) throw run.retryError
+      return {
+        ok: false,
+        reason: errorReason(run.retryError),
+        retryCount: run.retryCount,
+        usage: run.usage,
+        rawText: run.rawText,
+        failedLevel: 5,
+      }
     }
-    if (outcome.status === 'degraded') {
-      return { ok: false, reason: outcome.errorCode, retryCount, usage, rawText, failedLevel: outcome.failedLevel }
+    if (run.outcome.status === 'degraded') {
+      return {
+        ok: false,
+        reason: run.outcome.errorCode,
+        retryCount: run.retryCount,
+        usage: run.usage,
+        rawText: run.rawText,
+        failedLevel: run.outcome.failedLevel,
+      }
     }
-    if (!outcome.data.verdict) {
-      return { ok: false, reason: 'MISSING_VERDICT', retryCount, usage, rawText, failedLevel: 4 }
+    const data = run.outcome.value
+    if (!data.verdict) {
+      return {
+        ok: false,
+        reason: 'MISSING_VERDICT',
+        retryCount: run.retryCount,
+        usage: run.usage,
+        rawText: run.rawText,
+        failedLevel: 4,
+      }
     }
-    return { ok: true, verdict: outcome.data.verdict, data: outcome, retryCount, usage, rawText }
+    return {
+      ok: true,
+      verdict: data.verdict,
+      data,
+      retryCount: run.retryCount,
+      usage: run.usage,
+      rawText: run.rawText,
+    }
   } catch (error) {
     if (signal?.aborted) throw error
-    return { ok: false, reason: errorReason(error), retryCount, usage, rawText, failedLevel: 5 }
+    return { ok: false, reason: errorReason(error), retryCount: 0, usage: null, rawText: '', failedLevel: 5 }
   }
 }
 
-/** 无 chainId 的严格档局部降级记录无法经 HistoryService 找回，用有界进程内缓存承接「重试失败项」。 */
+/** 无 chainId 的严格档局部降级记录无法经 HistoryService 找回，用实例级有界缓存承接「重试失败项」。 */
 const PARTIAL_COMPARE_CACHE_LIMIT = 32
-const partialCompareCache = new Map<string, EvaluationRecord>()
 
-function cachePartialCompare(record: EvaluationRecord): void {
-  if (record.mode !== 'compare' || record.status !== 'partial') return
-  partialCompareCache.delete(record.id)
-  partialCompareCache.set(record.id, record)
-  while (partialCompareCache.size > PARTIAL_COMPARE_CACHE_LIMIT) {
-    const oldest = partialCompareCache.keys().next().value
-    if (oldest === undefined) break
-    partialCompareCache.delete(oldest)
+export type CompareInputFingerprint = {
+  originalPrompt: string
+  prompt: string
+  testInput: string
+  originalOutput: string
+  modelOutput: string
+  judgeProvider: string
+  judgeModel: string
+  judgeReasoningEffort: string | null
+  level: EvaluationLevel
+}
+
+export type PartialCompareCacheEntry = {
+  record: EvaluationRecord
+  fingerprint: CompareInputFingerprint
+}
+
+/** 随插件实例创建的局部降级缓存：上限 32 条 FIFO，清空历史、隐私模式切换或插件销毁时整体清空。 */
+export class PartialCompareCache {
+  private readonly entries = new Map<string, PartialCompareCacheEntry>()
+
+  get(id: string): PartialCompareCacheEntry | undefined {
+    return this.entries.get(id)
   }
+
+  set(record: EvaluationRecord, fingerprint: CompareInputFingerprint): void {
+    if (record.mode !== 'compare' || record.status !== 'partial') return
+    this.entries.delete(record.id)
+    this.entries.set(record.id, { record, fingerprint })
+    while (this.entries.size > PARTIAL_COMPARE_CACHE_LIMIT) {
+      const oldest = this.entries.keys().next().value
+      if (oldest === undefined) break
+      this.entries.delete(oldest)
+    }
+  }
+
+  delete(id: string): void {
+    this.entries.delete(id)
+  }
+
+  clear(): void {
+    this.entries.clear()
+  }
+}
+
+function compareInputFingerprint(input: ValidatedEvaluationInput, selection: JudgeSelection): CompareInputFingerprint {
+  return {
+    originalPrompt: input.originalPrompt ?? '',
+    prompt: input.prompt,
+    testInput: input.testInput ?? '',
+    originalOutput: input.originalOutput ?? '',
+    modelOutput: input.modelOutput ?? '',
+    judgeProvider: selection.provider,
+    judgeModel: selection.model,
+    judgeReasoningEffort: selection.reasoningEffort ?? null,
+    level: input.level,
+  }
+}
+
+function sameCompareInputFingerprint(a: CompareInputFingerprint, b: CompareInputFingerprint): boolean {
+  return (
+    a.originalPrompt === b.originalPrompt &&
+    a.prompt === b.prompt &&
+    a.testInput === b.testInput &&
+    a.originalOutput === b.originalOutput &&
+    a.modelOutput === b.modelOutput &&
+    a.judgeProvider === b.judgeProvider &&
+    a.judgeModel === b.judgeModel &&
+    a.judgeReasoningEffort === b.judgeReasoningEffort &&
+    a.level === b.level
+  )
+}
+
+/** 仅当旧记录是严格档 partial 且输入、裁判与档位指纹一致时才允许复用其成对评判。 */
+function canReusePreviousPairwise(
+  previous: EvaluationRecord,
+  input: ValidatedEvaluationInput,
+  selection: JudgeSelection,
+  cachedFingerprint: CompareInputFingerprint | null,
+): boolean {
+  if (previous.mode !== 'compare' || previous.status !== 'partial') return false
+  if (previous.level !== 'strict' || input.level !== 'strict') return false
+  if (cachedFingerprint)
+    return sameCompareInputFingerprint(cachedFingerprint, compareInputFingerprint(input, selection))
+  if (previous.contentFingerprint !== contentFingerprint(input.prompt)) return false
+  if (previous.judge?.provider !== selection.provider || previous.judge?.model !== selection.model) return false
+  return (previous.judge?.reasoningEffort ?? null) === (selection.reasoningEffort ?? null)
+}
+
+function truncateStaticCheckLine(line: string): string {
+  const limit = EVALUATION_LIMITS.maxStaticCheckLineChars
+  return line.length > limit ? `${line.slice(0, limit - 1)}…` : line
 }
 
 async function evaluateCompare(
@@ -437,15 +601,17 @@ async function evaluateCompare(
     ...staticChecks.currentIssues.map((line) => `current: ${line}`),
     ...constraintMissingLines(staticChecks.constraintMissing),
   ]
+    .map(truncateStaticCheckLine)
+    .slice(0, EVALUATION_LIMITS.maxStaticChecks)
 
   const pairwiseByOrder = new Map<'ab' | 'ba', ComparePairwiseRecord>()
-  if (previous?.mode === 'compare' && input.level === 'strict') {
+  if (previous && input.level === 'strict') {
     for (const record of previous.pairwise ?? []) pairwiseByOrder.set(record.order, record)
   }
   const failedItems: CompareFailedItem[] = []
   let retryCount = 0
   let usage: UsageSummary | null = null
-  let summaryData: ReturnType<typeof parseEvaluationOutput> | null = null
+  let summaryData: ParsedEvaluationData | null = null
   let rawText = ''
   let failedLevel = 5
 
@@ -463,8 +629,10 @@ async function evaluateCompare(
         pairwiseByOrder.set(attempt.record.order, attempt.record)
       } else {
         failedItems.push({ item: attempt.item, reason: attempt.reason })
-        if (!rawText) rawText = attempt.rawText
-        failedLevel = attempt.failedLevel
+        if (failedItems.length === 1) {
+          rawText = attempt.rawText
+          failedLevel = attempt.failedLevel
+        }
       }
     }
     const pairwise = (['ab', 'ba'] as const)
@@ -498,7 +666,7 @@ async function evaluateCompare(
     .filter((record): record is ComparePairwiseRecord => record !== undefined)
   const partial = failedItems.length > 0
   const status: EvaluationStatus = partial ? (input.level === 'strict' ? 'partial' : 'degraded') : 'complete'
-  const completeData = summaryData && summaryData.status === 'complete' ? summaryData.data : null
+  const completeData = summaryData
   const summaryVerdict = completeData?.verdict
     ? {
         winner: mapWinnerToIdentity(completeData.verdict.winner, 'ab'),
@@ -565,7 +733,7 @@ async function evaluateCompare(
       templateId,
     }
   }
-  cachePartialCompare(record)
+  deps.partialCache?.set(record, compareInputFingerprint(input, selection))
   return { record, retryCount }
 }
 
@@ -584,14 +752,18 @@ export async function evaluatePrompt(
   const input = parseRequest(raw, maxInputChars)
 
   let previous: EvaluationRecord | null = null
+  let previousFromCache = false
+  let cachedFingerprint: CompareInputFingerprint | null = null
   if (input.retryEvaluationId) {
-    previous =
-      (await deps.history.getEvaluation(input.retryEvaluationId)) ??
-      partialCompareCache.get(input.retryEvaluationId) ??
-      null
+    const cached = deps.partialCache?.get(input.retryEvaluationId)
+    const stored = await deps.history.getEvaluation(input.retryEvaluationId)
+    previous = stored ?? cached?.record ?? null
+    previousFromCache = stored === null && cached !== undefined
+    if (previousFromCache && cached) cachedFingerprint = cached.fingerprint
     if (previous) {
       if (previous.mode !== input.mode) invalid()
-      if (input.chainId === undefined) input.chainId = previous.chainId
+      // 仅历史持久化记录回填链 id；仅命中内存缓存的旧 chainId 可能已随清空/隐私切换失效，不跨界回填。
+      if (!previousFromCache && input.chainId === undefined) input.chainId = previous.chainId
       if (previous.level && isValidEvaluationLevel(previous.level)) input.level = previous.level
     } else if (deps.logger?.warn) {
       deps.logger.warn('prompt-studio: retry target not found, re-running with requested inputs')
@@ -609,7 +781,9 @@ export async function evaluatePrompt(
   let record: EvaluationRecord
   let retryCount = 0
   if (input.mode === 'compare') {
-    const outcome = await evaluateCompare(deps, input, selection, template.id, options.signal, previous)
+    const reusablePrevious =
+      previous && canReusePreviousPairwise(previous, input, selection, cachedFingerprint) ? previous : null
+    const outcome = await evaluateCompare(deps, input, selection, template.id, options.signal, reusablePrevious)
     record = outcome.record
     retryCount = outcome.retryCount
   } else {
@@ -622,41 +796,29 @@ export async function evaluatePrompt(
     const baseMessages = [{ role: 'user' as const, content: [{ type: 'text' as const, text: evidence }] }]
     const startedAt = Date.now()
 
-    const first = await collectCompletion(deps.gateway, {
-      selection,
-      system,
-      messages: baseMessages,
+    const run = await runJudgeWithRetry<EvaluationParseOutcome>(deps, selection, system, baseMessages, {
       signal: options.signal,
+      parse: (content) => {
+        const parsed = parseEvaluationOutput(content, input.mode)
+        if (parsed.status === 'complete') return { status: 'complete', value: parsed }
+        return {
+          status: 'degraded',
+          errorCode: parsed.errorCode,
+          failedLevel: parsed.failedLevel,
+          correction: buildCorrectionMessage(parsed, input.mode, input.language),
+          fallback: parsed,
+        }
+      },
     })
-    let usage: UsageSummary | null = first.usage
-    let rawOutput = first.content
-    let parsed = parseEvaluationOutput(rawOutput, input.mode)
-
-    if (parsed.status === 'degraded') {
-      retryCount = 1
-      const correction = buildCorrectionMessage(parsed, input.mode, input.language)
-      try {
-        const second = await collectCompletion(deps.gateway, {
-          selection,
-          system,
-          messages: [
-            ...baseMessages,
-            {
-              role: 'assistant',
-              content: [{ type: 'text', text: rawOutput.slice(0, EVALUATION_LIMITS.maxOutputChars) }],
-            },
-            { role: 'user', content: [{ type: 'text', text: correction }] },
-          ],
-          signal: options.signal,
-        })
-        rawOutput = second.content
-        usage = second.usage ?? usage
-        parsed = parseEvaluationOutput(rawOutput, input.mode)
-      } catch (error) {
-        if (error instanceof PromptError && error.code !== ERROR_CODES.providerError) throw error
-        deps.logger?.warn?.('prompt-studio: evaluation retry failed', error)
+    retryCount = run.retryCount
+    if (run.retryError !== undefined) {
+      if (run.retryError instanceof PromptError && run.retryError.code !== ERROR_CODES.providerError) {
+        throw run.retryError
       }
+      deps.logger?.warn?.('prompt-studio: evaluation retry failed', run.retryError)
     }
+    const usage: UsageSummary | null = run.usage
+    const parsed = run.outcome.status === 'complete' ? run.outcome.value : run.outcome.fallback!
 
     const durationMs = Date.now() - startedAt
     const id = `eval-${randomUUID()}`
@@ -693,6 +855,7 @@ export async function evaluatePrompt(
     }
   }
 
+  if (input.retryEvaluationId && record.status === 'complete') deps.partialCache?.delete(input.retryEvaluationId)
   let persisted = false
   if (input.chainId !== undefined) {
     try {

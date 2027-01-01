@@ -34,6 +34,9 @@ export const EVALUATION_LIMITS = {
   maxSignalDescriptionChars: 300,
   maxCompareSignals: 8,
   maxSignalIdChars: 64,
+  /** 对比评估静态检查摘要上限：最多条数与单条字符数，与持久化 schema 共用。 */
+  maxStaticChecks: 40,
+  maxStaticCheckLineChars: 300,
 } as const
 
 export const EVALUATION_TARGETS = ['version', 'original', 'input'] as const

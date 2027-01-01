@@ -108,7 +108,8 @@ function candidatesFor(input: CompareEvidenceInput, order: 'ab' | 'ba'): Candida
 }
 
 /**
- * 对比评估证据块：匿名候选（仅 Candidate A/B）+ 同一测试输入 + Layer 1 静态检查 + 膨胀比。
+ * 严格档成对评判证据块：仅匿名候选（Candidate A/B，各自附带对称的静态问题）+ 同一测试输入。
+ * 不含单向的硬约束丢失与篇幅膨胀信息，避免削弱匿名去偏；这些只留给汇总裁判与确定性聚合。
  * 绝不出现「原始 / 优化后 / original / current」等会暴露身份的标签。
  */
 export function buildCompareEvidence(input: CompareEvidenceInput, order: 'ab' | 'ba'): string {
@@ -125,15 +126,8 @@ export function buildCompareEvidence(input: CompareEvidenceInput, order: 'ab' | 
       prompt: candidate.prompt,
       output: candidate.output,
       outputTruncated: candidate.outputTruncated,
+      staticIssues: issues[candidate.label],
     })),
-    staticChecks: {
-      candidates: issues,
-      constraintMissing: checks.constraintMissing,
-    },
-    inflation: {
-      ratio: checks.inflation.ratio,
-      penalty: checks.inflation.penalty,
-    },
   })
 }
 
