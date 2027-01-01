@@ -291,6 +291,36 @@ async function ensureE2eEnv(): Promise<{ browser: Browser; origin: string }> {
         rpc: {
           call: async (_channel: string, endpoint: string, payload: any) => {
             calls.push({ endpoint, payload })
+            if (endpoint === 'evaluate') {
+              return {
+                ok: true,
+                value: {
+                  evaluation: {
+                    id: 'eval-e2e-1',
+                    chainId: 'chain-e2e',
+                    createdAt: Date.now(),
+                    mode: 'compare',
+                    status: 'complete',
+                    score: 78,
+                    dimensions: [],
+                    advice: ['缺陷甲：结论缺依据', '缺陷乙：未给下一步'],
+                    rawOutput: '',
+                    judge: { provider: 'deepseek', model: 'chat' },
+                    level: 'standard',
+                    verdict: {
+                      winner: 'tie',
+                      summary: '双方各有得失。',
+                      stopRecommendation: 'continue',
+                      confidence: 'medium',
+                      conflictSignals: [],
+                      stopSignals: [],
+                    },
+                  },
+                  retryCount: 0,
+                  persisted: false,
+                },
+              }
+            }
             if (endpoint === 'config/update') {
               if (scenario === 'config-error') {
                 return { ok: false, error: { code: 'prompt-studio/config-failed' } }
@@ -1706,6 +1736,84 @@ test('对比实测面板：测试模型选择器解除禁用并渲染继承项�
   assert.ok(testSelect.includes('Alt Model'))
 })
 
+test('对比实测面板：缺陷回流按是否成链切换默认动作，成链时附带入聚焦说明', () => {
+  const emptyStats = { durationMs: 0, ttftMs: null, usage: null }
+  const evaluation: EvaluationRecord = {
+    id: 'eval-compare',
+    chainId: 'chain-compare',
+    createdAt: 1000,
+    mode: 'compare',
+    status: 'complete',
+    score: 80,
+    dimensions: [],
+    advice: ['缺陷一'],
+    rawOutput: '',
+    judge: { provider: 'p', model: 'main' },
+    level: 'standard',
+    verdict: {
+      winner: 'tie',
+      summary: '',
+      stopRecommendation: 'continue',
+      confidence: 'medium',
+      conflictSignals: [],
+      stopSignals: [],
+    },
+  }
+  const renderCompare = (hasChain: boolean): string =>
+    renderToStaticMarkup(
+      React.createElement(ComparePane, {
+        t: translateZh,
+        language: 'zh',
+        level: 'standard',
+        onLevelChange: noop,
+        models: [{ provider: 'p', providerName: 'P', model: 'main', name: 'Main Model' }],
+        mainSelection: { provider: 'p', model: 'main', reasoningEffort: null },
+        readonly: false,
+        chainAtCap: false,
+        nextVersionNumber: 1,
+        testInput: '',
+        onTestInputChange: noop,
+        rightOverride: false,
+        onRightOverrideChange: noop,
+        rightSelection: {},
+        onRightSelectionChange: noop,
+        testSelection: {},
+        onTestSelectionChange: noop,
+        originalPrompt: '',
+        currentPrompt: '',
+        variableDefaults: {},
+        compareVariables: {},
+        onCompareVariableChange: noop,
+        compare: {
+          phase: 'idle',
+          sidePhase: { original: 'idle', current: 'idle' },
+          output: { original: '', current: '' },
+          reasoning: { original: '', current: '' },
+          stats: { original: { ...emptyStats }, current: { ...emptyStats } },
+        },
+        error: null,
+        evaluation,
+        onRun: noop,
+        onStop: noop,
+        onSend: noop,
+        onBringDefect: noop,
+        onBringDefectToFocus: noop,
+        hasChain,
+      }),
+    )
+  const chainHtml = renderCompare(true)
+  assert.ok(chainHtml.includes('data-testid="cmp-bring-all"'))
+  assert.ok(chainHtml.includes('data-testid="cmp-bring-focus-all"'))
+  assert.ok(chainHtml.includes('data-testid="cmp-bring-focus-0"'))
+  assert.ok(chainHtml.includes(translateZh('evalBringAll')))
+  assert.ok(chainHtml.includes(translateZh('evalBringFocusOne')))
+  const emptyHtml = renderCompare(false)
+  assert.ok(emptyHtml.includes(translateZh('evalBringFocusAll')))
+  assert.ok(emptyHtml.includes(translateZh('evalBringFocusOne')))
+  assert.ok(!emptyHtml.includes('data-testid="cmp-bring-focus-all"'))
+  assert.ok(!emptyHtml.includes(translateZh('evalBringAll')))
+})
+
 test('对比实测面板：提示词含变量时渲染折叠变量输入区并预填默认值/当前值', () => {
   const models = [{ provider: 'p', providerName: 'P', model: 'main', name: 'Main Model' }]
   const emptyStats = { durationMs: 0, ttftMs: null, usage: null }
@@ -1955,6 +2063,61 @@ test('E2E: 生成版本后 Tab 1「发起评估」可点击并切换到 Tab 2 �
     await evaluateButton.click()
     await page.waitForSelector('[data-testid="eval-pane"]')
     assert.equal(await page.locator('[data-testid="tab-evaluate"]').getAttribute('aria-selected'), 'true')
+  } finally {
+    await page.close()
+  }
+})
+
+test('E2E: 空链时对比缺陷默认带入聚焦说明，展开折叠区并提示，不写入迭代输入框', async () => {
+  const { browser, origin } = await ensureE2eEnv()
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  page.setDefaultTimeout(4000)
+  try {
+    await page.goto(`${origin}/?scenario=normal`)
+    await page.locator('#po-input').fill('帮我写周报')
+    await page.locator('[data-testid="tab-evaluate"]').click()
+    await page.locator('[data-testid="eval-run"]').click()
+    await page.waitForSelector('[data-testid="eval-compare-defects"]')
+    const bringAll = page.locator('[data-testid="eval-bring-all"]')
+    assert.ok((await bringAll.textContent())?.includes('带入聚焦说明'))
+    assert.equal(await page.locator('[data-testid="eval-bring-focus-all"]').count(), 0)
+    await bringAll.click()
+    await page.waitForSelector('.po-toast.po-show')
+    assert.ok((await page.locator('.po-toast.po-show').textContent())?.includes('已带入聚焦说明'))
+    assert.equal(await page.locator('[data-testid="tab-optimize"]').getAttribute('aria-selected'), 'true')
+    const focusDetails = page.locator('details.po-fold:has(textarea[aria-label="聚焦说明（可选）"])')
+    assert.equal(await focusDetails.getAttribute('open'), '')
+    assert.equal(
+      await page.locator('textarea[aria-label="聚焦说明（可选）"]').inputValue(),
+      '缺陷甲：结论缺依据\n缺陷乙：未给下一步',
+    )
+  } finally {
+    await page.close()
+  }
+})
+
+test('E2E: 有版本链时对比缺陷默认带入定向迭代，并可选择带入聚焦说明', async () => {
+  const { browser, origin } = await ensureE2eEnv()
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  page.setDefaultTimeout(4000)
+  try {
+    await page.goto(`${origin}/?scenario=normal`)
+    await page.locator('#po-input').fill('帮我写周报')
+    await page.getByRole('button', { name: /开始优化/ }).click()
+    await page.waitForSelector('.po-verline')
+    await page.locator('[data-testid="tab-evaluate"]').click()
+    await page.locator('[data-testid="eval-run"]').click()
+    await page.waitForSelector('[data-testid="eval-compare-defects"]')
+    assert.equal(await page.locator('[data-testid="eval-bring-focus-all"]').count(), 1)
+    assert.equal(await page.locator('[data-testid="eval-bring-focus-0"]').count(), 1)
+    await page.locator('[data-testid="eval-bring-defect-0"]').click()
+    assert.equal(await page.locator('[data-testid="tab-optimize"]').getAttribute('aria-selected'), 'true')
+    assert.equal(await page.locator('.po-iterinput').inputValue(), '缺陷甲：结论缺依据')
+    await page.locator('[data-testid="tab-evaluate"]').click()
+    await page.locator('[data-testid="eval-bring-focus-1"]').click()
+    await page.waitForSelector('.po-toast.po-show')
+    assert.ok((await page.locator('.po-toast.po-show').textContent())?.includes('已带入聚焦说明'))
+    assert.equal(await page.locator('textarea[aria-label="聚焦说明（可选）"]').inputValue(), '缺陷乙：未给下一步')
   } finally {
     await page.close()
   }

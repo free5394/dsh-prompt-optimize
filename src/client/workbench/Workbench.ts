@@ -124,6 +124,7 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
 
   const [page, setPage] = useState<WorkbenchPage>('workbench')
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [focusReveal, setFocusReveal] = useState(0)
 
   const templates = templatesForMode(state.mode)
   const iterationTemplates = iterationTemplatesForMode(state.mode)
@@ -207,6 +208,16 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
   const bringDefectToIteration = (text: string): void => {
     dispatch({ type: 'setIterationFeedback', feedback: text })
     evaluation.setTab('optimize')
+  }
+  const bringDefectToFocus = (text: string): void => {
+    dispatch({ type: 'setFocusBrief', focusBrief: text })
+    setFocusReveal((count) => count + 1)
+    evaluation.setTab('optimize')
+    notify(t('toastFocusBriefBring'))
+  }
+  const bringDefect = (text: string): void => {
+    if (state.chain) bringDefectToIteration(text)
+    else bringDefectToFocus(text)
   }
   const currentVersion = activeVersion(state)
   const constraintMissing =
@@ -411,6 +422,7 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                     dispatch({ type: 'setVariable', name, value })
                   },
                   onFocusBriefChange: (focusBrief) => dispatch({ type: 'setFocusBrief', focusBrief }),
+                  focusReveal,
                   onPaste: () => {
                     void pasteFromClipboard().then((status) => {
                       if (status === 'unavailable') {
@@ -505,7 +517,9 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                     rewriting,
                     onApplyPatches: applyPatches,
                     onRewrite: startRewrite,
-                    onBringDefect: bringDefectToIteration,
+                    onBringDefect: bringDefect,
+                    onBringDefectToFocus: bringDefectToFocus,
+                    hasChain: state.chain !== null,
                     constraintMissing,
                   }),
                   comparePane: h(ComparePane, {
@@ -541,7 +555,9 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                     onSend: () => {
                       void evaluation.sendCompare()
                     },
-                    onBringDefect: bringDefectToIteration,
+                    onBringDefect: bringDefect,
+                    onBringDefectToFocus: bringDefectToFocus,
+                    hasChain: state.chain !== null,
                   }),
                 }),
               ),

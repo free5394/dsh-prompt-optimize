@@ -64,6 +64,10 @@ export type EvaluationPaneProps = {
   onRewrite: (context: RewriteEvaluationContext) => void
   /** 对比实测缺陷一键带入迭代反馈（compare 报告不提供评估重写入口）。 */
   onBringDefect?: (text: string) => void
+  /** 有版本链时附加的「带入聚焦说明」动作。 */
+  onBringDefectToFocus?: (text: string) => void
+  /** 是否存在版本链：决定缺陷默认回流到定向迭代还是聚焦说明。 */
+  hasChain?: boolean
   /** 当前版本相对原提示词丢失的硬约束，拼入评估重写的静态检查证据。 */
   constraintMissing?: readonly ConstraintItem[]
 }
@@ -166,6 +170,8 @@ export function EvaluationPane({
   onApplyPatches,
   onRewrite,
   onBringDefect,
+  onBringDefectToFocus,
+  hasChain = true,
   constraintMissing = [],
 }: EvaluationPaneProps): ReactNode {
   const [elapsedMs, setElapsedMs] = useState(0)
@@ -599,8 +605,18 @@ export function EvaluationPane({
               testId: 'eval-bring-all',
               disabled: atCap || busy,
               onClick: () => onBringDefect(advice.join('\n')),
-              children: t('evalBringAll'),
+              children: t(hasChain ? 'evalBringAll' : 'evalBringFocusAll'),
             }),
+            hasChain && onBringDefectToFocus
+              ? Button({
+                  variant: 'soft',
+                  size: 'xs',
+                  testId: 'eval-bring-focus-all',
+                  disabled: busy,
+                  onClick: () => onBringDefectToFocus(advice.join('\n')),
+                  children: t('evalBringFocusAll'),
+                })
+              : null,
           ),
           h(
             'ul',
@@ -616,8 +632,18 @@ export function EvaluationPane({
                   testId: `eval-bring-defect-${index}`,
                   disabled: atCap || busy,
                   onClick: () => onBringDefect(defect),
-                  children: t('evalBringOne'),
+                  children: t(hasChain ? 'evalBringOne' : 'evalBringFocusOne'),
                 }),
+                hasChain && onBringDefectToFocus
+                  ? Button({
+                      variant: 'ghost',
+                      size: 'xs',
+                      testId: `eval-bring-focus-${index}`,
+                      disabled: busy,
+                      onClick: () => onBringDefectToFocus(defect),
+                      children: t('evalBringFocusOne'),
+                    })
+                  : null,
               ),
             ),
           ),

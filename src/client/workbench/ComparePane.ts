@@ -36,6 +36,10 @@ export type ComparePaneProps = {
   onStop: () => void
   onSend: () => void
   onBringDefect: (text: string) => void
+  /** 有版本链时附加的「带入聚焦说明」动作。 */
+  onBringDefectToFocus?: (text: string) => void
+  /** 是否存在版本链：决定缺陷默认回流到定向迭代还是聚焦说明。 */
+  hasChain?: boolean
 }
 
 function modelKey(provider: string, model: string): string {
@@ -359,8 +363,17 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
             testId: 'cmp-bring-all',
             disabled: props.chainAtCap,
             onClick: () => props.onBringDefect(defects.join('\n')),
-            children: t('evalBringAll'),
+            children: t(props.hasChain === false ? 'evalBringFocusAll' : 'evalBringAll'),
           }),
+          props.hasChain !== false && props.onBringDefectToFocus
+            ? Button({
+                variant: 'soft',
+                size: 'xs',
+                testId: 'cmp-bring-focus-all',
+                onClick: () => props.onBringDefectToFocus?.(defects.join('\n')),
+                children: t('evalBringFocusAll'),
+              })
+            : null,
         ),
         h(
           'ul',
@@ -376,8 +389,17 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
                 testId: `cmp-bring-defect-${index}`,
                 disabled: props.chainAtCap,
                 onClick: () => props.onBringDefect(defect),
-                children: t('evalBringOne'),
+                children: t(props.hasChain === false ? 'evalBringFocusOne' : 'evalBringOne'),
               }),
+              props.hasChain !== false && props.onBringDefectToFocus
+                ? Button({
+                    variant: 'ghost',
+                    size: 'xs',
+                    testId: `cmp-bring-focus-${index}`,
+                    onClick: () => props.onBringDefectToFocus?.(defect),
+                    children: t('evalBringFocusOne'),
+                  })
+                : null,
             ),
           ),
         ),
