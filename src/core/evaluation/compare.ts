@@ -11,7 +11,7 @@ import {
   type EvaluationLevel,
 } from '../../shared/evaluation.ts'
 import { constraintDiff } from '../static/constraint-diff.ts'
-import { runStaticPrecheck, type StaticCheckResult } from '../static/precheck.ts'
+import { precheckLines, runStaticPrecheck } from '../static/precheck.ts'
 
 /** 对比实测输入：两份提示词 + 同一测试输入 + 各自实测输出。 */
 export type CompareEvidenceInput = {
@@ -53,16 +53,6 @@ export function computeLengthInflation(originalPrompt: string, currentPrompt: st
     ratio <= 1.5 ? 0 : ratio <= 2.5 ? Math.round((ratio - 1.5) * 10) : Math.min(20, 10 + Math.round((ratio - 2.5) * 10))
   const note = `ratio ${ratio.toFixed(2)} · ${currentChars}/${originalChars} chars · penalty ${penalty}`
   return { originalChars, currentChars, ratio, penalty, note }
-}
-
-function precheckLines(result: StaticCheckResult): string[] {
-  return result.issues.map((issue) => {
-    if (!issue.detail) return issue.code
-    const entries = Object.entries(issue.detail)
-      .map(([key, value]) => `${key}=${String(value)}`)
-      .join(',')
-    return `${issue.code}(${entries})`
-  })
 }
 
 /** 汇总 Layer 1 静态检查：两份提示词的预检问题与硬约束差分丢失项，以及确定性膨胀比。 */

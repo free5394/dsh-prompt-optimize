@@ -501,6 +501,7 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                     onApplyPatches: applyPatches,
                     onRewrite: startRewrite,
                     onBringDefect: bringDefectToIteration,
+                    constraintMissing,
                   }),
                   comparePane: h(ComparePane, {
                     t,

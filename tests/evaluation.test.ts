@@ -21,10 +21,12 @@ import {
 import { resolveEvaluationTarget, resolveEvaluationTargetForRecord } from '../src/core/evaluation/target.ts'
 import { constraintDiff, extractConstraints } from '../src/core/static/constraint-diff.ts'
 import {
+  constraintMissingLines,
   detectInjectionRisks,
   extractPromptVariables,
   hasUnclosedFence,
   hasUnclosedPlaceholder,
+  precheckLines,
   runStaticPrecheck,
 } from '../src/core/static/precheck.ts'
 import { createWorkbenchState } from '../src/core/state/workbench.ts'
@@ -496,6 +498,24 @@ test('Layer 1 静态预检：空输入、长度超限、未闭合围栏/占位�
     clearShortList.issues.some((issue) => issue.code === 'structure_weak'),
     false,
   )
+})
+
+test('静态检查摘要：precheckLines 展开对象详情，constraintMissingLines 输出可读丢失约束，不含 [object Object]', () => {
+  const precheck = runStaticPrecheck('请把 {{audience}} 的需求写成 {{format}}。', {
+    boundVariables: ['audience'],
+  })
+  const lines = precheckLines(precheck)
+  const unboundLine = lines.find((line) => line.includes('unbound_variable'))
+  assert.ok(unboundLine)
+  assert.ok(unboundLine?.includes('format'))
+  assert.ok(lines.every((line) => !line.includes('[object Object]')))
+  const missing = constraintDiff('请为 {{audience}} 输出 JSON，不超过 200 字。', '请为 {{audience}} 写个通知。').missing
+  const constraintLines = constraintMissingLines(missing)
+  assert.ok(constraintLines.some((line) => line.startsWith('constraint_missing:') && line.includes('JSON')))
+  const combined = [...lines, ...constraintLines].join('\n')
+  assert.ok(combined.includes('format'))
+  assert.ok(combined.includes('JSON'))
+  assert.ok(!combined.includes('[object Object]'))
 })
 
 test('Layer 1 约束差分：丢失变量、格式、长度限制与显性禁止项均被检出，保留项不误报', () => {

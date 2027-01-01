@@ -41,6 +41,22 @@ export type StaticPrecheckOptions = {
   boundVariables?: readonly string[]
 }
 
+/** 把预检问题压成纯文本摘要行（带严重级与详情键值），供对比证据与评估重写复用。 */
+export function precheckLines(result: StaticCheckResult): string[] {
+  return result.issues.map((issue) => {
+    if (!issue.detail) return `${issue.severity}: ${issue.code}`
+    const entries = Object.entries(issue.detail)
+      .map(([key, value]) => `${key}=${String(value)}`)
+      .join(', ')
+    return `${issue.severity}: ${issue.code} (${entries})`
+  })
+}
+
+/** 把硬约束差分丢失项压成纯文本摘要行，作为评估重写的静态检查证据。 */
+export function constraintMissingLines(items: readonly { kind: string; text: string }[]): string[] {
+  return items.map((item) => `constraint_missing: ${item.kind} — ${item.text}`)
+}
+
 export const DEFAULT_PRECHECK_MAX_CHARS = 20000
 
 export const VARIABLE_PATTERN = /\{\{\s*([a-zA-Z_][A-Za-z0-9_.-]*)\s*\}\}/g

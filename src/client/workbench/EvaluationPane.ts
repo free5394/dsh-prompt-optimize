@@ -14,6 +14,8 @@ import { diffTextByLines } from '../../core/diff/text-diff.ts'
 import { buildDiagnosticSummary, EVALUATION_DIMENSIONS } from '../../core/evaluation/meta.ts'
 import type { ResolvedEvaluationTarget } from '../../core/evaluation/target.ts'
 import type { StaticCheckResult } from '../../core/static/precheck.ts'
+import { constraintMissingLines, precheckLines } from '../../core/static/precheck.ts'
+import type { ConstraintItem } from '../../core/static/constraint-diff.ts'
 import { copyText } from '../api.ts'
 import type { MessageKey, Translate } from '../locales.ts'
 import { Badge, Banner, Button, Collapsible, SegmentedControl } from '../primitives/index.ts'
@@ -62,6 +64,8 @@ export type EvaluationPaneProps = {
   onRewrite: (context: RewriteEvaluationContext) => void
   /** 对比实测缺陷一键带入迭代反馈（compare 报告不提供评估重写入口）。 */
   onBringDefect?: (text: string) => void
+  /** 当前版本相对原提示词丢失的硬约束，拼入评估重写的静态检查证据。 */
+  constraintMissing?: readonly ConstraintItem[]
 }
 
 const SKIP_REASON_KEYS: Record<PatchSkipReason, MessageKey> = {
@@ -75,11 +79,6 @@ type PatchSelection = { evalId: string | null; ids: string[]; previewOpen: boole
 
 function patchReasonLabel(t: Translate, reason: PatchSkipReason): string {
   return t(SKIP_REASON_KEYS[reason])
-}
-
-/** 把静态预检结果压成纯文本问题摘要，作为重写模板的证据输入。 */
-function staticCheckLines(precheck: StaticCheckResult): string[] {
-  return precheck.issues.map((issue) => `${issue.severity}: ${issue.code}${issue.detail ? ` — ${issue.detail}` : ''}`)
 }
 
 function modelKey(provider: string, model: string): string {
@@ -167,6 +166,7 @@ export function EvaluationPane({
   onApplyPatches,
   onRewrite,
   onBringDefect,
+  constraintMissing = [],
 }: EvaluationPaneProps): ReactNode {
   const [elapsedMs, setElapsedMs] = useState(0)
   const [selection, setSelection] = useState<PatchSelection>({ evalId: null, ids: [], previewOpen: false })
@@ -676,7 +676,7 @@ export function EvaluationPane({
           score,
           dimensions: dimensions.map((dim) => ({ id: dim.id, level: dim.level ?? null, rationale: dim.rationale })),
           advice,
-          staticChecks: staticCheckLines(precheck),
+          staticChecks: [...precheckLines(precheck), ...constraintMissingLines(constraintMissing)],
         })
       }
       if (patchPlan.length > 0) {
