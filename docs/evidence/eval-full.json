@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-01T01:18:46.649Z",
+  "generatedAt": "2027-01-01T02:54:11.112Z",
   "script": "scripts/capture-eval.mjs",
   "command": "pnpm capture:eval",
-  "commit": "bdc48e8f855c19c9fd69897fab072a631dcd900dc17eca11c8f218a1ef528d35",
-  "tree": "df380b2e16a733b61772a9945d1011338a88f2e810a102f87d37e80390b33faf",
+  "commit": "867e1c0838f0be4327cf8b9f76b123716ce2c7c31cecce22140a83a02e30b61f",
+  "tree": "b4f170b668ebedbc976ddb0f994582cd4e7ed464b8abfe78acfc518d83dd8253",
   "worktreeDirty": false,
   "hostVersion": "0.3.0-rc.5",
   "runtime": "Web（独立临时 DSH_HOME + 打包产物 + 本地 mock OpenAI 兼容端点）",
@@ -31,7 +31,7 @@
     {
       "name": "precheck-light-390.png",
       "width": 390,
-      "height": 1221,
+      "height": 1233,
       "dark": false,
       "fullPage": true,
       "horizontalOverflow": false
@@ -39,7 +39,7 @@
     {
       "name": "precheck-dark-390.png",
       "width": 390,
-      "height": 1221,
+      "height": 1233,
       "dark": true,
       "fullPage": true,
       "horizontalOverflow": false
@@ -86,6 +86,94 @@
     },
     {
       "name": "eval-degraded-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "compare-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "compare-dark-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": true,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "compare-light-390.png",
+      "width": 390,
+      "height": 1653,
+      "dark": false,
+      "fullPage": true,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "compare-dark-390.png",
+      "width": 390,
+      "height": 1653,
+      "dark": true,
+      "fullPage": true,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "compare-override-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "compare-partial-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "compare-partial-dark-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": true,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "compare-partial-light-390.png",
+      "width": 390,
+      "height": 1698,
+      "dark": false,
+      "fullPage": true,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "compare-partial-dark-390.png",
+      "width": 390,
+      "height": 1698,
+      "dark": true,
+      "fullPage": true,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "compare-strict-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "compare-verdict-1280.png",
       "width": 1280,
       "height": 900,
       "dark": false,
