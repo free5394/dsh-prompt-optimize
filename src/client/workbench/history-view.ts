@@ -69,16 +69,20 @@ export function formatHistoryTime(timestamp: number, now: number, options?: { in
   return `${date.getFullYear()}-${day} ${time}`
 }
 
-/** 版本来源徽标类别：模型生成 / 迭代 / 复制新链。 */
-export function historySourceKind(version: VersionNode): 'model' | 'iter' | 'copy' {
+/** 版本来源徽标类别：模型生成 / 迭代 / 复制新链 / 补丁 / 评估重写。 */
+export function historySourceKind(version: VersionNode): 'model' | 'iter' | 'copy' | 'patch' | 'rewrite' {
   if (version.source === 'iterate') return 'iter'
   if (version.source === 'copy') return 'copy'
+  if (version.source === 'patch') return 'patch'
+  if (version.source === 'rewrite') return 'rewrite'
   return 'model'
 }
 
 export function historySourceLabel(version: VersionNode, t: Translate): string {
   if (version.source === 'iterate') return t('histSrcIter')
   if (version.source === 'copy') return t('histSrcCopy', { n: version.copiedFrom?.version ?? '?' })
+  if (version.source === 'patch') return t('histSrcPatch')
+  if (version.source === 'rewrite') return t('histSrcRewrite')
   return t('histSrcModel')
 }
 

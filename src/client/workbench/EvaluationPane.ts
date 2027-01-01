@@ -1,16 +1,20 @@
 import { createElement as h, useEffect, useState, type ChangeEvent, type ReactNode } from 'react'
-import type { CatalogModel } from '../../shared/contract.ts'
+import { MAX_CHAIN_VERSIONS, type CatalogModel } from '../../shared/contract.ts'
 import {
   EVALUATION_TEMPLATE_IDS,
   type EvaluationDimensionRecord,
   type EvaluationMode,
   type EvaluationRecord,
+  type PatchSuggestion,
+  type RewriteEvaluationContext,
 } from '../../shared/evaluation.ts'
+import { applyPatchPlan, type PatchSkipReason } from '../../core/patch/apply.ts'
+import { diffTextByLines } from '../../core/diff/text-diff.ts'
 import { buildDiagnosticSummary, EVALUATION_DIMENSIONS } from '../../core/evaluation/meta.ts'
 import type { ResolvedEvaluationTarget } from '../../core/evaluation/target.ts'
 import type { StaticCheckResult } from '../../core/static/precheck.ts'
 import { copyText } from '../api.ts'
-import type { Translate } from '../locales.ts'
+import type { MessageKey, Translate } from '../locales.ts'
 import { Badge, Banner, Button, Collapsible, SegmentedControl } from '../primitives/index.ts'
 import { PrecheckRow } from './PrecheckRow.ts'
 import type { JudgePreference } from './useEvaluation.ts'
@@ -38,6 +42,37 @@ export type EvaluationPaneProps = {
   onRun: () => void
   onStop: () => void
   onNotify: (message: string) => void
+  /** 评估对象（当前生效文本）与对应版本 id；用于补丁精确锚定、预览与新建版本。 */
+  targetText: string
+  targetVersionId: string | null
+  /** 若现在追加新版本，它的版本序号（无链时为 2）。 */
+  nextVersionNumber: number
+  /** 版本链是否已达上限（补丁与重写都不可再新建版本）。 */
+  atCap: boolean
+  /** 只读快照下不可新建版本。 */
+  readonly: boolean
+  /** 评估驱动重写是否正在运行。 */
+  rewriting: boolean
+  onApplyPatches: (versionId: string | null, text: string, patchIds: string[]) => void
+  onRewrite: (context: RewriteEvaluationContext) => void
+}
+
+const SKIP_REASON_KEYS: Record<PatchSkipReason, MessageKey> = {
+  oldTextNotFound: 'patchSkipOldTextNotFound',
+  occurrenceOutOfRange: 'patchSkipOccurrenceOutOfRange',
+  noChange: 'patchSkipNoChange',
+  duplicateId: 'patchSkipDuplicateId',
+}
+
+type PatchSelection = { evalId: string | null; ids: string[]; previewOpen: boolean }
+
+function patchReasonLabel(t: Translate, reason: PatchSkipReason): string {
+  return t(SKIP_REASON_KEYS[reason])
+}
+
+/** 把静态预检结果压成纯文本问题摘要，作为重写模板的证据输入。 */
+function staticCheckLines(precheck: StaticCheckResult): string[] {
+  return precheck.issues.map((issue) => `${issue.severity}: ${issue.code}${issue.detail ? ` — ${issue.detail}` : ''}`)
 }
 
 function modelKey(provider: string, model: string): string {
@@ -113,8 +148,17 @@ export function EvaluationPane({
   onRun,
   onStop,
   onNotify,
+  targetText,
+  targetVersionId,
+  nextVersionNumber,
+  atCap,
+  readonly,
+  rewriting,
+  onApplyPatches,
+  onRewrite,
 }: EvaluationPaneProps): ReactNode {
   const [elapsedMs, setElapsedMs] = useState(0)
+  const [selection, setSelection] = useState<PatchSelection>({ evalId: null, ids: [], previewOpen: false })
 
   useEffect(() => {
     if (!evaluating) {
@@ -134,6 +178,18 @@ export function EvaluationPane({
   const score = typeof evaluation?.score === 'number' ? evaluation.score : null
   const dimensions = evaluation?.dimensions ?? []
   const advice = evaluation?.advice ?? []
+  const patchPlan: PatchSuggestion[] = evaluation?.patchPlan ?? []
+  const evaluationId = evaluation?.id ?? null
+  // 评估记录切换时重置补丁勾选（默认全选）与预览开关，避免沿用上一份报告的勾选状态。
+  const currentSelection: PatchSelection =
+    selection.evalId === evaluationId
+      ? selection
+      : { evalId: evaluationId, ids: patchPlan.map((patch) => patch.id), previewOpen: false }
+  const updateSelection = (patch: Partial<PatchSelection>): void => {
+    setSelection({ ...currentSelection, ...patch })
+  }
+  const selectedPatchIds = currentSelection.ids.filter((id) => patchPlan.some((patch) => patch.id === id))
+  const busy = evaluating || rewriting || readonly
   const dimMap = new Map<string, EvaluationDimensionRecord>(dimensions.map((dim) => [dim.id, dim]))
   const judgeName = judgeDisplay(evaluation?.judge, mainSelection, t('evalFollowMain'))
   const selectedModelKey =
@@ -498,6 +554,195 @@ export function EvaluationPane({
           : h('p', { className: 'po-adviceempty' }, t('evalAdviceEmpty')),
       ),
     )
+
+    if (degraded) {
+      children.push(
+        h(
+          'p',
+          { key: 'patch-partial', className: 'po-setnote', 'data-testid': 'eval-patch-partial' },
+          t('evalPartialNote'),
+        ),
+      )
+    } else {
+      const selectedIds = selectedPatchIds
+      const result = applyPatchPlan(targetText, patchPlan, selectedIds)
+      const targetRef = refLabel(t, target, null, null)
+      const previewCaption = atCap
+        ? t('evalPatchPreviewCapLimit', { from: targetRef })
+        : t('evalPatchPreviewCap', { from: targetRef, target: nextVersionNumber })
+      const togglePatch = (id: string, checked: boolean): void => {
+        updateSelection({
+          ids: checked ? [...selectedIds, id] : selectedIds.filter((item) => item !== id),
+        })
+      }
+      const handleApply = (): void => {
+        if (selectedIds.length === 0 || atCap || busy) return
+        const applied = applyPatchPlan(targetText, patchPlan, selectedIds)
+        if (!applied.changed) {
+          onNotify(t('evalPatchAllSkipped'))
+          return
+        }
+        const titles = new Map(patchPlan.map((patch) => [patch.id, patch.title]))
+        const skippedDetail = applied.skipped
+          .map(
+            (outcome) =>
+              `${titles.get(outcome.id) ?? outcome.id}（${patchReasonLabel(t, outcome.reason ?? 'oldTextNotFound')}）`,
+          )
+          .join('、')
+        const summary = t('evalPatchApplied', {
+          applied: applied.applied.length,
+          skipped: applied.skipped.length,
+        })
+        onNotify(skippedDetail ? `${summary}（${skippedDetail}）` : summary)
+        onApplyPatches(
+          targetVersionId,
+          applied.text,
+          applied.applied.map((outcome) => outcome.id),
+        )
+      }
+      const handleRewrite = (): void => {
+        if (atCap || busy) return
+        onRewrite({
+          evaluationId: evaluation.id,
+          mode: recordMode,
+          score,
+          dimensions: dimensions.map((dim) => ({ id: dim.id, level: dim.level ?? null, rationale: dim.rationale })),
+          advice,
+          staticChecks: staticCheckLines(precheck),
+        })
+      }
+      if (patchPlan.length > 0) {
+        const preview = !currentSelection.previewOpen
+          ? null
+          : h(
+              'div',
+              {
+                key: 'patch-preview',
+                className: 'po-pppreview',
+                'data-testid': 'eval-patch-preview-panel',
+              },
+              selectedIds.length === 0
+                ? h('div', { className: 'po-diffempty' }, t('evalPatchPreviewEmpty'))
+                : [
+                    h('div', { key: 'cap', className: 'po-ppcap' }, previewCaption),
+                    h(
+                      'div',
+                      { key: 'lines', className: 'po-difflines' },
+                      diffTextByLines(targetText, result.text).map((line, index) =>
+                        h(
+                          'div',
+                          { key: index, className: `po-diffline po-diff-${line.type}` },
+                          h(
+                            'span',
+                            { className: 'po-diffsign' },
+                            line.type === 'add' ? '+' : line.type === 'del' ? '−' : ' ',
+                          ),
+                          h(
+                            'span',
+                            { className: 'po-difftext' },
+                            line.segments.map((segment, segIndex) =>
+                              segment.type === 'same'
+                                ? segment.text
+                                : h(
+                                    'mark',
+                                    {
+                                      key: segIndex,
+                                      className: segment.type === 'add' ? 'po-diffmark-add' : 'po-diffmark-del',
+                                    },
+                                    segment.text,
+                                  ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+            )
+        children.push(
+          h(
+            'div',
+            { key: 'patch-plan', className: 'po-pp', 'data-testid': 'eval-patch-plan' },
+            h(
+              'div',
+              { className: 'po-pphead' },
+              h('span', null, t('evalPatchHead', { count: patchPlan.length })),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'po-linkbtn po-push',
+                  'data-testid': 'eval-patch-preview',
+                  'aria-expanded': currentSelection.previewOpen,
+                  onClick: () => updateSelection({ previewOpen: !currentSelection.previewOpen }),
+                },
+                currentSelection.previewOpen ? t('evalPatchPreviewHide') : t('evalPatchPreviewShow'),
+              ),
+            ),
+            patchPlan.map((patch) =>
+              h(
+                'label',
+                { key: patch.id, className: 'po-ppitem', 'data-testid': `eval-patch-item-${patch.id}` },
+                h('input', {
+                  type: 'checkbox',
+                  'data-testid': `eval-patch-${patch.id}`,
+                  checked: selectedIds.includes(patch.id),
+                  onChange: (event: ChangeEvent<HTMLInputElement>) =>
+                    togglePatch(patch.id, event.currentTarget.checked),
+                }),
+                h(
+                  'span',
+                  { className: 'po-pptext' },
+                  h('strong', null, patch.title),
+                  patch.description ? h('p', null, patch.description) : null,
+                ),
+              ),
+            ),
+            preview,
+            h(
+              'div',
+              { className: 'po-ppfoot' },
+              h(
+                Button,
+                {
+                  variant: 'primary',
+                  onClick: handleApply,
+                  disabled: selectedIds.length === 0 || atCap || busy,
+                  testId: 'eval-patch-apply',
+                },
+                t('evalPatchApply'),
+              ),
+              h(
+                'span',
+                { className: 'po-dim' },
+                atCap
+                  ? t('evalPatchCap', { max: MAX_CHAIN_VERSIONS })
+                  : t('evalPatchSelected', {
+                      selected: selectedIds.length,
+                      total: patchPlan.length,
+                      target: nextVersionNumber,
+                    }),
+              ),
+            ),
+          ),
+        )
+      }
+      children.push(
+        h(
+          'div',
+          { key: 'rewrite-action', className: 'po-rewritebar' },
+          h(
+            Button,
+            {
+              variant: 'default',
+              onClick: handleRewrite,
+              disabled: atCap || busy,
+              testId: 'eval-rewrite',
+            },
+            t('evalRewriteBtn'),
+          ),
+        ),
+      )
+    }
 
     if (degraded && evaluation.rawOutput) {
       children.push(

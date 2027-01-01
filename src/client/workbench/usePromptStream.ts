@@ -3,9 +3,11 @@ import {
   CONFIG_DEFAULTS,
   ERROR_CODES,
   isValidIterationFeedback,
+  REWRITE_TEMPLATE_ID,
   type CatalogResponse,
   type PromptMode,
   type PromptStreamRequest,
+  type RewriteEvaluationContext,
 } from '../../shared/contract.ts'
 import { resolveDefaultTemplateId } from '../../shared/template-meta.ts'
 import {
@@ -77,6 +79,7 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
   const catalogAbortRef = useRef<AbortController | null>(null)
   const tRef = useRef(t)
   tRef.current = t
+  const lastRewriteContextRef = useRef<RewriteEvaluationContext | null>(null)
   const [historySaveError, setHistorySaveError] = useState<string | null>(null)
 
   const enqueueSave = useCallback(
@@ -326,7 +329,48 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
       startIteration(activeVersion(state)?.id ?? state.streamingBaseVersionId ?? undefined)
       return
     }
+    if (state.streamingKind === 'rewrite' && lastRewriteContextRef.current) {
+      startRewrite(lastRewriteContextRef.current)
+      return
+    }
     startOptimization()
+  }
+
+  /** 评估驱动定向重写：以当前生效文本为 input，携带评估结论上下文流式生成 rewrite 版本。 */
+  const startRewrite = (rewriteContext: RewriteEvaluationContext): void => {
+    if (isRunning(state) || state.readonlySnapshot) return
+    const chain = state.chain
+    const base = activeVersion(state) ?? findVersion(chain, state.streamingBaseVersionId ?? '')
+    if (chain) {
+      if (isChainAtCap(state)) return
+    } else if (state.input.trim().length === 0) {
+      return
+    }
+    // 查看「原文」时以原始提示词为底稿，重写结果作为新版本追加到链尾。
+    const baseText = chain ? (base ? effectiveContent(base) : chain.originalPrompt) : state.input
+    flushPendingSave()
+    lastRewriteContextRef.current = rewriteContext
+    const request = buildStreamRequest(effectiveState, language, {
+      mode: chain?.mode ?? state.mode,
+      templateId: REWRITE_TEMPLATE_ID,
+      input: baseText,
+      rewriteContext,
+    })
+    runRequest(request, {
+      type: 'start',
+      kind: 'rewrite',
+      now: Date.now(),
+      chainId: newChainId(),
+      baseVersionId: base?.id,
+    })
+  }
+
+  /** 把评估补丁应用结果追加为 patch 来源的不可变新版本。 */
+  const applyPatches = (versionId: string | null, text: string, patchIds: string[]): void => {
+    if (isRunning(state) || state.readonlySnapshot) return
+    if (text.trim().length === 0 || patchIds.length === 0) return
+    flushPendingSave()
+    dispatch({ type: 'applyPatches', versionId, text, patchIds, chainId: newChainId(), now: Date.now() })
   }
 
   /** 以指定版本的生效文本作为新链 v1 复制一条新链。 */
@@ -458,6 +502,8 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
     modelIndex,
     startOptimization,
     startIteration,
+    startRewrite,
+    applyPatches,
     retryLastRun,
     copyChainFromVersion,
     stopOptimization,
