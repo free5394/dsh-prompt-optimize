@@ -190,7 +190,26 @@ export async function stop(child) {
   await Promise.race([new Promise((resolveExit) => child.once('exit', resolveExit)), sleep(3000)])
 }
 
-export async function waitForValue(read, accept, label, timeout = 30000) {
+/** 生成页面诊断表达式：失败表达式、关键选择器命中数与页面状态摘要。 */
+export function domDiagnostics(selectors = [], expression = '') {
+  return `(() => {
+    const text = (el) => (el?.textContent ?? '').replace(/\\s+/g, ' ').trim().slice(0, 120)
+    const active = document.activeElement
+    const counts = {}
+    for (const selector of ${JSON.stringify(selectors)}) counts[selector] = document.querySelectorAll(selector).length
+    return {
+      expression: ${JSON.stringify(expression)},
+      url: location.pathname + location.search,
+      active: active
+        ? { tag: active.tagName, testid: active.getAttribute('data-testid'), text: text(active) }
+        : null,
+      counts,
+      body: document.body.innerText.replace(/\\s+/g, ' ').slice(0, 300),
+    }
+  })()`
+}
+
+export async function waitForValue(read, accept, label, timeout = 30000, diagnose) {
   const deadline = Date.now() + timeout
   let value
   while (Date.now() < deadline) {
@@ -198,7 +217,18 @@ export async function waitForValue(read, accept, label, timeout = 30000) {
     if (accept(value)) return value
     await sleep(200)
   }
-  throw new Error(`等待超时：${label}；最后状态 ${redact(JSON.stringify(value)).slice(0, 500)}`)
+  let detail = ''
+  if (typeof diagnose === 'function') {
+    try {
+      const diagnosis = await diagnose(value)
+      if (diagnosis !== undefined && diagnosis !== null && diagnosis !== '') {
+        detail = `；诊断 ${redact(typeof diagnosis === 'string' ? diagnosis : JSON.stringify(diagnosis)).slice(0, 1500)}`
+      }
+    } catch (error) {
+      detail = `；诊断失败 ${redact(error instanceof Error ? error.message : String(error)).slice(0, 300)}`
+    }
+  }
+  throw new Error(`等待超时：${label}；最后状态 ${redact(JSON.stringify(value)).slice(0, 500)}${detail}`)
 }
 
 export class Cdp {

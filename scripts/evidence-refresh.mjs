@@ -16,10 +16,11 @@ export const EVIDENCE_REFRESH_STEPS = [
   'capture:host:chain',
   'capture:eval',
   'capture:patch-rewrite',
+  'verify:evidence',
 ]
 
 export const EVIDENCE_REFRESH_NEXT_STEP =
-  '证据已刷新：先把 docs/evidence/ 的变更单独提交（git add docs/evidence && git commit -m "chore(evidence): 刷新证据"），再运行 pnpm check 完成全量门禁。'
+  '证据已刷新并通过 verify:evidence 检查：先把 docs/evidence/ 的变更单独提交（git add docs/evidence && git commit -m "chore(evidence): 刷新证据"），再运行 pnpm check 完成全量门禁。'
 
 function runRefresh() {
   const gitState = readGitState(root, { ignore: ['docs/evidence'] })

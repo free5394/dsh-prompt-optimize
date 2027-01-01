@@ -6,6 +6,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { HIT_KIND_FIELDS } from '../../scripts/check-agpl.mjs'
+import { screenshotManifestErrors } from '../../scripts/lib/screenshot-manifest.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
@@ -17,10 +18,10 @@ const HOST_RUN_REPORTS = new Set([
   'host-mount-web.json',
   'transport-web.json',
 ])
-const HOST_SCREENSHOT_SPECS: Record<string, { label: string; expected: number }> = {
-  'host-full-chain.json': { label: '全链路', expected: 10 },
-  'eval-full.json': { label: '评估', expected: 21 },
-  'patch-rewrite-full.json': { label: '补丁与重写', expected: 6 },
+const HOST_SCREENSHOT_LABELS: Record<string, string> = {
+  'host-full-chain.json': '全链路',
+  'eval-full.json': '评估',
+  'patch-rewrite-full.json': '补丁与重写',
 }
 
 type JsonObject = Record<string, unknown>
@@ -148,11 +149,11 @@ export async function checkEvidence(repository: string, { useGit = true } = {}):
     }
 
     const screenshots = report.screenshots
-    const screenshotSpec = HOST_SCREENSHOT_SPECS[file]
-    if (screenshotSpec) {
-      const { label, expected } = screenshotSpec
-      if (!Array.isArray(screenshots) || screenshots.length !== expected) {
-        errors.push(`${relative}: 必须引用 ${expected} 张${label}截图`)
+    const screenshotLabel = HOST_SCREENSHOT_LABELS[file]
+    if (screenshotLabel) {
+      const manifestErrors = screenshotManifestErrors(file, Array.isArray(screenshots) ? screenshots : [])
+      for (const error of manifestErrors) {
+        errors.push(`${relative}: ${screenshotLabel}截图清单不一致（${error}）`)
       }
       if (report.consoleErrorCount !== 0) errors.push(`${relative}: consoleErrorCount 必须为 0`)
       if (!Array.isArray(report.consoleErrors) || report.consoleErrors.length !== 0) {
@@ -269,6 +270,25 @@ test('证据门禁：缺截图、缺脚本、出现控制台错误或缺 AGPL �
     assert.ok(
       polluted.some((error) => error.includes('worktreeDirty 必须为 false') && error.includes('pnpm evidence:refresh')),
       polluted.join('\n'),
+    )
+
+    const evalPath = path.join(directory, 'docs', 'evidence', 'eval-full.json')
+    const evalReport = JSON.parse(await readFile(evalPath, 'utf8')) as JsonObject
+    const evalShots = Array.isArray(evalReport.screenshots) ? evalReport.screenshots : []
+    await writeFile(
+      evalPath,
+      `${JSON.stringify(
+        { ...evalReport, screenshots: evalShots.filter((shot) => asObject(shot)?.name !== 'compare-verdict-1280.png') },
+        null,
+        2,
+      )}\n`,
+    )
+    const missingShotEntry = await checkEvidence(directory, { useGit: false })
+    assert.ok(
+      missingShotEntry.some(
+        (error) => error.includes('评估截图清单不一致') && error.includes('缺少截图：compare-verdict-1280.png'),
+      ),
+      missingShotEntry.join('\n'),
     )
 
     const agplPath = path.join(directory, 'docs', 'evidence', 'agpl-dedup.json')

@@ -14,7 +14,8 @@ import {
   mockProviderPatch,
   startMockOpenAi,
 } from './lib/capture-mock.mjs'
-import { redact, sleep, waitForValue, withIsolatedHost } from './lib/host-session.mjs'
+import { domDiagnostics, redact, sleep, waitForValue as waitValue, withIsolatedHost } from './lib/host-session.mjs'
+import { assertScreenshotManifest } from './lib/screenshot-manifest.mjs'
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const outDir = join(repository, 'docs', 'evidence')
@@ -22,6 +23,15 @@ const evidencePath = join(outDir, 'eval-full.json')
 
 const mockState = { mode: 'complete', compareCalls: 0, compareFail: false }
 const scriptErrors = []
+const DIAGNOSTIC_SELECTORS = [
+  '[data-testid="model-trigger"]',
+  '[data-testid="model-menu"]',
+  '[data-testid="model-row-models"]',
+  '[data-testid="model-item"]',
+  '.po-modeltrigger',
+  '.po-modelmenu',
+  '.po-modelitem',
+]
 
 const COMPARE_IDS = [
   'goalAchievementRobustness',
@@ -98,27 +108,31 @@ try {
       configureProfile: mockProfileConfigurator(providerPatch),
     },
     async (session) => {
+      const waitForValue = (read, accept, label, timeout = 30000) =>
+        waitValue(read, accept, label, timeout, () =>
+          session.evaluate(domDiagnostics(DIAGNOSTIC_SELECTORS, String(read).slice(0, 400))),
+        )
       await openWorkbench(session)
       const { capture: captureShot } = await createCapture({ session, outDir, screenshots })
 
       // 将主模型切到 Mock Judge，保证双栏实测（默认共模）也能走本地 mock 端点。
-      await session.evaluate(`document.querySelector('.po-modeltrigger').click()`)
+      await session.evaluate(`document.querySelector('[data-testid="model-trigger"]').click()`)
       await waitForValue(
-        () => session.evaluate(`Boolean(document.querySelector('.po-modelmenu .po-modelrow'))`),
+        () => session.evaluate(`Boolean(document.querySelector('[data-testid="model-menu"]'))`),
         Boolean,
         '模型菜单展开',
       )
-      await session.evaluate(`document.querySelector('.po-modelmenu .po-modelrow').click()`)
+      await session.evaluate(`document.querySelector('[data-testid="model-row-models"]').click()`)
       await waitForValue(
         () =>
           session.evaluate(
-            `Boolean([...document.querySelectorAll('.po-modelmenu .po-modelitem')].find(e => e.textContent.includes('Mock Judge')))`,
+            `Boolean(document.querySelector('[data-testid="model-item"][data-model-key="mock:mock-judge"]'))`,
           ),
         Boolean,
         '模型列表出现 Mock Judge',
       )
       await session.evaluate(
-        `[...document.querySelectorAll('.po-modelmenu .po-modelitem')].find(e => e.textContent.includes('Mock Judge')).click()`,
+        `document.querySelector('[data-testid="model-item"][data-model-key="mock:mock-judge"]').click()`,
       )
       await sleep(300)
 
@@ -153,7 +167,7 @@ try {
         const modelValue = await session.evaluate(`(() => {
         const select = document.querySelector('[data-testid="eval-judge-model"]')
         if (!select) throw new Error('未找到模型下拉')
-        const option = [...select.options].find((item) => item.textContent.includes('Mock Judge'))
+        const option = [...select.options].find((item) => item.value.includes('mock-judge'))
         if (!option) throw new Error('模型列表无 Mock Judge：' + [...select.options].map((item) => item.textContent).join('|'))
         return option.value
       })()`)
@@ -303,6 +317,7 @@ try {
         await sleep(300)
         await captureShot('compare-verdict-1280.png', { width: 1280, height: 900, dark: false, fullPage: false })
 
+        assertScreenshotManifest('eval-full.json', screenshots)
         const report = await writeReport()
         if (report.consoleErrorCount > 0 || report.horizontalOverflow390.length > 0 || scriptErrors.length > 0) {
           exitCode = 1
