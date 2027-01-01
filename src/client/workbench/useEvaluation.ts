@@ -185,6 +185,21 @@ export function pickLatestForChain(records: readonly EvaluationRecord[], chainId
   return latest
 }
 
+/** 对比评估前置校验：四段输入任一为空白都视为未就绪。 */
+export function isCompareInputIncomplete(
+  compareInput:
+    | { originalPrompt: string; originalOutput: string; currentOutput: string; testInput: string }
+    | undefined,
+): boolean {
+  return (
+    !compareInput ||
+    compareInput.originalPrompt.trim().length === 0 ||
+    compareInput.testInput.trim().length === 0 ||
+    compareInput.originalOutput.trim().length === 0 ||
+    compareInput.currentOutput.trim().length === 0
+  )
+}
+
 export type ComparePhase = 'idle' | 'running' | 'done' | 'error' | 'stopped'
 
 export type CompareSidePhase = 'idle' | 'running' | 'done' | 'error' | 'stopped'
@@ -604,13 +619,7 @@ export function useEvaluation({
         lastCompareInputRef.current = compareInput
         setHasCompareInput(true)
       }
-      if (
-        mode === 'compare' &&
-        (!compareInput ||
-          compareInput.testInput.trim().length === 0 ||
-          compareInput.originalOutput.trim().length === 0 ||
-          compareInput.currentOutput.trim().length === 0)
-      ) {
+      if (mode === 'compare' && isCompareInputIncomplete(compareInput)) {
         setEvalError(tRef.current('evalErrorNeedCompare'))
         return
       }

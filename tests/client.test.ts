@@ -13,7 +13,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { apply, PromptStudioIcon, PromptStudioPage, shellStyles, StudioErrorBoundary } from '../src/client/index.ts'
 import { createTranslate, en, NS, zh, type Translate } from '../src/client/locales.ts'
 import { Switch } from '../src/client/primitives/index.ts'
-import { EvaluationPane } from '../src/client/workbench/EvaluationPane.ts'
+import { EvaluationPane, togglePatchSelection } from '../src/client/workbench/EvaluationPane.ts'
 import { ComparePane } from '../src/client/workbench/ComparePane.ts'
 import { InputPane } from '../src/client/workbench/InputPane.ts'
 import { IterationBar } from '../src/client/workbench/IterationBar.ts'
@@ -22,6 +22,7 @@ import {
   applyCompareEvent,
   emptyCompareState,
   finalizeCompareState,
+  isCompareInputIncomplete,
   mergeCompareVariables,
   pickLatestForChain,
   readComparePreference,
@@ -2150,6 +2151,34 @@ test('二轮评审回归：CSS 折列顺序、超限禁用、档位尾注、TTFT
   const cmpBringOne = compareHtml.match(/<button[^>]*data-testid="cmp-bring-defect-0"[^>]*>/)?.[0] ?? ''
   assert.ok(cmpBringOne.includes('po-linkbtn'))
   assert.ok(compareHtml.includes(' — '))
+
+})
+
+test('三轮评审修复：对比输入缺项拦截与补丁勾选函数式更新', () => {
+  const complete = {
+    originalPrompt: '原文',
+    testInput: '测试输入',
+    originalOutput: '原版输出',
+    currentOutput: '当前输出',
+  }
+  assert.equal(isCompareInputIncomplete(complete), false)
+  assert.equal(isCompareInputIncomplete({ ...complete, testInput: '  ' }), true)
+  assert.equal(isCompareInputIncomplete({ ...complete, currentOutput: '' }), true)
+  assert.equal(isCompareInputIncomplete({ ...complete, originalOutput: '\n' }), true)
+
+  const plan = ['p1', 'p2'].map((id) => ({
+    id,
+    title: id,
+    oldText: '旧',
+    newText: '新',
+    occurrence: 1,
+  }))
+  const initial = { evalId: 'eval-1', ids: ['p1', 'p2'], previewOpen: false }
+  const first = togglePatchSelection(initial, 'eval-1', plan, 'p1', false)
+  const second = togglePatchSelection(first, 'eval-1', plan, 'p2', false)
+  assert.deepEqual(second.ids, [])
+  const reset = togglePatchSelection({ evalId: null, ids: [], previewOpen: false }, 'eval-1', plan, 'p2', false)
+  assert.deepEqual(reset.ids, ['p1'])
 })
 
 test('历史评估恢复：pickLatestForChain 不再跳过 compare 记录', () => {

@@ -82,7 +82,25 @@ export type EvaluationPaneProps = {
   constraintMissing?: readonly ConstraintItem[]
 }
 
-type PatchSelection = { evalId: string | null; ids: string[]; previewOpen: boolean }
+export type PatchSelection = { evalId: string | null; ids: string[]; previewOpen: boolean }
+
+/** 以函数式方式切换单个补丁勾选：基线列表按上次记录的 evalId 判定，避免同帧连续切换互相覆盖。 */
+export function togglePatchSelection(
+  previous: PatchSelection,
+  evaluationId: string | null,
+  patchPlan: readonly PatchSuggestion[],
+  id: string,
+  checked: boolean,
+): PatchSelection {
+  const base: PatchSelection =
+    previous.evalId === evaluationId
+      ? previous
+      : { evalId: evaluationId, ids: patchPlan.map((patch) => patch.id), previewOpen: false }
+  return {
+    ...base,
+    ids: checked ? [...base.ids, id] : base.ids.filter((item) => item !== id),
+  }
+}
 
 function modelLabel(item: CatalogModel): string {
   return `${item.name} · ${item.providerName}`
@@ -202,6 +220,9 @@ export function EvaluationPane({
       : { evalId: evaluationId, ids: patchPlan.map((patch) => patch.id), previewOpen: false }
   const updateSelection = (patch: Partial<PatchSelection>): void => {
     setSelection({ ...currentSelection, ...patch })
+  }
+  const togglePatch = (id: string, checked: boolean): void => {
+    setSelection((previous) => togglePatchSelection(previous, evaluationId, patchPlan, id, checked))
   }
   const selectedPatchIds = currentSelection.ids.filter((id) => patchPlan.some((patch) => patch.id === id))
   // 内联 Diff 预览打开时按 Escape 收起；有更高层弹窗（role=dialog）时不抢占。
@@ -892,8 +913,7 @@ export function EvaluationPane({
             targetRefLabel: refLabel(t, target, null, null),
             nextVersionNumber,
             onTogglePreview: () => updateSelection({ previewOpen: !currentSelection.previewOpen }),
-            onTogglePatch: (id, checked) =>
-              updateSelection({ ids: checked ? [...selectedIds, id] : selectedIds.filter((item) => item !== id) }),
+            onTogglePatch: togglePatch,
             onApplyPatches,
             onNotify,
           }),
