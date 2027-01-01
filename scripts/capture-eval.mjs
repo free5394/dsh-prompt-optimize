@@ -340,6 +340,17 @@ try {
           Boolean,
           '右列选中第二模型',
         )
+        // 选中第二模型后重跑双栏实测，使右列输出来自 Mock Alt。
+        await session.evaluate(`document.querySelector('[data-testid="cmp-run"]').click()`)
+        await waitForValue(
+          () =>
+            session.evaluate(
+              `Boolean(document.querySelector('[data-testid="cmp-send"]') && !document.querySelector('[data-testid="cmp-send"]').disabled && document.querySelector('[data-testid="cmp-card-current"]')?.textContent?.includes('Mock Alt'))`,
+            ),
+          Boolean,
+          '右列第二模型实测输出',
+          15000,
+        )
         await sleep(300)
         await captureShot('compare-override-1280.png', { width: 1280, height: 900, dark: false, fullPage: false })
 
