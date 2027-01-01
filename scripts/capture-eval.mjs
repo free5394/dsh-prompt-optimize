@@ -325,6 +325,21 @@ try {
           Boolean,
           '右列模型覆写',
         )
+        await session.evaluate(`(() => {
+          const select = document.querySelector('[data-testid="cmp-right-model"]')
+          const option = Array.from(select.options).find((item) => item.textContent.includes('Mock Alt'))
+          if (!option) throw new Error('未找到 Mock Alt 右列模型选项')
+          select.value = option.value
+          select.dispatchEvent(new Event('change', { bubbles: true }))
+        })()`)
+        await waitForValue(
+          () =>
+            session.evaluate(
+              `document.querySelector('[data-testid="cmp-right-model"]')?.selectedOptions[0]?.textContent === 'Mock Alt'`,
+            ),
+          Boolean,
+          '右列选中第二模型',
+        )
         await sleep(300)
         await captureShot('compare-override-1280.png', { width: 1280, height: 900, dark: false, fullPage: false })
 
@@ -334,7 +349,7 @@ try {
         mockState.compareFail = true
         await session.evaluate(`document.querySelector('[data-testid="cmp-send"]').click()`)
         await waitForValue(
-          () => session.evaluate(`Boolean(document.querySelector('[data-testid="eval-degraded-banner"]'))`),
+          () => session.evaluate(`Boolean(document.querySelector('[data-testid="eval-partial-banner"]'))`),
           Boolean,
           '对比评估 partial 横幅',
           15000,
@@ -348,11 +363,11 @@ try {
         // 重试失败项恢复完整：严格档两次成对 + 一次汇总，产出五维报告与胜负结论。
         mockState.compareCalls = 0
         mockState.compareFail = false
-        await session.evaluate(`document.querySelector('[data-testid="eval-degraded-retry"]').click()`)
+        await session.evaluate(`document.querySelector('[data-testid="eval-partial-retry"]').click()`)
         await waitForValue(
           () =>
             session.evaluate(
-              `Boolean(document.querySelector('[data-testid="eval-scorecard"]')) && !document.querySelector('[data-testid="eval-degraded-banner"]')`,
+              `Boolean(document.querySelector('[data-testid="eval-scorecard"]')) && !document.querySelector('[data-testid="eval-partial-banner"]') && !document.querySelector('[data-testid="eval-degraded-banner"]')`,
             ),
           Boolean,
           '对比评估恢复完整',

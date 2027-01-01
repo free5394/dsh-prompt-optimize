@@ -7,8 +7,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const outdir = path.join(root, 'dist')
 const manifest = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
 // 双层评估引擎与评估面板进入双端产物后，预算从 256 KiB 调整为 384 KiB；
-// 对比实测/对比评估（Tab 3 面板、双档模板与 i18n）进入后调整为 400 KiB；仍为双端合计硬上限。
-const limit = 400 * 1024
+// 对比实测/对比评估（Tab 3 面板、双档模板与 i18n）进入后调整为 400 KiB；
+// 审查修复新增对比结论条、评估过期/降级提示、历史评估摘要与共享补丁计划后调整为 420 KiB；仍为双端合计硬上限。
+const limit = 420 * 1024
 
 const productionDependencies = Object.keys(manifest.dependencies ?? {})
 if (productionDependencies.length > 0) {
