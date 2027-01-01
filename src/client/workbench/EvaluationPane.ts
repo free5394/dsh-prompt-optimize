@@ -207,6 +207,19 @@ export function EvaluationPane({
     setSelection({ ...currentSelection, ...patch })
   }
   const selectedPatchIds = currentSelection.ids.filter((id) => patchPlan.some((patch) => patch.id === id))
+  // 内联 Diff 预览打开时按 Escape 收起；有更高层弹窗（role=dialog）时不抢占。
+  useEffect(() => {
+    if (!currentSelection.previewOpen) return
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (document.querySelector('[role="dialog"]')) return
+      setSelection((previous) =>
+        previous.evalId === evaluationId && previous.previewOpen ? { ...previous, previewOpen: false } : previous,
+      )
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [currentSelection.previewOpen, evaluationId])
   const busy = evaluating || rewriting || readonly
   const dimMap = new Map<string, EvaluationDimensionRecord>(dimensions.map((dim) => [dim.id, dim]))
   const judgeName = judgeDisplay(evaluation?.judge, mainSelection, t('evalFollowMain'))
@@ -250,6 +263,98 @@ export function EvaluationPane({
       language,
     })
     void copyText(text).then((ok) => onNotify(ok ? t('evalDiagCopied') : t('copyFailed')))
+  }
+
+  if (readonly) {
+    if (!evaluation) {
+      return h(
+        'div',
+        { className: 'po-pane po-evalpane', 'data-testid': 'eval-pane' },
+        h(
+          'div',
+          { className: 'po-evalempty', 'data-testid': 'eval-readonly-empty' },
+          h('p', { className: 'po-evalemptytitle' }, t('histEvalEmptyTitle')),
+          h('p', { className: 'po-evalemptysub' }, t('histEvalEmptySub')),
+        ),
+      )
+    }
+    const ringStyle =
+      score !== null
+        ? {
+            background: `conic-gradient(var(--dsw-alias-state-success-primary) 0 ${score}%, var(--dsw-alias-border-l2) ${score}% 100%)`,
+          }
+        : undefined
+    return h(
+      'div',
+      { className: 'po-pane po-evalpane', 'data-testid': 'eval-pane' },
+      h(
+        'div',
+        { className: 'po-scorecard', 'data-testid': 'eval-readonly-summary' },
+        h(
+          'div',
+          { className: score === null ? 'po-score-ring po-is-partial' : 'po-score-ring', style: ringStyle },
+          h('span', null, score === null ? '—' : score, h('small', null, '/100')),
+        ),
+        h(
+          'div',
+          null,
+          h(
+            'div',
+            { className: 'po-scorelabel' },
+            score === null ? t('evalScoreLabelUnavailable') : t('evalScoreLabel'),
+          ),
+          h(
+            'div',
+            { className: 'po-scorestatus' },
+            h(
+              Badge,
+              { tone: score === null ? 'warn' : 'ok' },
+              t(score === null ? 'evalBadgeDegraded' : 'evalBadgeComplete'),
+            ),
+            ' ',
+            h(Badge, { tone: 'ghost' }, judgeName),
+          ),
+          h(
+            'div',
+            { className: 'po-scoremeta' },
+            t('evalScoreMeta', {
+              template:
+                recordMode === 'prompt-only'
+                  ? t('evalModePromptOnly')
+                  : recordMode === 'compare'
+                    ? t('evalCompareResultTitle')
+                    : t('evalModeResult'),
+              duration: ((evaluation.durationMs ?? 0) / 1000).toFixed(2),
+            }),
+          ),
+        ),
+      ),
+      h(
+        'div',
+        { className: 'po-panefoot', 'data-testid': 'eval-footer' },
+        h(
+          'span',
+          null,
+          t('evalFootLeft', {
+            template:
+              recordMode === 'prompt-only'
+                ? t('evalModePromptOnly')
+                : recordMode === 'compare'
+                  ? t('evalCompareResultTitle')
+                  : t('evalModeResult'),
+            judge: judgeName,
+          }),
+        ),
+        h(
+          'span',
+          null,
+          t('evalFootRight', {
+            ref: refLabel(t, target, evaluation, evaluationTarget),
+            time: formatTime(evaluation.createdAt),
+          }),
+        ),
+      ),
+    )
   }
 
   const children: ReactNode[] = []
@@ -315,7 +420,15 @@ export function EvaluationPane({
               value: level,
               options: [
                 { value: 'standard' as const, label: t('evalLevelStandard') },
-                { value: 'strict' as const, label: t('evalLevelStrict') },
+                {
+                  value: 'strict' as const,
+                  label: h(
+                    'span',
+                    null,
+                    t('evalLevelStrict'),
+                    level === 'strict' ? h('span', { className: 'po-mult' }, t('evalLevelMult')) : null,
+                  ),
+                },
               ],
               onChange: (value: string) => onLevelChange(value as EvaluationLevel),
               testId: 'eval-level',
@@ -373,7 +486,7 @@ export function EvaluationPane({
           : h(
               Button,
               {
-                variant: 'primary',
+                variant: evaluation ? 'default' : 'primary',
                 onClick: onRun,
                 disabled: target.text.trim().length === 0,
                 testId: 'eval-run',
@@ -598,10 +711,18 @@ export function EvaluationPane({
                 recommendation,
               })
             : t('evalVerdictTailStd', { confidence, recommendation })
+        const verdictClass =
+          verdict.winner === 'current' &&
+          verdict.conflictSignals.length === 0 &&
+          verdict.stopRecommendation !== 'review'
+            ? 'po-verdict po-verdict-ok'
+            : verdict.conflictSignals.length > 0 || verdict.stopRecommendation === 'review'
+              ? 'po-verdict po-verdict-warn'
+              : 'po-verdict'
         compareBlocks.push(
           h(
             'div',
-            { key: 'verdict', className: 'po-verdict', 'data-testid': 'eval-compare-verdict' },
+            { key: 'verdict', className: verdictClass, 'data-testid': 'eval-compare-verdict' },
             h('strong', null, t(('evalVerdict-' + verdict.winner) as Parameters<Translate>[0])),
             h('span', null, tail),
             h('p', { className: 'po-verdictsummary' }, verdict.summary),
@@ -857,17 +978,19 @@ export function EvaluationPane({
           return
         }
         const titles = new Map(patchPlan.map((patch) => [patch.id, patch.title]))
+        const open = language === 'zh' ? '（' : ' ('
+        const close = language === 'zh' ? '）' : ')'
         const skippedDetail = applied.skipped
           .map(
             (outcome) =>
-              `${titles.get(outcome.id) ?? outcome.id}（${patchReasonLabel(t, outcome.reason ?? 'oldTextNotFound')}）`,
+              `${titles.get(outcome.id) ?? outcome.id}${open}${patchReasonLabel(t, outcome.reason ?? 'oldTextNotFound')}${close}`,
           )
-          .join('、')
+          .join(language === 'zh' ? '、' : ', ')
         const summary = t('evalPatchApplied', {
           applied: applied.applied.length,
           skipped: applied.skipped.length,
         })
-        onNotify(skippedDetail ? `${summary}（${skippedDetail}）` : summary)
+        onNotify(skippedDetail ? `${summary}${open}${skippedDetail}${close}` : summary)
         onApplyPatches(
           targetVersionId,
           applied.text,
@@ -1052,15 +1175,24 @@ export function EvaluationPane({
       )
     }
 
-    const footLeft = t('evalFootLeft', {
-      template:
-        recordMode === 'prompt-only'
-          ? t('evalModePromptOnly')
-          : recordMode === 'compare'
-            ? t('evalCompareResultTitle')
-            : t('evalModeResult'),
-      judge: judgeName,
-    })
+    const footMeta: string[] = []
+    if (typeof evaluation.durationMs === 'number') {
+      footMeta.push(t('durationValue', { seconds: (evaluation.durationMs / 1000).toFixed(1) }))
+    }
+    if (evaluation.usage && typeof evaluation.usage.totalTokens === 'number') {
+      footMeta.push(t('tokensValue', { count: evaluation.usage.totalTokens }))
+    }
+    if (evaluation.level === 'strict') footMeta.push(t('evalLevelMult'))
+    const footLeft =
+      t('evalFootLeft', {
+        template:
+          recordMode === 'prompt-only'
+            ? t('evalModePromptOnly')
+            : recordMode === 'compare'
+              ? t('evalCompareResultTitle')
+              : t('evalModeResult'),
+        judge: judgeName,
+      }) + (footMeta.length > 0 ? ` · ${footMeta.join(' · ')}` : '')
     const footRight = stale
       ? t('evalFootStale', {
           ref: refLabel(t, target, evaluation, evaluationTarget),
@@ -1071,6 +1203,9 @@ export function EvaluationPane({
           time: formatTime(evaluation.createdAt),
         })
     children.push(
+      h(PrecheckRow, { key: 'precheck', t, precheck, className: 'po-precheck-eval', testId: 'eval-precheck' }),
+    )
+    children.push(
       h(
         'div',
         { key: 'evalfoot', className: 'po-panefoot', 'data-testid': 'eval-footer' },
@@ -1078,11 +1213,11 @@ export function EvaluationPane({
         h('span', null, footRight),
       ),
     )
+  } else {
+    children.push(
+      h(PrecheckRow, { key: 'precheck', t, precheck, className: 'po-precheck-eval', testId: 'eval-precheck' }),
+    )
   }
-
-  children.push(
-    h(PrecheckRow, { key: 'precheck', t, precheck, className: 'po-precheck-eval', testId: 'eval-precheck' }),
-  )
 
   return h('div', { className: 'po-pane po-evalpane', 'data-testid': 'eval-pane' }, children)
 }

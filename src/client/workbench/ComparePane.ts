@@ -16,6 +16,8 @@ export type ComparePaneProps = {
   readonly: boolean
   chainAtCap: boolean
   nextVersionNumber: number
+  /** 当前查看的真实版本标签：有链时为当前节点 vN，无链时为「原文」。 */
+  currentRefLabel: string
   testInput: string
   onTestInputChange: (value: string) => void
   rightOverride: boolean
@@ -112,7 +114,7 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
         h('p', { className: 'po-evalemptysub' }, t('evalCompareEmptySub')),
       ),
     )
-    return h('div', { className: 'po-evalpane', 'data-testid': 'compare-pane' }, children)
+    return h('div', { className: 'po-pane po-evalpane', 'data-testid': 'compare-pane' }, children)
   }
 
   // 顶部控制条：测试模型、右列覆写、档位、说明。
@@ -193,11 +195,18 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
         testId: 'cmp-level',
         options: [
           { value: 'standard', label: t('evalLevelStandard') },
-          { value: 'strict', label: t('evalLevelStrict') },
+          {
+            value: 'strict',
+            label: h(
+              'span',
+              null,
+              t('evalLevelStrict'),
+              props.level === 'strict' ? h('span', { className: 'po-mult' }, t('evalLevelMult')) : null,
+            ),
+          },
         ],
         onChange: props.onLevelChange,
       }),
-      props.level === 'strict' ? h('span', { className: 'po-evalnote' }, t('evalLevelMult')) : null,
       h('span', { className: 'po-evalnote' }, t('evalCompareNote')),
     ),
   )
@@ -253,25 +262,21 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
   }
 
   // 双栏输出。
-  const card = (side: 'original' | 'current'): ReactNode =>
-    h(
+  const card = (side: 'original' | 'current'): ReactNode => {
+    const winner = verdict?.winner === side
+    const tag = side === 'original' ? t('evalCompareOrigTag') : props.currentRefLabel || t('versionOriginal')
+    return h(
       'article',
       {
         key: `cmp-card-${side}`,
-        className: side === 'current' ? 'po-cmpcard po-is-win' : 'po-cmpcard',
+        className: winner ? 'po-cmpcard po-is-win' : 'po-cmpcard',
         'data-testid': `cmp-card-${side}`,
       },
       h(
         'h3',
         { className: 'po-cmpcardhead' },
         side === 'original' ? t('evalCompareOrigTitle') : t('evalCompareCurTitle'),
-        h(
-          'span',
-          { className: 'po-cmptag' },
-          side === 'original'
-            ? t('evalCompareOrigTag')
-            : t('evalCompareCurTag', { version: `v${Math.max(1, props.nextVersionNumber - 1)}` }),
-        ),
+        h('span', { className: 'po-cmptag' }, winner ? `${tag} ✓` : tag),
       ),
       h(
         'p',
@@ -281,6 +286,7 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
           : h('span', { className: 'po-cmpplaceholder' }, t('evalCompareOutputIdle')),
       ),
     )
+  }
 
   children.push(
     h('div', { key: 'cmpgrid', className: 'po-cmpgrid', 'data-testid': 'cmp-grid' }, card('original'), card('current')),
@@ -306,7 +312,7 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
       h(
         Button,
         {
-          variant: 'soft',
+          variant: 'default',
           testId: 'cmp-send',
           disabled: running || !ran || !hasBothOutputs,
           onClick: props.onSend,
@@ -364,10 +370,16 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
             confidence: t(('evalConfidence-' + verdict.confidence) as Parameters<Translate>[0]),
             recommendation,
           })
+    const verdictClass =
+      verdict.winner === 'current' && verdict.conflictSignals.length === 0 && verdict.stopRecommendation !== 'review'
+        ? 'po-verdict po-verdict-ok'
+        : verdict.conflictSignals.length > 0 || verdict.stopRecommendation === 'review'
+          ? 'po-verdict po-verdict-warn'
+          : 'po-verdict'
     children.push(
       h(
         'div',
-        { key: 'cmp-verdict', className: 'po-verdict', 'data-testid': 'cmp-verdict' },
+        { key: 'cmp-verdict', className: verdictClass, 'data-testid': 'cmp-verdict' },
         h('strong', null, t(('evalVerdict-' + verdict.winner) as Parameters<Translate>[0])),
         h('span', null, tail),
         h('p', { className: 'po-verdictsummary' }, verdict.summary),
@@ -389,8 +401,9 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
           h(
             Button,
             {
-              variant: 'soft',
+              variant: 'ghost',
               size: 'xs',
+              className: 'po-linkbtn',
               testId: 'cmp-bring-all',
               disabled: props.chainAtCap,
               onClick: () => props.onBringDefect(defects.join('\n')),
@@ -401,8 +414,9 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
             ? h(
                 Button,
                 {
-                  variant: 'soft',
+                  variant: 'ghost',
                   size: 'xs',
+                  className: 'po-linkbtn',
                   testId: 'cmp-bring-focus-all',
                   onClick: () => props.onBringDefectToFocus?.(defects.join('\n')),
                 },
@@ -418,11 +432,13 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
               'li',
               { key: `defect-${index}` },
               defect,
+              ' — ',
               h(
                 Button,
                 {
                   variant: 'ghost',
                   size: 'xs',
+                  className: 'po-linkbtn',
                   testId: `cmp-bring-defect-${index}`,
                   disabled: props.chainAtCap,
                   onClick: () => props.onBringDefect(defect),
@@ -430,16 +446,20 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
                 t(props.hasChain === false ? 'evalBringFocusOne' : 'evalBringOne'),
               ),
               props.hasChain !== false && props.onBringDefectToFocus
-                ? h(
-                    Button,
-                    {
-                      variant: 'ghost',
-                      size: 'xs',
-                      testId: `cmp-bring-focus-${index}`,
-                      onClick: () => props.onBringDefectToFocus?.(defect),
-                    },
-                    t('evalBringFocusOne'),
-                  )
+                ? [
+                    ' · ',
+                    h(
+                      Button,
+                      {
+                        variant: 'ghost',
+                        size: 'xs',
+                        className: 'po-linkbtn',
+                        testId: `cmp-bring-focus-${index}`,
+                        onClick: () => props.onBringDefectToFocus?.(defect),
+                      },
+                      t('evalBringFocusOne'),
+                    ),
+                  ]
                 : null,
             ),
           ),
@@ -449,12 +469,12 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
   }
 
   // 页脚：并排展示两侧耗时与 Token，严格档旁注 3× Judge，覆写时标出右列模型。
-  const testModelLabel = testModelKey
-    ? (models.find((model) => modelKey(model.provider, model.model) === testModelKey)?.name ??
-      props.testSelection.model)
-    : null
-  const leftModelLabel = testModelLabel ?? t('evalSameModel')
-  const rightModel = props.rightOverride && props.rightSelection.model ? props.rightSelection.model : leftModelLabel
+  const rightModel =
+    props.rightSelection.provider && props.rightSelection.model
+      ? (models.find(
+          (model) => model.provider === props.rightSelection.provider && model.model === props.rightSelection.model,
+        )?.name ?? props.rightSelection.model)
+      : t('evalSameModel')
   children.push(
     h(
       'div',
@@ -475,14 +495,14 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
         null,
         compare.stats.original.ttftMs !== null || compare.stats.current.ttftMs !== null
           ? t('evalTtft', {
-              left: ((compare.stats.original.ttftMs ?? 0) / 1000).toFixed(2),
-              right: ((compare.stats.current.ttftMs ?? 0) / 1000).toFixed(2),
+              left: compare.stats.original.ttftMs === null ? '—' : (compare.stats.original.ttftMs / 1000).toFixed(2),
+              right: compare.stats.current.ttftMs === null ? '—' : (compare.stats.current.ttftMs / 1000).toFixed(2),
             })
           : '',
       ),
-      h('span', null, t('evalRightModelPrefix') + rightModel),
+      props.rightOverride ? h('span', null, t('evalRightModelPrefix') + rightModel) : null,
     ),
   )
 
-  return h('div', { className: 'po-evalpane', 'data-testid': 'compare-pane' }, children)
+  return h('div', { className: 'po-pane po-evalpane', 'data-testid': 'compare-pane' }, children)
 }

@@ -2,7 +2,7 @@ import { createElement as h, type ReactNode } from 'react'
 
 export type SegmentedOption<T extends string> = {
   value: T
-  label: string
+  label: ReactNode
   testId?: string
 }
 

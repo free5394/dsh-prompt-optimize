@@ -538,6 +538,7 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                     readonly: state.readonlySnapshot,
                     chainAtCap: evaluationAtCap,
                     nextVersionNumber,
+                    currentRefLabel: currentVersion ? `v${currentVersion.version}` : t('versionOriginal'),
                     testInput: evaluation.compareTestInput,
                     onTestInputChange: evaluation.setCompareTestInput,
                     rightOverride: evaluation.rightOverride,
