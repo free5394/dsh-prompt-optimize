@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2027-01-01T01:12:38.912Z",
+  "script": "scripts/capture-patch-rewrite.mjs",
+  "command": "pnpm capture:patch-rewrite",
+  "commit": "41eca4c1486d6dd425192311eea1a6932b3c0c005f84567694fc3767efb823d2",
+  "tree": "2ca3a32ca8aaef574c3ff8d629e12a1c7c52293476097441fa94fe56b763351e",
+  "worktreeDirty": false,
+  "hostVersion": "0.3.0-rc.5",
+  "runtime": "Web（独立临时 DSH_HOME + 打包产物 + 本地 mock OpenAI 兼容端点）",
+  "modelBackend": "本地 mock SSE（OpenAI chat/completions；不发真实模型请求）",
+  "testedDesktop": false,
+  "desktopReason": "当前环境未安装 Desktop 宿主；只验证标准 Web profile。",
+  "checks": [
+    "补丁计划渲染 p1 标题",
+    "补丁计划渲染 p2 标题",
+    "Diff 预览显示 p1 替换后文本",
+    "子集勾选后计数显示 1 / 2（实际：−帮我写周报，说明本周进展与下周计划。+帮我写周报，说明本周进展与下周计划（含负责人与截止日期）。一键应用补丁 → 生成新版本勾选 1 / 2 · 将新建 v1）",
+    "评估报告提供定向重写入口",
+    "重写结果包含完整重写文本",
+    "版本链出现 v1 重写徽标",
+    "重写版 Diff 预览显示 p1 替换后文本",
+    "重写版勾选子集后计数显示 1 / 2",
+    "版本链出现带补丁徽标的 v2",
+    "v2 生效 p1 替换",
+    "未勾选的 p2 未生效",
+    "手工微调已写入当前版本生效文本",
+    "手工微调后预览不再展示 p1 替换",
+    "手工微调后预览仍可应用命中的 p2",
+    "未命中的 p1 未被模糊替换",
+    "生成带补丁徽标的 v3",
+    "部分跳过有明确提示（实际：已应用 1 条补丁，跳过 1 条（补充下周计划的负责人与截止日期（未找到锚点文本）））"
+  ],
+  "screenshots": [
+    {
+      "name": "patch-plan-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "patch-plan-dark-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": true,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "patch-preview-1280.png",
+      "width": 1280,
+      "height": 1206,
+      "dark": false,
+      "fullPage": true,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "rewrite-result-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "patch-applied-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "patch-skip-toast-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    }
+  ],
+  "horizontalOverflow390": [],
+  "consoleErrorCount": 0,
+  "consoleErrors": [],
+  "scriptErrors": []
+}
