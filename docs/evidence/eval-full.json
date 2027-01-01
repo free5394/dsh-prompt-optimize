@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-01T07:56:54.600Z",
+  "generatedAt": "2027-01-01T13:24:44.165Z",
   "script": "scripts/capture-eval.mjs",
   "command": "pnpm capture:eval",
-  "commit": "dab0be8c64c95ae0af6f2f99d6d12a5f4b5fa0b091ce115a94be2ee366d318bb",
-  "tree": "e09c4eb48c80c9db335d5daa474be1017fdb5d99e60bffa5c0ddb532d9501bd9",
+  "commit": "08f3bb5b081f3a053b7ac3391a2bade19fa9bedf21091bd81c5e592cde2acb65",
+  "tree": "28df8b093e00f87f0f5814e3290ae5c1b181f28f2423294b90691a182b72f5c4",
   "worktreeDirty": false,
   "hostVersion": "0.3.0-rc.5",
   "runtime": "Web（独立临时 DSH_HOME + 打包产物 + 本地 mock OpenAI 兼容端点）",
@@ -12,6 +12,14 @@
   "testedDesktop": false,
   "desktopReason": "当前环境未安装 Desktop 宿主；只验证标准 Web profile。",
   "screenshots": [
+    {
+      "name": "precheck-issues-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
     {
       "name": "eval-empty-1280.png",
       "width": 1280,
@@ -31,7 +39,7 @@
     {
       "name": "precheck-light-390.png",
       "width": 390,
-      "height": 1233,
+      "height": 1139,
       "dark": false,
       "fullPage": true,
       "horizontalOverflow": false
@@ -39,7 +47,7 @@
     {
       "name": "precheck-dark-390.png",
       "width": 390,
-      "height": 1233,
+      "height": 1139,
       "dark": true,
       "fullPage": true,
       "horizontalOverflow": false
@@ -63,7 +71,7 @@
     {
       "name": "eval-complete-light-390.png",
       "width": 390,
-      "height": 1641,
+      "height": 1566,
       "dark": false,
       "fullPage": true,
       "horizontalOverflow": false
@@ -71,9 +79,17 @@
     {
       "name": "eval-complete-dark-390.png",
       "width": 390,
-      "height": 1641,
+      "height": 1566,
       "dark": true,
       "fullPage": true,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "eval-stale-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
       "horizontalOverflow": false
     },
     {
@@ -87,9 +103,9 @@
     {
       "name": "eval-degraded-1280.png",
       "width": 1280,
-      "height": 900,
+      "height": 1243,
       "dark": false,
-      "fullPage": false,
+      "fullPage": true,
       "horizontalOverflow": false
     },
     {
@@ -111,7 +127,7 @@
     {
       "name": "compare-light-390.png",
       "width": 390,
-      "height": 1653,
+      "height": 1254,
       "dark": false,
       "fullPage": true,
       "horizontalOverflow": false
@@ -119,7 +135,7 @@
     {
       "name": "compare-dark-390.png",
       "width": 390,
-      "height": 1653,
+      "height": 1254,
       "dark": true,
       "fullPage": true,
       "horizontalOverflow": false
@@ -151,7 +167,7 @@
     {
       "name": "compare-partial-light-390.png",
       "width": 390,
-      "height": 1698,
+      "height": 2069,
       "dark": false,
       "fullPage": true,
       "horizontalOverflow": false
@@ -159,7 +175,7 @@
     {
       "name": "compare-partial-dark-390.png",
       "width": 390,
-      "height": 1698,
+      "height": 2069,
       "dark": true,
       "fullPage": true,
       "horizontalOverflow": false
