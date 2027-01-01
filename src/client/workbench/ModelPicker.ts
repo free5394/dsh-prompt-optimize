@@ -26,6 +26,8 @@ function menuItem(options: {
   label: ReactNode
   checked?: boolean
   disabled?: boolean
+  testId?: string
+  modelKey?: string
   onActivate: () => void
 }): ReactNode {
   return h(
@@ -35,6 +37,8 @@ function menuItem(options: {
       type: 'button',
       role: 'menuitemradio',
       'aria-checked': options.checked === true,
+      'data-testid': options.testId,
+      'data-model-key': options.modelKey,
       className: options.checked === true ? 'po-modelitem po-is-on' : 'po-modelitem',
       disabled: options.disabled === true,
       onClick: options.onActivate,
@@ -154,6 +158,7 @@ export function ModelPicker({
         {
           type: 'button',
           role: 'menuitem',
+          'data-testid': 'model-row-models',
           className: 'po-modelrow',
           onClick: () => setView('models'),
         },
@@ -167,6 +172,7 @@ export function ModelPicker({
             {
               type: 'button',
               role: 'menuitem',
+              'data-testid': 'model-row-efforts',
               className: 'po-modelrow',
               onClick: () => setView('efforts'),
             },
@@ -183,7 +189,13 @@ export function ModelPicker({
       { className: 'po-modelview', role: 'menu' },
       h(
         'button',
-        { type: 'button', role: 'menuitem', className: 'po-modelback', onClick: () => setView('root') },
+        {
+          type: 'button',
+          role: 'menuitem',
+          'data-testid': 'model-back',
+          className: 'po-modelback',
+          onClick: () => setView('root'),
+        },
         h('span', { 'aria-hidden': true }, '‹'),
         t('modelMenuBack'),
       ),
@@ -192,6 +204,8 @@ export function ModelPicker({
         : models.map((model) =>
             menuItem({
               key: `${model.provider}:${model.model}`,
+              testId: 'model-item',
+              modelKey: `${model.provider}:${model.model}`,
               label: h(
                 'span',
                 { className: 'po-modeloption' },
@@ -211,12 +225,20 @@ export function ModelPicker({
       { className: 'po-modelview', role: 'menu' },
       h(
         'button',
-        { type: 'button', role: 'menuitem', className: 'po-modelback', onClick: () => setView('root') },
+        {
+          type: 'button',
+          role: 'menuitem',
+          'data-testid': 'model-back',
+          className: 'po-modelback',
+          onClick: () => setView('root'),
+        },
         h('span', { 'aria-hidden': true }, '‹'),
         t('modelMenuBack'),
       ),
       menuItem({
         key: 'default',
+        testId: 'model-effort',
+        modelKey: 'default',
         label: t('modelMenuDefault'),
         checked: reasoningEffort === null,
         onActivate: () => chooseEffort(null),
@@ -224,6 +246,8 @@ export function ModelPicker({
       selected.reasoning.efforts.map((effort) =>
         menuItem({
           key: effort.id,
+          testId: 'model-effort',
+          modelKey: effort.id,
           label: h(
             Fragment,
             null,
@@ -245,6 +269,7 @@ export function ModelPicker({
       {
         ref: buttonRef,
         type: 'button',
+        'data-testid': 'model-trigger',
         className: 'po-modeltrigger',
         'aria-label': triggerLabel,
         'aria-haspopup': 'menu',
@@ -284,7 +309,12 @@ export function ModelPicker({
     open
       ? h(
           'div',
-          { className: 'po-modelmenu', ref: menuRef, onKeyDown: handleKeyDown },
+          {
+            className: 'po-modelmenu',
+            'data-testid': 'model-menu',
+            ref: menuRef,
+            onKeyDown: handleKeyDown,
+          },
           view === 'models' ? renderModels() : view === 'efforts' ? renderEfforts() : renderRoot(),
         )
       : null,
