@@ -28,14 +28,14 @@ export type ChainLimitBannerProps = {
 export function ChainLimitBanner({ t, copyLabel, onCopy }: ChainLimitBannerProps): ReactNode {
   return h(
     Banner,
-    { key: 'chainlimit', tone: 'info', role: 'status', className: 'po-chainlimit' },
+    { tone: 'info', role: 'status', className: 'po-chainlimit' },
     h(
       'span',
       { className: 'po-chainlimit-text' },
       h('strong', null, t('capTitle', { max: MAX_CHAIN_VERSIONS })),
       ` · ${t('capBody', { max: MAX_CHAIN_VERSIONS, next: MAX_CHAIN_VERSIONS + 1 })}`,
     ),
-    copyLabel && onCopy ? h(Button, { key: 'cap-copy', size: 'xs', onClick: onCopy }, copyLabel) : null,
+    copyLabel && onCopy ? h(Button, { size: 'xs', onClick: onCopy }, copyLabel) : null,
   )
 }
 

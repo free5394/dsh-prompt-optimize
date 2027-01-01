@@ -192,10 +192,9 @@ export function isCompareInputIncomplete(
 ): boolean {
   return (
     !compareInput ||
-    compareInput.originalPrompt.trim().length === 0 ||
-    compareInput.testInput.trim().length === 0 ||
-    compareInput.originalOutput.trim().length === 0 ||
-    compareInput.currentOutput.trim().length === 0
+    [compareInput.originalPrompt, compareInput.testInput, compareInput.originalOutput, compareInput.currentOutput].some(
+      (value) => !value.trim(),
+    )
   )
 }
 

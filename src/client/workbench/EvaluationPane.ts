@@ -241,6 +241,17 @@ export function EvaluationPane({
   const busy = evaluating || rewriting || readonly
   const dimMap = new Map<string, EvaluationDimensionRecord>(dimensions.map((dim) => [dim.id, dim]))
   const judgeName = judgeDisplay(evaluation?.judge, mainSelection, t('evalFollowMain'))
+  const compareLevelBadge =
+    recordMode === 'compare'
+      ? [
+          ' ',
+          h(
+            Badge,
+            { tone: 'ghost' },
+            (evaluation?.level ?? level) === 'strict' ? t('evalLevelMult') : t('evalJudgeStandard'),
+          ),
+        ]
+      : null
   const selectedModelKey =
     judge.provider && judge.model
       ? encodeModelKey(judge.provider, judge.model)
@@ -331,16 +342,7 @@ export function EvaluationPane({
             ),
             ' ',
             h(Badge, { tone: 'ghost' }, judgeName),
-            recordMode === 'compare'
-              ? [
-                  ' ',
-                  h(
-                    Badge,
-                    { tone: 'ghost', key: 'level-badge' },
-                    (evaluation.level ?? level) === 'strict' ? t('evalJudgeStrict') : t('evalJudgeStandard'),
-                  ),
-                ]
-              : null,
+            compareLevelBadge,
           ),
           h(
             'div',
@@ -699,16 +701,7 @@ export function EvaluationPane({
             ),
             ' ',
             h(Badge, { tone: 'ghost' }, judgeName),
-            recordMode === 'compare'
-              ? [
-                  ' ',
-                  h(
-                    Badge,
-                    { tone: 'ghost', key: 'level-badge' },
-                    (evaluation.level ?? level) === 'strict' ? t('evalJudgeStrict') : t('evalJudgeStandard'),
-                  ),
-                ]
-              : null,
+            compareLevelBadge,
           ),
           h(
             'div',

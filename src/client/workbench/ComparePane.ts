@@ -77,15 +77,16 @@ function sideLabel(stats: CompareRunState['stats']['original']): string {
   return `${seconds}s · ${tokens}`
 }
 
+const sideSelection = (provider: string, model: string, picked?: CatalogModel): CompareSideSelection => ({
+  provider,
+  model,
+  reasoningEffort: picked?.reasoning?.defaultEffort ?? null,
+})
+
 /** 勾选右列覆写且尚未选模型时，默认取右列可选模型的第一项。 */
 export function defaultRightSelection(rightOptions: readonly CatalogModel[]): CompareSideSelection | null {
   const first = rightOptions[0]
-  if (!first) return null
-  return {
-    provider: first.provider,
-    model: first.model,
-    reasoningEffort: first.reasoning?.defaultEffort ?? null,
-  }
+  return first ? sideSelection(first.provider, first.model, first) : null
 }
 
 function partialNotice(t: Translate, language: 'zh' | 'en', evaluation: EvaluationRecord | null): string | null {
@@ -166,11 +167,7 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
               props.onTestSelectionChange({})
             } else {
               const picked = models.find((item) => item.provider === decoded.provider && item.model === decoded.model)
-              props.onTestSelectionChange({
-                provider: decoded.provider,
-                model: decoded.model,
-                reasoningEffort: picked?.reasoning?.defaultEffort ?? null,
-              })
+              props.onTestSelectionChange(sideSelection(decoded.provider, decoded.model, picked))
             }
             // 左列切到与右列覆写相同的模型时清空右列，避免下拉显示「同主模型」但实际仍传旧模型。
             if (
@@ -201,10 +198,11 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
           onChange: (event: { target: { checked: boolean } }) => {
             const checked = event.target.checked
             props.onRightOverrideChange(checked)
-            if (checked && !(props.rightSelection.provider && props.rightSelection.model) && rightOptions[0]) {
-              const selection = defaultRightSelection(rightOptions)
-              if (selection) props.onRightSelectionChange(selection)
-            }
+            const first =
+              checked && !props.rightSelection.provider && !props.rightSelection.model
+                ? defaultRightSelection(rightOptions)
+                : null
+            if (first) props.onRightSelectionChange(first)
           },
         }),
         t('evalOverrideRight'),
@@ -227,11 +225,7 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
               return
             }
             const picked = models.find((item) => item.provider === decoded.provider && item.model === decoded.model)
-            props.onRightSelectionChange({
-              provider: decoded.provider,
-              model: decoded.model,
-              reasoningEffort: picked?.reasoning?.defaultEffort ?? null,
-            })
+            props.onRightSelectionChange(sideSelection(decoded.provider, decoded.model, picked))
           },
         },
         h('option', { value: '' }, t('evalSameModel')),
@@ -266,6 +260,7 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
   )
 
   // 同输入测试样本。
+  const judge = props.level === 'strict' ? t('evalLevelMult') : t('evalJudgeStandard')
   children.push(
     h(
       'div',
@@ -456,10 +451,10 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
         'span',
         null,
         ran
-          ? t(evaluation?.mode === 'compare' ? 'evalCmpFootRan' : 'evalCmpFootRanEstimate', {
+          ? t('evalCmpFootRan', {
               left: sideLabel(compare.stats.original),
               right: sideLabel(compare.stats.current),
-              judge: props.level === 'strict' ? t('evalJudgeStrict') : t('evalJudgeStandard'),
+              judge: (evaluation?.mode === 'compare' ? '' : `${t('evalEstimatePrefix')} `) + judge,
             })
           : t('evalCmpFootIdle'),
       ),
