@@ -175,11 +175,11 @@ export function mergeCompareVariables(
   return merged
 }
 
-function pickLatestForChain(records: readonly EvaluationRecord[], chainId: string): EvaluationRecord | null {
+/** 从历史评估记录中取该链最新一份报告（含 compare 报告）。 */
+export function pickLatestForChain(records: readonly EvaluationRecord[], chainId: string): EvaluationRecord | null {
   let latest: EvaluationRecord | null = null
   for (const record of records) {
     if (record.chainId !== chainId) continue
-    if (record.mode === 'compare') continue
     if (latest === null || record.createdAt >= latest.createdAt) latest = record
   }
   return latest
@@ -311,7 +311,11 @@ export function useEvaluation({
   waitForPendingSaves,
 }: UseEvaluationArgs) {
   const [tab, setTab] = useState<EvaluationTab>('optimize')
-  const [evalMode, setEvalMode] = useState<EvaluationMode>('prompt-only')
+  const [evalMode, setEvalModeState] = useState<'prompt-only' | 'result'>('prompt-only')
+  const setEvalMode = useCallback((mode: EvaluationMode): void => {
+    // Tab 2 的模式选择器只保留 prompt-only / result；compare 报告按记录自身 mode 区分。
+    if (mode === 'prompt-only' || mode === 'result') setEvalModeState(mode)
+  }, [])
   const [comparePreference, setComparePreferenceState] = useState<ComparePreference>(() => readComparePreference())
   const [judge, setJudgeState] = useState<JudgePreference>(() => readJudgePreference())
   const [testInput, setTestInput] = useState('')
@@ -565,7 +569,6 @@ export function useEvaluation({
       if (options?.switchTab) setTab('evaluate')
       if (abortRef.current) return
       const mode = options?.mode ?? evalModeRef.current
-      if (options?.mode && options.mode !== evalModeRef.current) setEvalMode(options.mode)
       const current = stateRef.current
       const resolved = resolveEvaluationTarget(current)
       setEvalError(null)
@@ -580,8 +583,7 @@ export function useEvaluation({
         return
       }
       const compareInput =
-        options?.compare ??
-        (mode === 'compare' && options?.retryEvaluationId ? (lastCompareInputRef.current ?? undefined) : undefined)
+        options?.compare ?? (mode === 'compare' ? (lastCompareInputRef.current ?? undefined) : undefined)
       if (compareInput) lastCompareInputRef.current = compareInput
       if (
         mode === 'compare' &&

@@ -22,6 +22,7 @@ import {
   emptyCompareState,
   finalizeCompareState,
   mergeCompareVariables,
+  pickLatestForChain,
   readComparePreference,
   resolveCompareSideSelections,
   writeComparePreference,
@@ -1483,6 +1484,88 @@ test('评估面板：compare 报告隐藏 eval-rewrite 并展示缺陷一键带�
   const resultHtml = renderPane('result')
   assert.ok(resultHtml.includes('data-testid="eval-rewrite"'))
   assert.ok(!resultHtml.includes('data-testid="eval-compare-defects"'))
+})
+
+test('评估面板：仅展示 compare 报告时显示档位控件，页脚与得分元信息标为对比评估', () => {
+  const precheck = {
+    ok: true,
+    issues: [],
+    structure: { ok: true, unclosedFence: false, unclosedPlaceholder: false },
+    variables: { used: [], bound: [], unbound: [] },
+    injectRisks: [],
+    chars: 0,
+    maxChars: 20000,
+    overLimit: false,
+  }
+  const target = { text: '', target: 'input' as const, refLabel: 'input' }
+  const renderPane = (mode: 'result' | 'compare'): string => {
+    const evaluation: EvaluationRecord = {
+      id: 'eval-1',
+      chainId: 'eval-1',
+      createdAt: 1000,
+      mode,
+      status: 'complete',
+      score: 80,
+      dimensions: [],
+      advice: [],
+      rawOutput: '',
+      judge: { provider: 'deepseek', model: 'chat' },
+    }
+    return renderToStaticMarkup(
+      React.createElement(EvaluationPane, {
+        t: translateZh,
+        language: 'zh',
+        evalMode: 'result',
+        onModeChange: noop,
+        level: 'standard',
+        onLevelChange: noop,
+        onRetryCompare: noop,
+        judge: { override: false, provider: '', model: '', reasoningEffort: null },
+        onJudgeChange: noop,
+        mainSelection: { provider: 'deepseek', model: 'chat', reasoningEffort: null },
+        models: [],
+        testInput: '',
+        onTestInputChange: noop,
+        modelOutput: '',
+        onModelOutputChange: noop,
+        evaluation,
+        evaluating: false,
+        error: null,
+        stale: false,
+        target,
+        evaluationTarget: target,
+        precheck,
+        onRun: noop,
+        onStop: noop,
+        onNotify: noop,
+        targetText: '',
+        targetVersionId: null,
+        nextVersionNumber: 2,
+        atCap: false,
+        readonly: false,
+        rewriting: false,
+        onApplyPatches: noop,
+        onRewrite: noop,
+      }),
+    )
+  }
+  const compareHtml = renderPane('compare')
+  assert.ok(compareHtml.includes('data-testid="eval-level"'))
+  assert.ok(compareHtml.includes('对比评估'))
+  assert.ok(compareHtml.includes('模板 对比评估 · 五维报告 · 裁判'))
+  const resultHtml = renderPane('result')
+  assert.ok(!resultHtml.includes('data-testid="eval-level"'))
+})
+
+test('历史评估恢复：pickLatestForChain 不再跳过 compare 记录', () => {
+  const records: EvaluationRecord[] = [
+    { id: 'e1', chainId: 'c1', createdAt: 1000, mode: 'result' },
+    { id: 'e2', chainId: 'c1', createdAt: 2000, mode: 'compare' },
+    { id: 'e3', chainId: 'c2', createdAt: 3000, mode: 'compare' },
+  ]
+  assert.equal(pickLatestForChain(records, 'c1')?.id, 'e2')
+  assert.equal(pickLatestForChain(records, 'c2')?.id, 'e3')
+  assert.equal(pickLatestForChain(records, 'missing'), null)
 })
 
 test('对比实测偏好：会话级持久化并恢复测试模型、右列覆写与档位', () => {

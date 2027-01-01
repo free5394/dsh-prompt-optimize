@@ -301,16 +301,18 @@ export function EvaluationPane({
         onChange: (value: string) => onModeChange(value as EvaluationMode),
         testId: 'eval-mode',
       }),
-      h(SegmentedControl, {
-        label: t('evalLevelAria'),
-        value: level,
-        options: [
-          { value: 'standard' as const, label: t('evalLevelStandard') },
-          { value: 'strict' as const, label: t('evalLevelStrict') },
-        ],
-        onChange: (value: string) => onLevelChange(value as EvaluationLevel),
-        testId: 'eval-level',
-      }),
+      recordMode === 'compare'
+        ? h(SegmentedControl, {
+            label: t('evalLevelAria'),
+            value: level,
+            options: [
+              { value: 'standard' as const, label: t('evalLevelStandard') },
+              { value: 'strict' as const, label: t('evalLevelStrict') },
+            ],
+            onChange: (value: string) => onLevelChange(value as EvaluationLevel),
+            testId: 'eval-level',
+          })
+        : null,
       h(
         'span',
         { className: 'po-evalnote' },
@@ -844,7 +846,12 @@ export function EvaluationPane({
     }
 
     const footLeft = t('evalFootLeft', {
-      template: recordMode === 'prompt-only' ? t('evalModePromptOnly') : t('evalModeResult'),
+      template:
+        recordMode === 'prompt-only'
+          ? t('evalModePromptOnly')
+          : recordMode === 'compare'
+            ? t('evalCompareResultTitle')
+            : t('evalModeResult'),
       judge: judgeName,
     })
     const footRight = stale

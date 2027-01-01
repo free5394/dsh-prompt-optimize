@@ -488,7 +488,12 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                     evaluationTarget: evaluation.evaluationTarget,
                     precheck: evaluationTargetPrecheck,
                     onRun: () => {
-                      void evaluation.runEvaluation()
+                      // 当前展示的是 compare 报告时复用上次对比输入重跑对比评估，避免按 Tab 2 模式误发。
+                      if (evaluation.evaluation?.mode === 'compare') {
+                        void evaluation.runEvaluation({ mode: 'compare' })
+                      } else {
+                        void evaluation.runEvaluation()
+                      }
                     },
                     onStop: evaluation.stopEvaluation,
                     onNotify: notify,
