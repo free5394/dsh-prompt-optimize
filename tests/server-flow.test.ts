@@ -552,6 +552,36 @@ test('SSE 编码与取消传播：断开响应流会通知生成器收尾', asyn
   assert.equal(closed, true)
 })
 
+async function* failingStream(): AsyncGenerator<StreamEvent, void, void> {
+  yield { type: 'delta', text: '部分正文' }
+  throw new Error('stream boom')
+}
+
+test('SSE 响应：生成器抛错时记录告警、补发 error 帧并正常关闭', async () => {
+  const warnings: Array<[unknown, unknown]> = []
+  const response = createSseResponse(failingStream(), {
+    logger: { warn: (message, error) => warnings.push([message, error]) },
+    errorEvents: (): StreamEvent[] => [{ type: 'error', code: ERROR_CODES.internalError }],
+  })
+  const reader = response.body!.getReader()
+  let text = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    text += new TextDecoder().decode(value)
+  }
+  assert.ok(text.includes('event: delta'))
+  assert.ok(text.includes('event: error'))
+  assert.ok(text.includes(ERROR_CODES.internalError))
+  assert.equal(warnings.length, 1)
+  const first = warnings[0]
+  assert.ok(first)
+  const [message, error] = first
+  assert.ok(typeof message === 'string')
+  assert.ok(error instanceof Error)
+  assert.equal(error.message, 'stream boom')
+})
+
 test('流路由端到端：校验通过返回 SSE，超长输入与非法变量硬拦截为 JSON 错误', async () => {
   const llm = createLlm({
     chunks: [
