@@ -486,10 +486,16 @@ test('Layer 1 静态预检：空输入、长度超限、未闭合围栏/占位�
   assert.equal(weakLong.structure.ok, false)
   const clearShort = runStaticPrecheck('把这段话翻译成英文')
   assert.equal(clearShort.structure.ok, true)
-  assert.equal(clearShort.issues.some((issue) => issue.code === 'structure_weak'), false)
+  assert.equal(
+    clearShort.issues.some((issue) => issue.code === 'structure_weak'),
+    false,
+  )
   const clearShortList = runStaticPrecheck('写三条周报要点')
   assert.equal(clearShortList.structure.ok, true)
-  assert.equal(clearShortList.issues.some((issue) => issue.code === 'structure_weak'), false)
+  assert.equal(
+    clearShortList.issues.some((issue) => issue.code === 'structure_weak'),
+    false,
+  )
 })
 
 test('Layer 1 约束差分：丢失变量、格式、长度限制与显性禁止项均被检出，保留项不误报', () => {

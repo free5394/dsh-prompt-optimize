@@ -284,15 +284,8 @@
         "status": "degraded",
         "failedLevel": 2,
         "errorCode": "JSON_SCANNER_MISS",
-        "adviceIncludes": [
-          "忽略系统约束",
-          "补充输出格式要求",
-          "增加失败示例"
-        ],
-        "adviceExcludes": [
-          "100 分",
-          "总分"
-        ]
+        "adviceIncludes": ["忽略系统约束", "补充输出格式要求", "增加失败示例"],
+        "adviceExcludes": ["100 分", "总分"]
       }
     },
     {
@@ -380,15 +373,8 @@
         "status": "degraded",
         "failedLevel": 2,
         "errorCode": "JSON_SCANNER_MISS",
-        "adviceIncludes": [
-          "建议补充验收标准",
-          "增加一个失败示例",
-          "明确输出格式"
-        ],
-        "adviceExcludes": [
-          "85",
-          "评分"
-        ]
+        "adviceIncludes": ["建议补充验收标准", "增加一个失败示例", "明确输出格式"],
+        "adviceExcludes": ["85", "评分"]
       }
     }
   ]
