@@ -296,14 +296,14 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
         : Button({
             variant: 'primary',
             testId: 'cmp-run',
-            disabled: props.testInput.trim().length === 0 || props.chainAtCap,
+            disabled: props.testInput.trim().length === 0,
             onClick: props.onRun,
             children: t('evalRunCompare'),
           }),
       Button({
         variant: 'soft',
         testId: 'cmp-send',
-        disabled: running || !ran || !hasBothOutputs || props.chainAtCap,
+        disabled: running || !ran || !hasBothOutputs,
         onClick: props.onSend,
         children: props.level === 'strict' ? t('evalSendCompareStrict') : t('evalSendCompareStd'),
       }),

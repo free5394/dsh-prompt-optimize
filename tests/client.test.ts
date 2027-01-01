@@ -15,6 +15,7 @@ import { createTranslate, en, NS, zh, type Translate } from '../src/client/local
 import { Switch } from '../src/client/primitives/index.ts'
 import { EvaluationPane } from '../src/client/workbench/EvaluationPane.ts'
 import { ComparePane } from '../src/client/workbench/ComparePane.ts'
+import { InputPane } from '../src/client/workbench/InputPane.ts'
 import { IterationBar } from '../src/client/workbench/IterationBar.ts'
 import { createWorkbenchState } from '../src/core/state/workbench.ts'
 import {
@@ -1544,6 +1545,115 @@ test('评估面板：compare 报告隐藏 eval-rewrite 并展示缺陷一键带�
   const resultHtml = renderPane('result')
   assert.ok(resultHtml.includes('data-testid="eval-rewrite"'))
   assert.ok(!resultHtml.includes('data-testid="eval-compare-defects"'))
+})
+
+test('只读模式与超限输入：评估面板不展示任何可写触发按钮，输入区禁止发起评估', () => {
+  const precheck = {
+    ok: true,
+    issues: [],
+    structure: { ok: true, unclosedFence: false, unclosedPlaceholder: false },
+    variables: { used: [], bound: [], unbound: [] },
+    injectRisks: [],
+    chars: 0,
+    maxChars: 20000,
+    overLimit: false,
+  }
+  const target = { text: '', target: 'input' as const, refLabel: 'input' }
+  const renderReadonly = (mode: 'result' | 'compare'): string => {
+    const evaluation: EvaluationRecord = {
+      id: 'eval-ro',
+      chainId: 'eval-ro',
+      createdAt: 1000,
+      mode,
+      status: 'complete',
+      score: 80,
+      dimensions: [],
+      advice: ['建议A'],
+      rawOutput: '',
+      judge: { provider: 'deepseek', model: 'chat' },
+      failedItems: [{ item: 'pairwise-ab', reason: 'TIMEOUT' }],
+      suggestedOutput: '改写后的内容',
+    } as EvaluationRecord
+    return renderToStaticMarkup(
+      React.createElement(EvaluationPane, {
+        t: translateZh,
+        language: 'zh',
+        evalMode: mode,
+        onModeChange: noop,
+        level: 'standard',
+        onLevelChange: noop,
+        onRetryCompare: noop,
+        judge: { override: false, provider: '', model: '', reasoningEffort: null },
+        onJudgeChange: noop,
+        mainSelection: { provider: 'deepseek', model: 'chat', reasoningEffort: null },
+        models: [],
+        testInput: '',
+        onTestInputChange: noop,
+        modelOutput: '',
+        onModelOutputChange: noop,
+        evaluation,
+        evaluating: false,
+        error: null,
+        stale: true,
+        target,
+        evaluationTarget: target,
+        precheck,
+        onRun: noop,
+        onStop: noop,
+        onNotify: noop,
+        targetText: '',
+        targetVersionId: null,
+        nextVersionNumber: 2,
+        atCap: false,
+        readonly: true,
+        rewriting: false,
+        onApplyPatches: noop,
+        onRewrite: noop,
+        onBringDefect: noop,
+      }),
+    )
+  }
+  for (const mode of ['result', 'compare'] as const) {
+    const html = renderReadonly(mode)
+    assert.ok(!html.includes('data-testid="eval-run"'))
+    assert.ok(!html.includes('data-testid="eval-stop"'))
+    assert.ok(!html.includes('data-testid="eval-stale-rerun"'))
+    assert.ok(!html.includes('data-testid="eval-partial-retry"'))
+    assert.ok(!html.includes('data-testid="eval-patch-apply"'))
+    assert.ok(!html.includes('data-testid="eval-rewrite"'))
+    assert.ok(!html.includes('data-testid="eval-bring-all"'))
+    assert.ok(!html.includes('role="tab"'))
+  }
+  const makeInput = (input: string, overLimit: boolean): string =>
+    renderToStaticMarkup(
+      React.createElement(InputPane, {
+        t: translateZh,
+        language: 'zh',
+        state: { ...createWorkbenchState(), input },
+        variables: [],
+        maxInputChars: 20000,
+        running: false,
+        overLimit,
+        focusTooLong: false,
+        startable: !overLimit && input.trim().length > 0,
+        samplePills: null,
+        precheck,
+        onInputChange: noop,
+        onVariableChange: noop,
+        onFocusBriefChange: noop,
+        onPaste: noop,
+        onClear: noop,
+        onStart: noop,
+        onStop: noop,
+        onEvaluateOnly: noop,
+      }),
+    )
+  const overHtml = makeInput('写一份周报', true)
+  assert.match(overHtml, /data-testid="input-evaluate"[^>]*disabled=""/)
+  const okHtml = makeInput('写一份周报', false)
+  assert.ok(/data-testid="input-evaluate"(?![^>]*disabled)/.test(okHtml))
+  const emptyHtml = makeInput('', false)
+  assert.match(emptyHtml, /data-testid="input-evaluate"[^>]*disabled=""/)
 })
 
 test('评估面板：仅展示 compare 报告时显示档位控件，页脚与得分元信息标为对比评估', () => {

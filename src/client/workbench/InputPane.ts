@@ -211,7 +211,7 @@ export function InputPane({
               {
                 variant: 'ghost',
                 onClick: onEvaluateOnly,
-                disabled: state.input.trim().length === 0,
+                disabled: state.input.trim().length === 0 || overLimit,
                 testId: 'input-evaluate',
               },
               t('evaluateOnly'),

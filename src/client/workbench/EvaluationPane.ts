@@ -254,81 +254,83 @@ export function EvaluationPane({
 
   const children: ReactNode[] = []
 
-  children.push(
-    h(
-      'div',
-      { key: 'evalbar', className: 'po-evalbar' },
+  if (!readonly) {
+    children.push(
       h(
-        'label',
-        null,
-        t('evalJudgeModel'),
-        ' ',
+        'div',
+        { key: 'evalbar', className: 'po-evalbar' },
         h(
-          'select',
-          {
-            className: 'po-evalselect',
-            'aria-label': t('evalJudgeModel'),
-            'data-testid': 'eval-judge-override',
-            value: judge.override ? 'override' : 'follow',
-            onChange: (event: ChangeEvent<HTMLSelectElement>) =>
-              changeOverride(event.currentTarget.value === 'override'),
-          },
-          h('option', { value: 'follow' }, t('evalFollowMain')),
-          h('option', { value: 'override' }, t('evalOverrideModel')),
-        ),
-      ),
-      judge.override
-        ? h(
+          'label',
+          null,
+          t('evalJudgeModel'),
+          ' ',
+          h(
             'select',
             {
               className: 'po-evalselect',
-              'aria-label': t('evalJudgeSelectAria'),
-              'data-testid': 'eval-judge-model',
-              value: selectedModelKey,
-              onChange: (event: ChangeEvent<HTMLSelectElement>) => changeModel(event.currentTarget.value),
+              'aria-label': t('evalJudgeModel'),
+              'data-testid': 'eval-judge-override',
+              value: judge.override ? 'override' : 'follow',
+              onChange: (event: ChangeEvent<HTMLSelectElement>) =>
+                changeOverride(event.currentTarget.value === 'override'),
             },
-            models.length === 0
-              ? h('option', { value: selectedModelKey }, selectedModelKey || t('evalNoModels'))
-              : models.map((item) =>
-                  h(
-                    'option',
-                    { key: modelKey(item.provider, item.model), value: modelKey(item.provider, item.model) },
-                    modelLabel(item),
+            h('option', { value: 'follow' }, t('evalFollowMain')),
+            h('option', { value: 'override' }, t('evalOverrideModel')),
+          ),
+        ),
+        judge.override
+          ? h(
+              'select',
+              {
+                className: 'po-evalselect',
+                'aria-label': t('evalJudgeSelectAria'),
+                'data-testid': 'eval-judge-model',
+                value: selectedModelKey,
+                onChange: (event: ChangeEvent<HTMLSelectElement>) => changeModel(event.currentTarget.value),
+              },
+              models.length === 0
+                ? h('option', { value: selectedModelKey }, selectedModelKey || t('evalNoModels'))
+                : models.map((item) =>
+                    h(
+                      'option',
+                      { key: modelKey(item.provider, item.model), value: modelKey(item.provider, item.model) },
+                      modelLabel(item),
+                    ),
                   ),
-                ),
-          )
-        : null,
-      h(SegmentedControl, {
-        label: t('evalModeAria'),
-        value: evalMode,
-        options: [
-          { value: 'prompt-only' as const, label: t('evalModePromptOnly') },
-          { value: 'result' as const, label: t('evalModeResult') },
-        ],
-        onChange: (value: string) => onModeChange(value as EvaluationMode),
-        testId: 'eval-mode',
-      }),
-      recordMode === 'compare'
-        ? h(SegmentedControl, {
-            label: t('evalLevelAria'),
-            value: level,
-            options: [
-              { value: 'standard' as const, label: t('evalLevelStandard') },
-              { value: 'strict' as const, label: t('evalLevelStrict') },
-            ],
-            onChange: (value: string) => onLevelChange(value as EvaluationLevel),
-            testId: 'eval-level',
-          })
-        : null,
-      h(
-        'span',
-        { className: 'po-evalnote' },
-        evalMode === 'prompt-only' ? t('evalModePromptOnlyNote') : t('evalModeResultNote'),
+            )
+          : null,
+        h(SegmentedControl, {
+          label: t('evalModeAria'),
+          value: evalMode,
+          options: [
+            { value: 'prompt-only' as const, label: t('evalModePromptOnly') },
+            { value: 'result' as const, label: t('evalModeResult') },
+          ],
+          onChange: (value: string) => onModeChange(value as EvaluationMode),
+          testId: 'eval-mode',
+        }),
+        recordMode === 'compare'
+          ? h(SegmentedControl, {
+              label: t('evalLevelAria'),
+              value: level,
+              options: [
+                { value: 'standard' as const, label: t('evalLevelStandard') },
+                { value: 'strict' as const, label: t('evalLevelStrict') },
+              ],
+              onChange: (value: string) => onLevelChange(value as EvaluationLevel),
+              testId: 'eval-level',
+            })
+          : null,
+        h(
+          'span',
+          { className: 'po-evalnote' },
+          evalMode === 'prompt-only' ? t('evalModePromptOnlyNote') : t('evalModeResultNote'),
+        ),
       ),
-    ),
-  )
+    )
+  }
 
-  if (evalMode === 'result') {
+  if (!readonly && evalMode === 'result') {
     children.push(
       h(
         'div',
@@ -361,32 +363,34 @@ export function EvaluationPane({
     )
   }
 
-  children.push(
-    h(
-      'div',
-      { key: 'evalactions', className: 'po-evalactions', 'data-testid': 'eval-actions' },
-      evaluating
-        ? h(Button, { variant: 'danger', onClick: onStop, testId: 'eval-stop' }, t('evalStop'))
-        : h(
-            Button,
-            {
-              variant: 'primary',
-              onClick: onRun,
-              disabled: target.text.trim().length === 0,
-              testId: 'eval-run',
-            },
-            evaluation ? t('evalReRun') : t('runEvaluation'),
-          ),
+  if (!readonly) {
+    children.push(
       h(
-        'span',
-        { className: 'po-evalnote' },
-        t('evalTargetHint', {
-          ref: refLabel(t, target, null, null),
-          count: target.text.length.toLocaleString('en-US'),
-        }),
+        'div',
+        { key: 'evalactions', className: 'po-evalactions', 'data-testid': 'eval-actions' },
+        evaluating
+          ? h(Button, { variant: 'danger', onClick: onStop, testId: 'eval-stop' }, t('evalStop'))
+          : h(
+              Button,
+              {
+                variant: 'primary',
+                onClick: onRun,
+                disabled: target.text.trim().length === 0,
+                testId: 'eval-run',
+              },
+              evaluation ? t('evalReRun') : t('runEvaluation'),
+            ),
+        h(
+          'span',
+          { className: 'po-evalnote' },
+          t('evalTargetHint', {
+            ref: refLabel(t, target, null, null),
+            count: target.text.length.toLocaleString('en-US'),
+          }),
+        ),
       ),
-    ),
-  )
+    )
+  }
 
   if (stale) {
     children.push(
@@ -394,18 +398,22 @@ export function EvaluationPane({
         Banner,
         { key: 'stale', tone: 'warn', role: 'status', className: 'po-evalbanner', testId: 'eval-stale-banner' },
         h('span', null, t('evalStaleBanner')),
-        ' ',
-        h(
-          'button',
-          {
-            type: 'button',
-            className: 'po-linkbtn',
-            'data-testid': 'eval-stale-rerun',
-            onClick: onRun,
-            disabled: evaluating,
-          },
-          t('evalReRun'),
-        ),
+        readonly
+          ? null
+          : [
+              ' ',
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'po-linkbtn',
+                  'data-testid': 'eval-stale-rerun',
+                  onClick: onRun,
+                  disabled: evaluating,
+                },
+                t('evalReRun'),
+              ),
+            ],
       ),
     )
   }
@@ -433,18 +441,22 @@ export function EvaluationPane({
             testId: 'eval-partial-banner',
           },
           h('span', null, t('evalPartialBanner', { count: failed.length, items })),
-          ' ',
-          h(
-            'button',
-            {
-              type: 'button',
-              className: 'po-linkbtn',
-              'data-testid': 'eval-partial-retry',
-              onClick: onRetryCompare,
-              disabled: evaluating,
-            },
-            t('evalRetryCompare'),
-          ),
+          readonly
+            ? null
+            : [
+                ' ',
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'po-linkbtn',
+                    'data-testid': 'eval-partial-retry',
+                    onClick: onRetryCompare,
+                    disabled: evaluating,
+                  },
+                  t('evalRetryCompare'),
+                ),
+              ],
         ),
       ),
     )
@@ -467,18 +479,22 @@ export function EvaluationPane({
             code: evaluation.diagnostic?.errorCode ?? 'UNKNOWN',
           }),
         ),
-        ' ',
-        h(
-          'button',
-          {
-            type: 'button',
-            className: 'po-linkbtn',
-            'data-testid': 'eval-degraded-retry',
-            onClick: recordMode === 'compare' ? onRetryCompare : onRun,
-            disabled: evaluating,
-          },
-          recordMode === 'compare' ? t('evalRetryCompare') : t('retry'),
-        ),
+        readonly
+          ? null
+          : [
+              ' ',
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'po-linkbtn',
+                  'data-testid': 'eval-degraded-retry',
+                  onClick: recordMode === 'compare' ? onRetryCompare : onRun,
+                  disabled: evaluating,
+                },
+                recordMode === 'compare' ? t('evalRetryCompare') : t('retry'),
+              ),
+            ],
       ),
     )
   }
@@ -752,7 +768,7 @@ export function EvaluationPane({
     )
 
     // 对比实测报告：按 Q1 不提供「基于评估结果定向重写」，改为把实测缺陷一键带入迭代反馈。
-    if (recordMode === 'compare' && advice.length > 0 && onBringDefect) {
+    if (recordMode === 'compare' && advice.length > 0 && onBringDefect && !readonly) {
       children.push(
         h(
           'div',
@@ -944,6 +960,7 @@ export function EvaluationPane({
                   type: 'checkbox',
                   'data-testid': `eval-patch-${patch.id}`,
                   checked: selectedIds.includes(patch.id),
+                  disabled: readonly,
                   onChange: (event: ChangeEvent<HTMLInputElement>) =>
                     togglePatch(patch.id, event.currentTarget.checked),
                 }),
@@ -956,35 +973,37 @@ export function EvaluationPane({
               ),
             ),
             preview,
-            h(
-              'div',
-              { className: 'po-ppfoot' },
-              h(
-                Button,
-                {
-                  variant: 'primary',
-                  onClick: handleApply,
-                  disabled: selectedIds.length === 0 || atCap || busy,
-                  testId: 'eval-patch-apply',
-                },
-                t('evalPatchApply'),
-              ),
-              h(
-                'span',
-                { className: 'po-dim' },
-                atCap
-                  ? t('evalPatchCap', { max: MAX_CHAIN_VERSIONS })
-                  : t('evalPatchSelected', {
-                      selected: selectedIds.length,
-                      total: patchPlan.length,
-                      target: nextVersionNumber,
-                    }),
-              ),
-            ),
+            readonly
+              ? null
+              : h(
+                  'div',
+                  { className: 'po-ppfoot' },
+                  h(
+                    Button,
+                    {
+                      variant: 'primary',
+                      onClick: handleApply,
+                      disabled: selectedIds.length === 0 || atCap || busy,
+                      testId: 'eval-patch-apply',
+                    },
+                    t('evalPatchApply'),
+                  ),
+                  h(
+                    'span',
+                    { className: 'po-dim' },
+                    atCap
+                      ? t('evalPatchCap', { max: MAX_CHAIN_VERSIONS })
+                      : t('evalPatchSelected', {
+                          selected: selectedIds.length,
+                          total: patchPlan.length,
+                          target: nextVersionNumber,
+                        }),
+                  ),
+                ),
           ),
         )
       }
-      if (recordMode !== 'compare') {
+      if (recordMode !== 'compare' && !readonly) {
         children.push(
           h(
             'div',
