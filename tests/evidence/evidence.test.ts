@@ -17,6 +17,11 @@ const HOST_RUN_REPORTS = new Set([
   'host-mount-web.json',
   'transport-web.json',
 ])
+const HOST_SCREENSHOT_SPECS: Record<string, { label: string; expected: number }> = {
+  'host-full-chain.json': { label: '全链路', expected: 10 },
+  'eval-full.json': { label: '评估', expected: 10 },
+  'patch-rewrite-full.json': { label: '补丁与重写', expected: 6 },
+}
 
 type JsonObject = Record<string, unknown>
 
@@ -143,9 +148,9 @@ export async function checkEvidence(repository: string, { useGit = true } = {}):
     }
 
     const screenshots = report.screenshots
-    if (file === 'host-full-chain.json' || file === 'eval-full.json' || file === 'patch-rewrite-full.json') {
-      const label = file === 'host-full-chain.json' ? '全链路' : file === 'eval-full.json' ? '评估' : '补丁与重写'
-      const expected = file === 'patch-rewrite-full.json' ? 6 : 10
+    const screenshotSpec = HOST_SCREENSHOT_SPECS[file]
+    if (screenshotSpec) {
+      const { label, expected } = screenshotSpec
       if (!Array.isArray(screenshots) || screenshots.length !== expected) {
         errors.push(`${relative}: 必须引用 ${expected} 张${label}截图`)
       }

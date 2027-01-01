@@ -5,12 +5,15 @@
  * 验收证据 JSON（patch-rewrite-full.json）。
  * 运行：pnpm capture:patch-rewrite（需 DSH_PACKAGE_PATH）。
  */
-import { createServer } from 'node:http'
-import { readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createCapture, openWorkbench, selectValue, setNativeValue } from './lib/capture.mjs'
-import { readGitState } from './lib/git-state.mjs'
+import {
+  createEvidenceWriter,
+  mockProfileConfigurator,
+  mockProviderPatch,
+  startMockOpenAi,
+} from './lib/capture-mock.mjs'
 import { redact, sleep, waitForValue, withIsolatedHost } from './lib/host-session.mjs'
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -60,65 +63,8 @@ function mockContent(messagesText) {
 }
 
 const scriptErrors = []
-const mock = createServer((req, res) => {
-  req.on('error', (error) => scriptErrors.push(redact(`mock request: ${error.message}`)))
-  res.on('error', (error) => scriptErrors.push(redact(`mock response: ${error.message}`)))
-  let body = ''
-  req.on('data', (chunk) => (body += chunk))
-  req.on('end', () => {
-    if (req.method !== 'POST' || !req.url.includes('chat/completions')) {
-      res.writeHead(404).end()
-      return
-    }
-    let payload = {}
-    try {
-      payload = JSON.parse(body || '{}')
-    } catch {
-      payload = {}
-    }
-    const messagesText = JSON.stringify(payload.messages ?? [])
-    const content = mockContent(messagesText)
-    res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache' })
-    const base = {
-      id: 'mock-1',
-      object: 'chat.completion.chunk',
-      created: Math.floor(Date.now() / 1000),
-      model: payload.model ?? 'mock-judge',
-    }
-    res.write(
-      `data: ${JSON.stringify({ ...base, choices: [{ index: 0, delta: { role: 'assistant', content: '' }, finish_reason: null }] })}\n\n`,
-    )
-    const chunkSize = 120
-    for (let index = 0; index < content.length; index += chunkSize) {
-      res.write(
-        `data: ${JSON.stringify({ ...base, choices: [{ index: 0, delta: { content: content.slice(index, index + chunkSize) }, finish_reason: null }] })}\n\n`,
-      )
-    }
-    res.write(
-      `data: ${JSON.stringify({ ...base, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 120, completion_tokens: 80, total_tokens: 200 } })}\n\n`,
-    )
-    res.write('data: [DONE]\n\n')
-    res.end()
-  })
-})
-await new Promise((done) => mock.listen(0, '127.0.0.1', done))
-const mockPort = mock.address().port
-
-const providerPatch = `- id: llm-pi-ai
-  name: "@deepseek-ai/dsh-llm-pi-ai"
-  config:
-    providers:
-      mock:
-        displayName: Mock Judge
-        apiKeyEnv: MOCK_PROVIDER_KEY
-        api: openai-completions
-        baseURL: http://127.0.0.1:${mockPort}/v1
-        models:
-          - id: mock-judge
-            name: Mock Judge
-            contextWindow: 128000
-            input: [text]
-`
+const mock = await startMockOpenAi({ scriptErrors, contentFor: (messagesText) => mockContent(messagesText) })
+const providerPatch = mockProviderPatch(mock.port)
 
 const screenshots = []
 const checks = []
@@ -136,44 +82,19 @@ try {
       buildFirst: false,
       captureConsole: true,
       extraEnv: { MOCK_PROVIDER_KEY: 'mock-key' },
-      configureProfile: async ({ patchPath }) => {
-        const existing = await readFile(patchPath, 'utf8')
-        await writeFile(patchPath, `${existing.replace(/\[\]\s*$/, '')}${providerPatch}`)
-      },
+      configureProfile: mockProfileConfigurator(providerPatch),
     },
     async (session) => {
-      const writeReport = async () => {
-        const consoleErrors = session.consoleEvents
-          .filter((event) => event.type === 'error')
-          .map((event) => ({
-            kind: event.kind,
-            type: event.type,
-            text: redact(event.text ?? '').slice(0, 1000),
-          }))
-        const gitState = readGitState(repository, { ignore: ['docs/evidence'] })
-        const report = {
-          schemaVersion: 1,
-          generatedAt: new Date().toISOString(),
-          script: 'scripts/capture-patch-rewrite.mjs',
-          command: 'pnpm capture:patch-rewrite',
-          commit: gitState.commit,
-          tree: gitState.tree,
-          worktreeDirty: gitState.worktreeDirty,
-          hostVersion: session.dshVersion,
-          runtime: 'Web（独立临时 DSH_HOME + 打包产物 + 本地 mock OpenAI 兼容端点）',
-          modelBackend: '本地 mock SSE（OpenAI chat/completions；不发真实模型请求）',
-          testedDesktop: false,
-          desktopReason: '当前环境未安装 Desktop 宿主；只验证标准 Web profile。',
-          checks,
-          screenshots,
-          horizontalOverflow390: screenshots.filter((item) => item.width === 390 && item.horizontalOverflow),
-          consoleErrorCount: consoleErrors.length,
-          consoleErrors,
-          scriptErrors,
-        }
-        await writeFile(evidencePath, `${JSON.stringify(report, null, 2)}\n`, 'utf8')
-        return report
-      }
+      const writeReport = createEvidenceWriter({
+        repository,
+        session,
+        evidencePath,
+        script: 'scripts/capture-patch-rewrite.mjs',
+        command: 'pnpm capture:patch-rewrite',
+        screenshots,
+        scriptErrors,
+        checks,
+      })
 
       try {
         await openWorkbench(session)
@@ -407,6 +328,6 @@ try {
   console.error(redact(error instanceof Error ? error.message : String(error)))
   exitCode = 1
 } finally {
-  await new Promise((done) => mock.close(done))
+  await mock.close()
   process.exitCode = exitCode
 }

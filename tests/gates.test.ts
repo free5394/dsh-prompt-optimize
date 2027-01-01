@@ -274,6 +274,10 @@ test('evidence:refresh 按顺序刷新全部证据并提示下一步', () => {
   ])
   assert.match(EVIDENCE_REFRESH_NEXT_STEP, /pnpm check/)
   assert.match(EVIDENCE_REFRESH_NEXT_STEP, /docs\/evidence/)
+  assert.ok(
+    EVIDENCE_REFRESH_NEXT_STEP.indexOf('docs/evidence') < EVIDENCE_REFRESH_NEXT_STEP.indexOf('pnpm check'),
+    '提示顺序应为先提交证据再跑全量门禁',
+  )
 })
 
 test('AGPL 解压参数按 tar 实现选择，命中分类区分白名单、通用标识符、代码片段与文案', () => {
