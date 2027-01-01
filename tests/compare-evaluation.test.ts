@@ -354,6 +354,33 @@ test('compare 服务：严格档 3 次裁判、并发不超过 2，一致结果�
   host.dispose()
 })
 
+test('compare 服务：对比记录保存 staticChecks 摘要（静态问题与丢失约束）', async () => {
+  const llm = createCompareLlm({})
+  const host = createServerHost(
+    {},
+    { llm: llm as never, services: { agentDefaultModel: defaultModel('deepseek', 'chat') } },
+  )
+  host.load()
+  const result = await invokeRpc(
+    host,
+    RPC_ENDPOINT_EVALUATE,
+    comparePayload({
+      originalPrompt: '请以JSON输出测试报告，不要编造数据\n```json\n',
+      prompt: '请输出测试报告',
+      testInput: '请写一份测试报告',
+    }),
+  )
+  assert.equal(result.ok, true)
+  if (!result.ok) return
+  const record = (result.value as EvaluatePromptResult).evaluation
+  const staticChecks = record.staticChecks ?? []
+  assert.ok(staticChecks.length > 0)
+  assert.ok(staticChecks.some((line) => line.startsWith('original: ') && line.includes('unclosed_fence')))
+  assert.ok(staticChecks.some((line) => line.startsWith('constraint_missing: format') && line.includes('JSON')))
+  assert.ok(staticChecks.some((line) => line.startsWith('constraint_missing: prohibition')))
+  host.dispose()
+})
+
 test('compare 服务：严格档单子项失败 → partial 保留证据与失败原因，重试后恢复完整', async () => {
   const sharedTables = new Map<string, Map<string, unknown>>()
   const storageService = {

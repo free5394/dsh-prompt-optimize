@@ -19,6 +19,7 @@ import { HISTORY_KEY_PATTERN } from '../shared/history.ts'
 import { PromptError } from '../core/errors.ts'
 import { buildEvaluationEvidence } from '../core/evaluation/evidence.ts'
 import { contentFingerprint } from '../core/evaluation/fingerprint.ts'
+import { constraintMissingLines } from '../core/static/precheck.ts'
 import { computeWeightedScore } from '../core/evaluation/meta.ts'
 import {
   buildCompareEvidence,
@@ -454,6 +455,11 @@ async function evaluateCompare(
     originalOutput: input.originalOutput!,
     currentOutput: input.modelOutput!,
   })
+  const staticChecksSummary = [
+    ...staticChecks.originalIssues.map((line) => `original: ${line}`),
+    ...staticChecks.currentIssues.map((line) => `current: ${line}`),
+    ...constraintMissingLines(staticChecks.constraintMissing),
+  ]
 
   const pairwiseByOrder = new Map<'ab' | 'ba', ComparePairwiseRecord>()
   if (previous?.mode === 'compare' && input.level === 'strict') {
@@ -553,6 +559,7 @@ async function evaluateCompare(
     verdict,
     pairwise,
     inflation,
+    staticChecks: staticChecksSummary,
     durationMs: Date.now() - startedAt,
     usage,
     persisted: false,

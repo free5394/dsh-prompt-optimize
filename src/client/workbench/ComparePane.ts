@@ -40,6 +40,8 @@ export type ComparePaneProps = {
   onBringDefectToFocus?: (text: string) => void
   /** 是否存在版本链：决定缺陷默认回流到定向迭代还是聚焦说明。 */
   hasChain?: boolean
+  /** 严格档局部降级后重试失败子项。 */
+  onRetryCompare?: () => void
 }
 
 function modelKey(provider: string, model: string): string {
@@ -65,11 +67,18 @@ function sideLabel(stats: CompareRunState['stats']['original']): string {
   return `${seconds}s · ${tokens}`
 }
 
-function partialNotice(t: Translate, evaluation: EvaluationRecord | null): string | null {
+function partialNotice(t: Translate, language: 'zh' | 'en', evaluation: EvaluationRecord | null): string | null {
   if (evaluation?.mode !== 'compare' || evaluation.status !== 'partial') return null
   const failed = evaluation.failedItems ?? []
-  const names = failed.map((item) => t(('compareItem-' + item.item) as Parameters<Translate>[0]))
-  return t('evalPartialBannerCompare', { count: failed.length, items: names.join('、') })
+  const items = failed
+    .map((item) =>
+      t('evalPartialItem', {
+        name: t(('compareItem-' + item.item) as Parameters<Translate>[0]),
+        code: item.reason,
+      }),
+    )
+    .join(language === 'zh' ? '、' : ', ')
+  return t('evalPartialBannerCompare', { count: failed.length, items })
 }
 
 /** Tab 3：同输入双栏实测 + compare 评估报告（对齐冻结原型 compare / compare-override / evaluate-partial）。 */
@@ -84,7 +93,7 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
   const hasBothOutputs = compare.output.original.trim().length > 0 && compare.output.current.trim().length > 0
   const verdict: CompareVerdict | null =
     evaluation?.mode === 'compare' && evaluation.verdict ? evaluation.verdict : null
-  const partial = partialNotice(t, evaluation)
+  const partial = partialNotice(t, props.language, evaluation)
   const testModelKey =
     props.testSelection.provider && props.testSelection.model
       ? modelKey(props.testSelection.provider, props.testSelection.model)
@@ -316,12 +325,30 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
       h(
         'div',
         { key: 'cmp-partial' },
-        Banner({ tone: 'warn', role: 'status', testId: 'cmp-partial', children: partial }),
+        h(
+          Banner,
+          { tone: 'warn', role: 'status', testId: 'cmp-partial' },
+          h('span', null, partial),
+          props.onRetryCompare
+            ? h(
+                Button,
+                {
+                  variant: 'default',
+                  size: 'xs',
+                  testId: 'cmp-retry',
+                  disabled: running,
+                  onClick: props.onRetryCompare,
+                },
+                t('evalRetryCompare'),
+              )
+            : null,
+        ),
       ),
     )
   }
 
   if (verdict) {
+    const recommendation = t(('evalRecommendation-' + verdict.stopRecommendation) as Parameters<Translate>[0])
     const tail =
       props.level === 'strict'
         ? t('evalVerdictTailStrict', {
@@ -329,11 +356,11 @@ export function ComparePane(props: ComparePaneProps): ReactNode {
               ? t('evalVerdictFlipYes')
               : t('evalVerdictFlipNo'),
             confidence: t(('evalConfidence-' + verdict.confidence) as Parameters<Translate>[0]),
-            recommendation: verdict.stopRecommendation,
+            recommendation,
           })
         : t('evalVerdictTailStd', {
             confidence: t(('evalConfidence-' + verdict.confidence) as Parameters<Translate>[0]),
-            recommendation: verdict.stopRecommendation,
+            recommendation,
           })
     children.push(
       h(

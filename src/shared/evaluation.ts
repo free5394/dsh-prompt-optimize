@@ -168,6 +168,8 @@ export type EvaluationRecord = {
   failedItems?: CompareFailedItem[]
   /** 篇幅膨胀比与惩罚说明。 */
   inflation?: CompareInflation
+  /** 对比评估时静态检查与丢失约束的纯文本摘要（供 Tab 2 报告展示）。 */
+  staticChecks?: string[]
 }
 
 export type EvaluatePromptPayload = {

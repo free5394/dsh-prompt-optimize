@@ -192,6 +192,7 @@ export function EvaluationPane({
   const dimensionDefs = EVALUATION_DIMENSIONS[recordMode]
   const status = evaluation?.status ?? 'complete'
   const degraded = evaluation !== null && status !== 'complete'
+  const partial = evaluation !== null && recordMode === 'compare' && status === 'partial'
   const score = typeof evaluation?.score === 'number' ? evaluation.score : null
   const dimensions = evaluation?.dimensions ?? []
   const advice = evaluation?.advice ?? []
@@ -409,7 +410,45 @@ export function EvaluationPane({
     )
   }
 
-  if (degraded && evaluation) {
+  if (partial && evaluation) {
+    const failed = evaluation.failedItems ?? []
+    const items = failed
+      .map((item) =>
+        t('evalPartialItem', {
+          name: t(('compareItem-' + item.item) as Parameters<Translate>[0]),
+          code: item.reason,
+        }),
+      )
+      .join(language === 'zh' ? '、' : ', ')
+    children.push(
+      h(
+        'div',
+        { key: 'partial' },
+        h(
+          Banner,
+          {
+            tone: 'warn',
+            role: 'status',
+            className: 'po-evalbanner',
+            testId: 'eval-partial-banner',
+          },
+          h('span', null, t('evalPartialBanner', { count: failed.length, items })),
+          ' ',
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'po-linkbtn',
+              'data-testid': 'eval-partial-retry',
+              onClick: onRetryCompare,
+              disabled: evaluating,
+            },
+            t('evalRetryCompare'),
+          ),
+        ),
+      ),
+    )
+  } else if (degraded && evaluation) {
     children.push(
       h(
         Banner,
@@ -495,17 +534,17 @@ export function EvaluationPane({
           h(
             'div',
             { className: 'po-scorelabel' },
-            score === null ? t('evalScoreLabelUnavailable') : t('evalScoreLabel'),
+            score === null ? t(partial ? 'evalScoreLabelPartial' : 'evalScoreLabelUnavailable') : t('evalScoreLabel'),
           ),
           h(
             'div',
             { className: 'po-scorestatus' },
-            score === null ? t('evalStatusDegraded') : t('evalStatusComplete'),
+            score === null ? t(partial ? 'evalStatusPartial' : 'evalStatusDegraded') : t('evalStatusComplete'),
             ' ',
             h(
               Badge,
               { tone: score === null ? 'warn' : 'ok' },
-              score === null ? t('evalBadgeDegraded') : t('evalBadgeComplete'),
+              partial ? t('evalBadgePartial') : score === null ? t('evalBadgeDegraded') : t('evalBadgeComplete'),
             ),
             ' ',
             h(Badge, { tone: 'ghost' }, judgeName),
@@ -526,6 +565,129 @@ export function EvaluationPane({
         ),
       ),
     )
+
+    if (recordMode === 'compare') {
+      const compareBlocks: ReactNode[] = []
+      const verdict = evaluation.verdict
+      if (verdict) {
+        const recommendation = t(('evalRecommendation-' + verdict.stopRecommendation) as Parameters<Translate>[0])
+        const confidence = t(('evalConfidence-' + verdict.confidence) as Parameters<Translate>[0])
+        const tail =
+          evaluation.level === 'strict'
+            ? t('evalVerdictTailStrict', {
+                flip: verdict.conflictSignals.some((signal) => signal.id === 'order-flip')
+                  ? t('evalVerdictFlipYes')
+                  : t('evalVerdictFlipNo'),
+                confidence,
+                recommendation,
+              })
+            : t('evalVerdictTailStd', { confidence, recommendation })
+        compareBlocks.push(
+          h(
+            'div',
+            { key: 'verdict', className: 'po-verdict', 'data-testid': 'eval-compare-verdict' },
+            h('strong', null, t(('evalVerdict-' + verdict.winner) as Parameters<Translate>[0])),
+            h('span', null, tail),
+            h('p', { className: 'po-verdictsummary' }, verdict.summary),
+            h(
+              'div',
+              { className: 'po-verdictsignals' },
+              h(
+                'span',
+                { 'data-testid': 'eval-conflict-count' },
+                h(
+                  Badge,
+                  { tone: verdict.conflictSignals.length > 0 ? 'warn' : 'ghost' },
+                  t('evalConflictCount', { count: verdict.conflictSignals.length }),
+                ),
+              ),
+              h(
+                'span',
+                { 'data-testid': 'eval-stop-count' },
+                h(
+                  Badge,
+                  { tone: verdict.stopSignals.length > 0 ? 'warn' : 'ghost' },
+                  t('evalStopCount', { count: verdict.stopSignals.length }),
+                ),
+              ),
+            ),
+          ),
+        )
+      }
+      const pairwise = evaluation.pairwise ?? []
+      if (pairwise.length > 0) {
+        compareBlocks.push(
+          h(
+            'div',
+            { key: 'pairwise', className: 'po-pairwise', 'data-testid': 'eval-pairwise' },
+            h('div', { className: 'po-pphead' }, t('evalPairwiseTitle', { count: pairwise.length })),
+            h(
+              'ul',
+              { className: 'po-advicelist' },
+              pairwise.map((record) =>
+                h(
+                  'li',
+                  { key: record.order },
+                  h(
+                    'strong',
+                    null,
+                    t('evalPairwiseItem', {
+                      order: record.order === 'ab' ? 'AB' : 'BA',
+                      winner: t(('evalVerdict-' + record.winner) as Parameters<Translate>[0]),
+                    }),
+                  ),
+                  record.rationale ? h('p', { className: 'po-evidencerationale' }, record.rationale) : null,
+                ),
+              ),
+            ),
+          ),
+        )
+      }
+      const staticCheckLines = evaluation.staticChecks ?? []
+      if (staticCheckLines.length > 0) {
+        compareBlocks.push(
+          h(
+            Collapsible,
+            {
+              key: 'static-checks',
+              className: 'po-evalstaticchecks',
+              summary: t('evalStaticChecksTitle'),
+              meta: t('evalStaticChecksMeta', { count: staticCheckLines.length }),
+              defaultOpen: true,
+            },
+            h(
+              'ul',
+              { className: 'po-advicelist' },
+              staticCheckLines.map((line, index) => h('li', { key: index }, line)),
+            ),
+          ),
+        )
+      }
+      if (evaluation.inflation) {
+        const { originalChars, currentChars, ratio, penalty } = evaluation.inflation
+        compareBlocks.push(
+          h(
+            'p',
+            { key: 'inflation', className: 'po-evalnote', 'data-testid': 'eval-inflation' },
+            t('evalInflationNote', {
+              original: originalChars.toLocaleString('en-US'),
+              current: currentChars.toLocaleString('en-US'),
+              ratio: ratio.toFixed(2),
+              penalty,
+            }),
+          ),
+        )
+      }
+      if (compareBlocks.length > 0) {
+        children.push(
+          h(
+            'div',
+            { key: 'compare-report', className: 'po-compare-report', 'data-testid': 'eval-compare-report' },
+            compareBlocks,
+          ),
+        )
+      }
+    }
 
     const dimRows = dimensionDefs.map((def) => {
       const dim = dimMap.get(def.id)

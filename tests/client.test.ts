@@ -1587,6 +1587,139 @@ test('评估面板：仅展示 compare 报告时显示档位控件，页脚与�
   assert.ok(!resultHtml.includes('data-testid="eval-level"'))
 })
 
+test('评估面板：compare 报告展示裁决、成对证据、静态检查与膨胀比，partial 与降级态区分展示', () => {
+  const precheck = {
+    ok: true,
+    issues: [],
+    structure: { ok: true, unclosedFence: false, unclosedPlaceholder: false },
+    variables: { used: [], bound: [], unbound: [] },
+    injectRisks: [],
+    chars: 0,
+    maxChars: 20000,
+    overLimit: false,
+  }
+  const target = { text: '', target: 'input' as const, refLabel: 'input' }
+  const renderComparePane = (evaluation: EvaluationRecord): string =>
+    renderToStaticMarkup(
+      React.createElement(EvaluationPane, {
+        t: translateZh,
+        language: 'zh',
+        evalMode: 'compare',
+        onModeChange: noop,
+        level: 'strict',
+        onLevelChange: noop,
+        onRetryCompare: noop,
+        judge: { override: false, provider: '', model: '', reasoningEffort: null },
+        onJudgeChange: noop,
+        mainSelection: { provider: 'deepseek', model: 'chat', reasoningEffort: null },
+        models: [],
+        testInput: '',
+        onTestInputChange: noop,
+        modelOutput: '',
+        onModelOutputChange: noop,
+        evaluation,
+        evaluating: false,
+        error: null,
+        stale: false,
+        target,
+        evaluationTarget: target,
+        precheck,
+        onRun: noop,
+        onStop: noop,
+        onNotify: noop,
+        targetText: '',
+        targetVersionId: null,
+        nextVersionNumber: 2,
+        atCap: false,
+        readonly: false,
+        rewriting: false,
+        onApplyPatches: noop,
+        onRewrite: noop,
+      }),
+    )
+  const complete: EvaluationRecord = {
+    id: 'eval-compare-1',
+    chainId: 'eval-compare-1',
+    createdAt: 1000,
+    mode: 'compare',
+    level: 'strict',
+    status: 'complete',
+    score: 82,
+    dimensions: [],
+    advice: [],
+    rawOutput: '',
+    judge: { provider: 'deepseek', model: 'chat' },
+    verdict: {
+      winner: 'current',
+      summary: '当前版本结构更清晰',
+      stopRecommendation: 'continue',
+      confidence: 'high',
+      conflictSignals: [],
+      stopSignals: [{ id: 'flat-score', description: '两版差距较小' }],
+    },
+    pairwise: [
+      { order: 'ab', winner: 'current', rawWinner: 'B', rationale: '当前版本更完整' },
+      { order: 'ba', winner: 'current', rawWinner: 'A', rationale: '顺序对调后仍胜出' },
+    ],
+    staticChecks: ['original: warn: structure_weak', 'constraint_missing: format — JSON'],
+    inflation: { originalChars: 100, currentChars: 150, ratio: 1.5, penalty: 4, note: '说明' },
+  }
+  const completeHtml = renderComparePane(complete)
+  assert.ok(completeHtml.includes('data-testid="eval-compare-report"'))
+  assert.ok(completeHtml.includes('data-testid="eval-compare-verdict"'))
+  assert.ok(completeHtml.includes(translateZh('evalVerdict-current')))
+  assert.ok(completeHtml.includes('当前版本结构更清晰'))
+  assert.ok(completeHtml.includes(translateZh('evalConfidence-high')))
+  assert.ok(completeHtml.includes(translateZh('evalRecommendation-continue')))
+  assert.ok(completeHtml.includes(translateZh('evalConflictCount').replace('{count}', '0')))
+  assert.ok(completeHtml.includes(translateZh('evalStopCount').replace('{count}', '1')))
+  assert.ok(completeHtml.includes('data-testid="eval-pairwise"'))
+  assert.ok(completeHtml.includes('当前版本更完整'))
+  assert.ok(completeHtml.includes('original: warn: structure_weak'))
+  assert.ok(completeHtml.includes('constraint_missing: format — JSON'))
+  assert.ok(completeHtml.includes('篇幅膨胀 1.50×'))
+  const partial: EvaluationRecord = {
+    ...complete,
+    status: 'partial',
+    score: null,
+    dimensions: [],
+    verdict: {
+      ...complete.verdict!,
+      stopRecommendation: 'review',
+      confidence: 'low',
+    },
+    failedItems: [{ item: 'pairwise-ba', reason: 'TIMEOUT' }],
+  }
+  const partialHtml = renderComparePane(partial)
+  assert.ok(partialHtml.includes('data-testid="eval-partial-banner"'))
+  assert.ok(partialHtml.includes('data-testid="eval-partial-retry"'))
+  assert.ok(partialHtml.includes(translateZh('evalScoreLabelPartial')))
+  assert.ok(partialHtml.includes(translateZh('evalBadgePartial')))
+  assert.ok(partialHtml.includes('BA 成对评判'))
+  assert.ok(partialHtml.includes('TIMEOUT'))
+  assert.ok(partialHtml.includes(translateZh('evalRecommendation-review')))
+  assert.ok(!partialHtml.includes('data-testid="eval-degraded-banner"'))
+  const degradedResult: EvaluationRecord = {
+    ...complete,
+    mode: 'result',
+    level: undefined,
+    status: 'degraded',
+    score: null,
+    failedItems: undefined,
+    rawOutput: 'raw',
+    diagnostic: {
+      failedLevel: 2,
+      errorCode: 'JSON_SCANNER_MISS',
+      retryCount: 0,
+      modelName: 'deepseek/chat',
+      templateId: EVALUATION_TEMPLATE_IDS.result,
+    },
+  }
+  const degradedHtml = renderComparePane(degradedResult)
+  assert.ok(degradedHtml.includes('data-testid="eval-degraded-banner"'))
+  assert.ok(!degradedHtml.includes('data-testid="eval-partial-banner"'))
+})
+
 test('历史评估恢复：pickLatestForChain 不再跳过 compare 记录', () => {
   const records: EvaluationRecord[] = [
     { id: 'e1', chainId: 'c1', createdAt: 1000, mode: 'result' },
@@ -1812,6 +1945,77 @@ test('对比实测面板：缺陷回流按是否成链切换默认动作，成�
   assert.ok(emptyHtml.includes(translateZh('evalBringFocusOne')))
   assert.ok(!emptyHtml.includes('data-testid="cmp-bring-focus-all"'))
   assert.ok(!emptyHtml.includes(translateZh('evalBringAll')))
+})
+
+test('对比实测面板：partial 横幅列出失败子项错误码并内嵌重试失败项按钮', () => {
+  const emptyStats = { durationMs: 0, ttftMs: null, usage: null }
+  const evaluation: EvaluationRecord = {
+    id: 'eval-compare-partial',
+    chainId: 'chain-compare',
+    createdAt: 1000,
+    mode: 'compare',
+    level: 'strict',
+    status: 'partial',
+    score: null,
+    dimensions: [],
+    advice: [],
+    rawOutput: 'raw',
+    judge: { provider: 'p', model: 'main' },
+    verdict: {
+      winner: 'tie',
+      summary: '',
+      stopRecommendation: 'review',
+      confidence: 'low',
+      conflictSignals: [],
+      stopSignals: [],
+    },
+    failedItems: [{ item: 'pairwise-ba', reason: 'TIMEOUT' }],
+  }
+  const html = renderToStaticMarkup(
+    React.createElement(ComparePane, {
+      t: translateZh,
+      language: 'zh',
+      level: 'strict',
+      onLevelChange: noop,
+      models: [{ provider: 'p', providerName: 'P', model: 'main', name: 'Main Model' }],
+      mainSelection: { provider: 'p', model: 'main', reasoningEffort: null },
+      readonly: false,
+      chainAtCap: false,
+      nextVersionNumber: 1,
+      testInput: '',
+      onTestInputChange: noop,
+      rightOverride: false,
+      onRightOverrideChange: noop,
+      rightSelection: {},
+      onRightSelectionChange: noop,
+      testSelection: {},
+      onTestSelectionChange: noop,
+      originalPrompt: '',
+      currentPrompt: '',
+      variableDefaults: {},
+      compareVariables: {},
+      onCompareVariableChange: noop,
+      compare: {
+        phase: 'idle',
+        sidePhase: { original: 'idle', current: 'idle' },
+        output: { original: '', current: '' },
+        reasoning: { original: '', current: '' },
+        stats: { original: { ...emptyStats }, current: { ...emptyStats } },
+      },
+      error: null,
+      evaluation,
+      onRun: noop,
+      onStop: noop,
+      onSend: noop,
+      onRetryCompare: noop,
+      onBringDefect: noop,
+    }),
+  )
+  assert.ok(html.includes('data-testid="cmp-partial"'))
+  assert.ok(html.includes('BA 成对评判（TIMEOUT）'))
+  assert.ok(html.includes('data-testid="cmp-retry"'))
+  assert.ok(html.includes(translateZh('evalRetryCompare')))
+  assert.ok(html.includes(translateZh('evalRecommendation-review')))
 })
 
 test('对比实测面板：提示词含变量时渲染折叠变量输入区并预填默认值/当前值', () => {

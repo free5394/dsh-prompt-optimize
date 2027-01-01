@@ -355,6 +355,14 @@ export const evaluationRecordSchema: RecordSchema<EvaluationRecord> = makeSchema
     }
     requireString(inflation, 'note', '评估记录 inflation.note', true)
   }
+  if (value.staticChecks !== undefined) {
+    if (!Array.isArray(value.staticChecks)) fail('评估记录 staticChecks 必须是数组')
+    if (value.staticChecks.length > 40) fail('评估记录 staticChecks 最多 40 条')
+    for (const rawLine of value.staticChecks) {
+      if (typeof rawLine !== 'string') fail('评估记录 staticChecks 条目必须是字符串')
+      if (rawLine.length > 300) fail('评估记录 staticChecks 条目过长')
+    }
+  }
   return { ...value, id, chainId, createdAt }
 })
 

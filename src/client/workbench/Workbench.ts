@@ -555,6 +555,9 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                     onSend: () => {
                       void evaluation.sendCompare()
                     },
+                    onRetryCompare: () => {
+                      void evaluation.runEvaluation({ mode: 'compare', retryEvaluationId: evaluation.evaluation?.id })
+                    },
                     onBringDefect: bringDefect,
                     onBringDefectToFocus: bringDefectToFocus,
                     hasChain: state.chain !== null,
