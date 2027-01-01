@@ -19,7 +19,7 @@ const HOST_RUN_REPORTS = new Set([
 ])
 const HOST_SCREENSHOT_SPECS: Record<string, { label: string; expected: number }> = {
   'host-full-chain.json': { label: '全链路', expected: 10 },
-  'eval-full.json': { label: '评估', expected: 10 },
+  'eval-full.json': { label: '评估', expected: 21 },
   'patch-rewrite-full.json': { label: '补丁与重写', expected: 6 },
 }
 
