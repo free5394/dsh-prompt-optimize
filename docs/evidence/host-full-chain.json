@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-01T15:14:11.010Z",
+  "generatedAt": "2027-01-01T15:31:59.802Z",
   "script": "scripts/capture-host-chain.mjs",
   "command": "pnpm run capture:host:chain",
-  "commit": "3c863187aeac896d65de177aaec3c456d70fd56855fd970b964b4edcbb5a29ce",
-  "tree": "82b58cf630ba86de161f762ccbd9f9d2e2877d44129ce038a5ee32b11dca62ac",
+  "commit": "abb4ee0494ded769b61a8cd4513f062efcee8fa505050e5fa207681e4822b252",
+  "tree": "98430f2cdacfb81fd16f7c4ea3ad55127b2275b04d688688b6c67532ef45e4b6",
   "worktreeDirty": false,
   "hostVersion": "0.3.0-rc.5",
   "runtime": "Web（独立临时 DSH_HOME + 打包产物 + 本地 mock SSE 模型后端）",
