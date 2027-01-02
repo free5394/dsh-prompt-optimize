@@ -19,6 +19,8 @@ test('体积报告展示总量、剩余预算与模块增量', () => {
   assert.match(text, /total: 3,000 \/ 4,000 bytes \(1,000 bytes left\)/)
   assert.match(text, /client:src\/a\.ts \+100/)
   assert.match(text, /client:src\/b\.ts \+100/)
+  assert.match(text, /top modules by bytes:/)
+  assert.match(text, /client:src\/a\.ts 300/)
 })
 
 test('体积报告在超限时给出超出字节数，并按大小列出模块', () => {
@@ -34,4 +36,14 @@ test('体积报告在超限时给出超出字节数，并按大小列出模块',
   assert.match(text, /total: 4,100 \/ 4,000 bytes \(over by 100 bytes\)/)
   assert.match(text, /top modules by bytes:/)
   assert.ok(text.indexOf('client:src/large.ts') < text.indexOf('client:src/small.ts'))
+})
+
+test('剩余预算不足 2 KiB 时提前警告', () => {
+  const text = formatSizeReport({
+    files: [{ file: 'client.js', bytes: 1024 * 1024 }],
+    modules: [],
+    limit: 1024 * 1024 + 1024,
+  })
+
+  assert.match(text, /warning: 剩余预算不足 2 KiB/)
 })
