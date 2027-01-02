@@ -7,6 +7,7 @@ import type { StaticCheckResult } from '../../core/static/precheck.ts'
 import type { Translate } from '../locales.ts'
 import { Button, Collapsible, Panel, PanelHead } from '../primitives/index.ts'
 import { PrecheckRow } from './PrecheckRow.ts'
+import type { QuickEntryRequest } from './controller.ts'
 
 export type InputPaneProps = {
   t: Translate
@@ -30,6 +31,10 @@ export type InputPaneProps = {
   onStart: () => void
   onStop: () => void
   onEvaluateOnly: () => void
+  /** 从对话快捷入口带入并冻结的草稿快照；未带入时为 null（不显示来源提示与恢复）。 */
+  frozenDraft?: QuickEntryRequest | null
+  /** 左栏提示里的「恢复」：把输入区恢复为冻结快照。 */
+  onRestoreDraft?: () => void
 }
 
 /** 左栏输入区：原始提示词、零 Token 示例、变量与聚焦说明折叠区及主操作行。 */
@@ -54,6 +59,8 @@ export function InputPane({
   onStart,
   onStop,
   onEvaluateOnly,
+  frozenDraft = null,
+  onRestoreDraft,
 }: InputPaneProps): ReactNode {
   const handleInputKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>): void => {
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
@@ -100,7 +107,25 @@ export function InputPane({
     h(
       Panel,
       { className: 'po-panel-input', labelledBy: 'po-input-label' },
-      h(PanelHead, { stamp: '01', title: t('inputLabel'), titleId: 'po-input-label' }),
+      h(PanelHead, {
+        stamp: '01',
+        title: t('inputLabel'),
+        titleId: 'po-input-label',
+        hint: frozenDraft ? t('quickEntrySourceHint') : undefined,
+        trailing: frozenDraft
+          ? h(
+              'button',
+              {
+                type: 'button',
+                className: 'po-linkbtn',
+                'data-testid': 'draft-restore',
+                disabled: running,
+                onClick: onRestoreDraft,
+              },
+              t('quickEntryRestore'),
+            )
+          : undefined,
+      }),
       h(
         'div',
         { className: overLimit ? 'po-textarea-shell po-is-over' : 'po-textarea-shell' },

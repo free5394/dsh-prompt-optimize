@@ -83,6 +83,8 @@ export type WorkbenchAction =
   | { type: 'setTemplate'; templateId: string; variables?: Record<string, string> }
   | { type: 'setIterationTemplate'; templateId: string }
   | { type: 'setInput'; input: string }
+  /** 从对话输入框快捷入口带入草稿：清空上一份输入与版本链，进入干净的未运行状态。 */
+  | { type: 'loadDraft'; input: string }
   | { type: 'setVariable'; name: string; value: string }
   | { type: 'setFocusBrief'; focusBrief: string }
   | { type: 'setModel'; provider: string; model: string; reasoningEffort?: string | null }
@@ -397,6 +399,19 @@ export function reduceWorkbench(state: WorkbenchState, action: WorkbenchAction):
       }
     case 'setInput':
       return { ...state, input: action.input }
+    case 'loadDraft': {
+      if (state.phase === 'running') return state
+      return {
+        ...state,
+        ...IDLE_RUN_STATE,
+        phase: 'idle',
+        readonlySnapshot: false,
+        chain: null,
+        activeVersionId: ORIGINAL_VERSION_ID,
+        input: action.input,
+        diffBase: 'previous',
+      }
+    }
     case 'setVariable':
       return { ...state, variables: { ...state.variables, [action.name]: action.value } }
     case 'setFocusBrief':

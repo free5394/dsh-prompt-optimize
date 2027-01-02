@@ -16,6 +16,9 @@ export const ALLOWED_CLIENT_INJECT = new Set([
   '@deepseek-ai/dsh-client-connection',
   '@deepseek-ai/dsh-client-ui-layout',
   '@deepseek-ai/dsh-client-ui-sidebar',
+  '@deepseek-ai/dsh-api-session-controller',
+  '@deepseek-ai/dsh-client-ui-conversation',
+  '@deepseek-ai/dsh-client-ui-workspace',
 ])
 
 function stripComments(source) {

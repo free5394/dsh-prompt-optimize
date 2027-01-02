@@ -31,6 +31,7 @@ import type { MessageKey, Translate } from '../locales.ts'
 import { Banner, Toast } from '../primitives/index.ts'
 import { BottomNav, type WorkbenchPage } from './BottomNav.ts'
 import { ControlBar } from './ControlBar.ts'
+import { ConfirmDialog } from './ConfirmDialog.ts'
 import { HistoryPage } from './HistoryPage.ts'
 import { SettingsDialog } from './SettingsDialog.ts'
 import { InputPane } from './InputPane.ts'
@@ -39,6 +40,7 @@ import { EvaluationPane } from './EvaluationPane.ts'
 import { ComparePane } from './ComparePane.ts'
 import { useEvaluation } from './useEvaluation.ts'
 import { usePromptStream } from './usePromptStream.ts'
+import type { PromptStudioController } from './controller.ts'
 
 const ERROR_MESSAGE_KEYS: Record<PromptErrorCode, MessageKey> = {
   INVALID_REQUEST: 'errorInternal',
@@ -84,10 +86,12 @@ export type WorkbenchProps = {
   t: Translate
   language: 'zh' | 'en'
   connection?: RpcConnection
+  /** 插件级长驻控制器：由 apply 创建并传入，切换面板后仍保留运行与冻结快照。 */
+  controller?: PromptStudioController
 }
 
 /** 提示词工坊工作台容器：组合顶栏、控制条、双栏工作区与底部导航。 */
-export function Workbench({ t, language, connection }: WorkbenchProps): ReactNode {
+export function Workbench({ t, language, connection, controller }: WorkbenchProps): ReactNode {
   const {
     state,
     dispatch,
@@ -120,7 +124,19 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
     flushPendingSave,
     waitForPendingSaves,
     historySaveError,
-  } = usePromptStream(language, connection, t)
+    frozenDraft,
+    pendingOverwrite,
+    refillConflict,
+    refillError,
+    notice: controllerNotice,
+    restoreFrozenDraft,
+    confirmOverwrite,
+    cancelOverwrite,
+    requestRefill,
+    confirmRefillOverwrite,
+    copyRefillTextOnly,
+    cancelRefill,
+  } = usePromptStream(language, connection, t, controller)
 
   const [page, setPage] = useState<WorkbenchPage>('workbench')
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -164,7 +180,7 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
     },
     [],
   )
-  const toastMessage = notice ?? (copyState === 'copied' ? t('copied') : null)
+  const toastMessage = notice ?? controllerNotice ?? (copyState === 'copied' ? t('copied') : null)
 
   const boundVariables = variables
     .filter((variable) => {
@@ -224,6 +240,11 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
     state.chain && currentVersion && !running
       ? constraintDiff(state.chain.originalPrompt, effectiveContent(currentVersion)).missing
       : []
+  const refillTarget = activeVersion(state)
+  const refillTargetEmpty = !refillTarget || effectiveContent(refillTarget).trim().length === 0
+  const refillDisabled = frozenDraft === null || refillTargetEmpty
+  const refillDisabledHint =
+    frozenDraft === null ? t('refillNeedsQuickEntry') : refillTargetEmpty ? t('refillEmptyContent') : undefined
 
   const renderSamplePills = (className: string, caption: string): ReactNode =>
     h(
@@ -441,6 +462,8 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                   onEvaluateOnly: () => {
                     void evaluation.runEvaluation({ switchTab: true })
                   },
+                  frozenDraft,
+                  onRestoreDraft: restoreFrozenDraft,
                 }),
                 h(ResultPane, {
                   t,
@@ -450,12 +473,15 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                   errorCode,
                   errorMessage,
                   copyState,
-                  modalOpen: settingsOpen,
+                  modalOpen: settingsOpen || pendingOverwrite !== null || refillConflict !== null,
                   samplePills: renderSamplePills('po-empty-pills', t('sampleCapRight')),
                   onRetry: retryLastRun,
                   onCopy: handleCopy,
                   onIterate: () => startIteration(),
                   onEvaluate: () => evaluation.setTab('evaluate'),
+                  onRefill: () => requestRefill(),
+                  refillDisabled,
+                  refillDisabledHint,
                   onIterationFeedbackChange: (feedback) => dispatch({ type: 'setIterationFeedback', feedback }),
                   iterationTemplates,
                   iterationTemplateId: state.iterationTemplateId,
@@ -577,6 +603,125 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
           ),
         ),
     h(BottomNav, { t, page, onNavigate: navigate }),
+    pendingOverwrite
+      ? h(
+          ConfirmDialog,
+          {
+            eyebrow: t('overwriteEyebrow'),
+            title: t('overwriteTitle'),
+            testId: 'overwrite-dialog',
+            onClose: cancelOverwrite,
+            actions: [
+              {
+                id: 'cancel',
+                label: t('overwriteCancel'),
+                onClick: cancelOverwrite,
+                testId: 'overwrite-cancel',
+              },
+              {
+                id: 'confirm',
+                label: t('overwriteConfirm'),
+                onClick: confirmOverwrite,
+                variant: 'primary',
+                testId: 'overwrite-confirm',
+              },
+            ],
+          },
+          h('p', { className: 'po-confirm-body' }, t('overwriteBody', { count: state.input.length })),
+          h(
+            'div',
+            { className: 'po-cmpx' },
+            h(
+              'div',
+              null,
+              h('b', null, t('overwriteCurrentLabel')),
+              state.input.length > 400 ? `${state.input.slice(0, 400)}…` : state.input,
+            ),
+            h(
+              'div',
+              { className: 'po-new' },
+              h('b', null, t('overwriteIncomingLabel')),
+              pendingOverwrite.initialDraftSnapshot.length > 400
+                ? `${pendingOverwrite.initialDraftSnapshot.slice(0, 400)}…`
+                : pendingOverwrite.initialDraftSnapshot,
+            ),
+          ),
+        )
+      : null,
+    refillConflict
+      ? h(
+          ConfirmDialog,
+          {
+            eyebrow: t('refillConflictEyebrow'),
+            title: t('refillConflictTitle'),
+            testId: 'refill-conflict-dialog',
+            onClose: cancelRefill,
+            actions: [
+              {
+                id: 'cancel',
+                label: t('refillCancel'),
+                onClick: cancelRefill,
+                testId: 'refill-cancel',
+              },
+              {
+                id: 'copy-only',
+                label: t('refillCopyOnly'),
+                onClick: copyRefillTextOnly,
+                testId: 'refill-copy-only',
+              },
+              {
+                id: 'overwrite',
+                label: t('refillOverwrite'),
+                onClick: confirmRefillOverwrite,
+                variant: 'danger',
+                disabled: !refillConflict.sessionExists,
+                testId: 'refill-overwrite',
+              },
+            ],
+          },
+          h(
+            'p',
+            { className: 'po-confirm-body' },
+            t(
+              refillConflict.reason === 'changed'
+                ? 'refillConflictChanged'
+                : refillConflict.reason === 'switched'
+                  ? 'refillConflictSwitched'
+                  : 'refillConflictMissing',
+            ),
+          ),
+          h(
+            'div',
+            { className: 'po-refwarn' },
+            h('span', { className: 'po-badge po-badge-warn' }, t('refillBadgeOverwrite')),
+            h('span', { className: 'po-badge po-badge-warn' }, t('refillBadgeIrreversible')),
+            h('span', { className: 'po-badge po-badge-warn' }, t('refillBadgeClearRefs')),
+          ),
+          h(
+            'div',
+            { className: 'po-cmpx' },
+            h(
+              'div',
+              null,
+              h('b', null, t('refillSnapshotLabel')),
+              refillConflict.frozen.initialDraftSnapshot.length > 400
+                ? `${refillConflict.frozen.initialDraftSnapshot.slice(0, 400)}…`
+                : refillConflict.frozen.initialDraftSnapshot,
+            ),
+            h(
+              'div',
+              { className: 'po-new' },
+              h('b', null, t('refillCurrentDraftLabel')),
+              refillConflict.currentDraft === null
+                ? t('refillCurrentDraftMissing')
+                : refillConflict.currentDraft.length > 400
+                  ? `${refillConflict.currentDraft.slice(0, 400)}…`
+                  : refillConflict.currentDraft,
+            ),
+          ),
+          refillError ? h('p', { className: 'po-refill-error', role: 'alert' }, refillError) : null,
+        )
+      : null,
     h(SettingsDialog, {
       t,
       language,
