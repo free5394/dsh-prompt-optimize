@@ -57,4 +57,4 @@
 - `src/client/messages.json`：运行时中文与英文文案。
 - `docs/dev/prototype-15/src/i18n.json`：冻结原型的文案对照。
 
-改完运行 `pnpm verify:prototype`；新增或改名键前先确认 `pnpm check:locale` 仍通过。
+改完运行 `pnpm verify:prototype`。

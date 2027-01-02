@@ -28,12 +28,12 @@ Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/d
 3. `docs/dev/` 是只读历史快照，不随实现滚动维护；其中 `docs/dev/prototype-15/` 是已冻结的设计源，可作实现与验收依据（同样只读），实现依据取 `docs/dev/prototype-15/src/`（`body.html`、`script.js`、`i18n.json`、`styles.css`），`index.html` 是生成物。完整语义校准放在 M6/#14。所有说明资源的路径、命令和契约必须可核验。
 4. 改活文档后跑 `pnpm test`；不通过时修实现或真实语义，不能把失效引用伪装为通过。
 5. 宿主令牌由 `pnpm export:tokens` 刷新；不手改自动生成区，新增/删除配置与能力名同步可验证契约。
-6. 新增或移动任意 `.md` 前先对 `tests/docs-sync.test.ts` 的文档白名单：只放行 `AGENTS.md`、活文档（`README.md`、`DESIGN.md`、`GLOSSARY.md`、`docs/architecture.md`、`docs/DETAIL.md`、`docs/DETAIL.zh.md`）、`docs/adr/0001-config-privacy-version.md`、`docs/adr/0002-dual-transport-streaming.md`、`docs/agents/domain.md`、`docs/agents/issue-tracker.md`、`docs/agents/triage-labels.md`，以及 `docs/dev/**`；其余会被判为野生说明文档；临时稿放 `.tmp/`（已忽略）。
+6. 新增或移动任意 `.md` 前先对 `tests/docs-sync.test.ts` 的文档白名单：只放行 `AGENTS.md`、活文档（`README.md`、`DESIGN.md`、`GLOSSARY.md`、`docs/architecture.md`、`docs/DETAIL.md`、`docs/DETAIL.zh.md`）、`docs/adr/0001-config-privacy-version.md`、`docs/adr/0002-dual-transport-streaming.md`、`docs/agents/domain.md`、`docs/agents/issue-tracker.md`、`docs/agents/plan-template.md`、`docs/agents/review-checklist.md`、`docs/agents/triage-labels.md`，以及 `docs/dev/**`；其余会被判为野生说明文档；临时稿放 `.tmp/`（已忽略）。
 7. `src/client/styles.ts` 是 `pnpm build:styles` 的生成物：评审与验收看 `src/client/workbench/extra-styles.css` 与 `docs/dev/prototype-15/src/styles.css` 的 diff，一致性交给 `pnpm check:styles`。
 
 ## 验证与证据习惯
 
 1. 改代码后先跑 `pnpm check:fast` 做快速反馈（格式化、静态检查、类型检查与不含证据门禁的单元测试）；提交前跑完整 `pnpm check`。产物体积接近上限时用 `pnpm size:report`（默认对比 HEAD）定位模块增量。
-2. 改工作台或评估界面后，先提交代码，再跑 `pnpm evidence:refresh`（全量；`--only=host|chain|eval|patch` 只重拍指定套件，`--list` 列套件，`--dry-run` 只看步骤）重拍 `docs/evidence/` 截图与证据 JSON，并单独提交证据；证据必须来自已提交代码树（`worktreeDirty: false`）。
+2. 改工作台或评估界面后，先提交代码，再跑 `pnpm evidence:refresh`（全量；`--only=host|chain|eval|patch` 只重拍指定套件，`--changed` 按 git diff 自动选套件，`--list` 列套件，`--dry-run` 只看步骤）重拍 `docs/evidence/` 截图与证据 JSON，并单独提交证据；证据必须来自已提交代码树（`worktreeDirty: false`）。
 3. 新增或重命名交互控件时保留稳定 `data-testid`（`tab-*`、`input-*`、`model-*`、`eval-*`、`compare-pane`/`cmp-*`），同步截图脚本与验收断言；证据工作流与未验边界见 `README.md`「证据与复核」；交付说明按其中的「四要素交付证明」撰写（可复现命令、绑定 commit 的原始证据、反例验证、未验项声明）。
 4. 改到可能涉及上游代码的实现时，按 `README.md`「证据与复核」运行 `pnpm run check:agpl -- --archive <tar.gz>`（或默认缓存 `~/.cache/po-agpl/prompt-optimizer-2.19.4.tar.gz`）离线查重并更新 `docs/evidence/agpl-dedup.json`；`pnpm check` 已包含只读门禁 `verify:agpl`，证据摘要过期会失败。
