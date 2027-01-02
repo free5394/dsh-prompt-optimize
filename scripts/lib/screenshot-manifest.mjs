@@ -48,6 +48,21 @@ export const SCREENSHOT_MANIFESTS = {
     'patch-applied-1280.png',
     'patch-skip-toast-1280.png',
   ],
+  'quick-entry.json': [
+    'quick-entry-empty-workbench-1280.png',
+    'quick-entry-conversation-1280.png',
+    'quick-entry-conversation-390.png',
+    'quick-entry-frozen-1280.png',
+    'quick-entry-frozen-dark-1280.png',
+    'quick-entry-overwrite-dialog-1280.png',
+    'quick-entry-running-notice-1280.png',
+    'quick-entry-new-chain-1280.png',
+    'quick-entry-history-1280.png',
+    'quick-entry-refill-toast-1280.png',
+    'quick-entry-refill-conflict-1280.png',
+    'quick-entry-refill-copied-1280.png',
+    'quick-entry-refill-switched-1280.png',
+  ],
 }
 
 export function screenshotNames(screenshots) {

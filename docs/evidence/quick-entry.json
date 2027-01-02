@@ -1,0 +1,337 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2027-01-02T14:30:03.556Z",
+  "script": "scripts/capture-quick-entry.mjs",
+  "command": "pnpm run capture:quick-entry",
+  "commit": "f8f27074564736dc54ad405a690cbfccb55ba483cf0d10a297a0c90ce0e3f56e",
+  "tree": "a0ae427fe142444b4780fec5122d771512e32a5fcdde10ee39970a991cb6e70e",
+  "worktreeDirty": false,
+  "hostVersion": "0.3.0-rc.5",
+  "runtime": "Web（独立临时 DSH_HOME + 打包产物 + 本地 mock SSE 模型后端）",
+  "modelBackend": "本地 mock SSE（工作台流与宿主对话均由本地 mock 响应；不发真实模型请求；记录模型流请求次数）",
+  "testedDesktop": false,
+  "desktopReason": "当前环境未安装 Desktop 宿主；只验证标准 Web profile。",
+  "screenshots": [
+    {
+      "name": "quick-entry-empty-workbench-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "quick-entry-conversation-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "quick-entry-conversation-390.png",
+      "width": 390,
+      "height": 952,
+      "dark": false,
+      "fullPage": true,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "quick-entry-frozen-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "quick-entry-frozen-dark-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": true,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "quick-entry-overwrite-dialog-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "quick-entry-running-notice-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "quick-entry-new-chain-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "quick-entry-history-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "quick-entry-refill-toast-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "quick-entry-refill-conflict-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "quick-entry-refill-copied-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "quick-entry-refill-switched-1280.png",
+      "width": 1280,
+      "height": 900,
+      "dark": false,
+      "fullPage": false,
+      "horizontalOverflow": false
+    }
+  ],
+  "horizontalOverflow390": [],
+  "consoleErrorCount": 0,
+  "consoleErrors": [],
+  "scriptErrors": [],
+  "checks": [
+    {
+      "name": "初始进入对话页且存在侧栏会话项",
+      "passed": true,
+      "detail": "session:session-2a47e305-941b-4b1b-b0b6-2a7542214554"
+    },
+    {
+      "name": "空草稿带入后输入框为空",
+      "passed": true,
+      "detail": "期望 \"\"，实际 \"\""
+    },
+    {
+      "name": "空草稿打开空白工作台（无来源提示/无恢复按钮/无运行态）",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "空草稿带入零模型调用",
+      "passed": true,
+      "detail": "期望 0，实际 0"
+    },
+    {
+      "name": "对话输入框左侧出现快捷入口按钮",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "工作台显示冻结快照来源提示",
+      "passed": true,
+      "detail": "来源 · 会话草稿（已冻结快照）"
+    },
+    {
+      "name": "工作台显示恢复快照按钮",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "非空草稿带入零模型调用",
+      "passed": true,
+      "detail": "期望 0，实际 0"
+    },
+    {
+      "name": "恢复按钮把输入区还原为冻结草稿快照",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "防覆盖弹窗标题",
+      "passed": true,
+      "detail": "期望 \"把这份提示词带到工作台？\"，实际 \"把这份提示词带到工作台？\""
+    },
+    {
+      "name": "防覆盖弹窗说明包含当前草稿字数",
+      "passed": true,
+      "detail": "工作台当前有一份 22 字未提交的草稿。带入这份快捷提示词会替换它，并会把带入内容冻结为新的快照，之后可随时恢复。"
+    },
+    {
+      "name": "防覆盖弹窗打开后焦点落在弹窗内",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "防覆盖弹窗打开时工作台输入未被替换",
+      "passed": true,
+      "detail": "期望 \"这是来源会话里的一段草稿，用来验证快捷入口。\"，实际 \"这是来源会话里的一段草稿，用来验证快捷入口。\""
+    },
+    {
+      "name": "Escape 关闭弹窗后保留原工作台输入",
+      "passed": true,
+      "detail": "期望 \"这是来源会话里的一段草稿，用来验证快捷入口。\"，实际 \"这是来源会话里的一段草稿，用来验证快捷入口。\""
+    },
+    {
+      "name": "Escape 关闭弹窗后冻结快照仍为原草稿",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "确认后冻结为新快照并保留恢复按钮",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "确认替换仍未触发模型调用",
+      "passed": true,
+      "detail": "期望 0，实际 0"
+    },
+    {
+      "name": "开始优化触发一次模型流请求",
+      "passed": true,
+      "detail": "期望 1，实际 1"
+    },
+    {
+      "name": "运行中触发快捷入口保持运行态（未中止）",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "运行中触发快捷入口不替换工作台输入",
+      "passed": true,
+      "detail": "期望 \"第二段草稿：用于触发工作台未入链草稿的防覆盖确认。\"，实际 \"第二段草稿：用于触发工作台未入链草稿的防覆盖确认。\""
+    },
+    {
+      "name": "运行中触发快捷入口保留原冻结快照提示",
+      "passed": true,
+      "detail": "来源 · 会话草稿（已冻结快照）"
+    },
+    {
+      "name": "切换面板后后台流式任务继续并完成入链",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "已有版本链带入新草稿不弹防覆盖确认",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "新草稿载入后版本链重置为空",
+      "passed": true,
+      "detail": "0"
+    },
+    {
+      "name": "新草稿冻结为新快照",
+      "passed": true,
+      "detail": "来源 · 会话草稿（已冻结快照）"
+    },
+    {
+      "name": "已有版本链带入新草稿不新增模型调用",
+      "passed": true,
+      "detail": "期望 1，实际 1"
+    },
+    {
+      "name": "旧版本链自动留存到历史",
+      "passed": true,
+      "detail": "默认通用优化 · 用户提示词\n01-02 22:29\n第二段草稿：用于触发工作台未入链草稿的防覆盖确认。\nv1\n未评估 · 来源 模型生成"
+    },
+    {
+      "name": "第三段优化触发一次模型流请求",
+      "passed": true,
+      "detail": "期望 2，实际 2"
+    },
+    {
+      "name": "回填成功提示说明不支持撤销与引用标签需重新添加",
+      "passed": true,
+      "detail": "已回填到原会话草稿。该操作不支持撤销，原有引用标签已清空，需重新添加。"
+    },
+    {
+      "name": "回填冲突弹窗标题（草稿已变）",
+      "passed": true,
+      "detail": "期望 \"原草稿已经变了\"，实际 \"原草稿已经变了\""
+    },
+    {
+      "name": "草稿已变冲突说明包含不可撤销与引用 chip",
+      "passed": true,
+      "detail": "开始优化时的草稿快照与现在输入框的内容不一致；回填会覆盖原会话草稿，且不可撤销，并会清空现有引用 chip（标签）。"
+    },
+    {
+      "name": "回填冲突弹窗展示三个警示徽标",
+      "passed": true,
+      "detail": "3"
+    },
+    {
+      "name": "回填冲突弹窗展示当时快照与当前输入两栏",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "回填冲突弹窗打开后焦点落在弹窗内",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "仅复制文本分支给出提示",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "仅复制文本分支未改动原会话草稿",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "会话已切换冲突说明正确",
+      "passed": true,
+      "detail": "当前会话已切换。回填会切回原会话并覆盖其草稿，且不可撤销，并会清空现有引用 chip（标签）。"
+    },
+    {
+      "name": "会话已切换时仍允许覆盖原会话草稿",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "覆盖回填后切回原会话",
+      "passed": true,
+      "detail": "期望 \"session:session-2a47e305-941b-4b1b-b0b6-2a7542214554\"，实际 \"session:session-2a47e305-941b-4b1b-b0b6-2a7542214554\""
+    },
+    {
+      "name": "会话已切换冲突的覆盖分支回填成功",
+      "passed": true,
+      "detail": ""
+    }
+  ],
+  "modelStreamRequestCount": 2,
+  "modelStreamRequests": [
+    {
+      "mode": "user",
+      "templateId": "builtin-optimize-user"
+    },
+    {
+      "mode": "user",
+      "templateId": "builtin-optimize-user"
+    }
+  ]
+}

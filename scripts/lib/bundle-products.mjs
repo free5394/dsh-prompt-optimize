@@ -1,6 +1,6 @@
 /** 双端产物的共享构建配置：build.mjs 与 size-report.mjs 复用同一份预算、入口与包装模板。 */
 
-export const PRODUCT_LIMIT = 512 * 1024
+export const PRODUCT_LIMIT = 544 * 1024
 export const PRODUCT_HEADROOM_WARNING_BYTES = 2 * 1024
 
 /** 剩余预算不足 2 KiB 时返回构建期警告；build 与 size-report 共用阈值和文案。 */

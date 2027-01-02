@@ -28,6 +28,9 @@ export type IterationBarProps = {
   onSelectTemplate: (templateId: string) => void
   onIterate: () => void
   onEvaluate: () => void
+  onRefill?: () => void
+  refillDisabled?: boolean
+  refillDisabledHint?: string
 }
 
 /** 定向迭代输入与操作行：独占整行输入，按钮在下方；查看原文时保留布局并禁用。 */
@@ -46,6 +49,9 @@ export function IterationBar({
   onSelectTemplate,
   onIterate,
   onEvaluate,
+  onRefill,
+  refillDisabled = false,
+  refillDisabledHint,
 }: IterationBarProps): ReactNode {
   const feedbackOver = isIterationFeedbackOverLimit(state)
   const evaluateDisabled = isRunning(state) || currentEffectiveText(state).trim().length === 0
@@ -141,10 +147,11 @@ export function IterationBar({
         Button,
         {
           key: 'refill',
-          planned: true,
-          disabled: true,
+          disabled: refillDisabled,
           variant: 'primary',
-          title: t('plannedHint'),
+          title: refillDisabled ? refillDisabledHint : undefined,
+          testId: 'result-refill',
+          onClick: onRefill,
         },
         t('refillToChat'),
       ),

@@ -1513,6 +1513,132 @@
   }
 }
 
+/* ---------- 快捷入口：对话输入框按钮（宿主输入区内的紧凑轻按钮） ---------- */
+.po-quickentry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  flex: none;
+  border: 1px solid transparent;
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--ps-text-xs);
+  line-height: 1;
+  white-space: nowrap;
+}
+.po-quickentry-btn:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+.po-quickentry-btn:focus-visible {
+  outline: 2px solid var(--dsw-alias-border-selected);
+  outline-offset: 1px;
+}
+.po-quickentry-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- 工作台轻量确认弹窗（防覆盖 / 回填冲突）：沿用原型 dialog 语义令牌 ---------- */
+.po-confirm-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 85;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: var(--dsw-alias-bg-mask-1);
+}
+.po-confirm-dialog {
+  width: min(520px, 100%);
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-bg-layer-2);
+  border: 1px solid var(--dsw-alias-border-l2);
+  padding: 18px;
+}
+.po-confirm-dialog:focus {
+  outline: none;
+}
+.po-confirm-eyebrow {
+  margin: 0 0 8px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: var(--ps-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.po-confirm-title {
+  margin: 4px 0 6px;
+  font-size: var(--ps-text-lg);
+  letter-spacing: -0.01em;
+}
+.po-confirm-body {
+  margin: 0 0 10px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: var(--ps-text-sm);
+  line-height: 1.55;
+}
+.po-confirm-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.po-cmpx {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.po-cmpx > div {
+  min-width: 0;
+  max-height: 132px;
+  overflow: auto;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
+  padding: 6px 8px;
+  font-size: var(--ps-text-xs);
+  line-height: 1.55;
+  color: var(--dsw-alias-label-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.po-cmpx b {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+}
+.po-cmpx .po-new {
+  border-color: var(--dsw-alias-state-warn-primary);
+}
+.po-refwarn {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 8px;
+}
+.po-refill-error {
+  margin: 4px 0 0;
+  color: var(--dsw-alias-state-error-primary);
+  font-size: var(--ps-text-xs);
+}
+@container po-appframe (max-width: 480px) {
+  .po-confirm-overlay {
+    padding: 12px;
+  }
+  .po-cmpx {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ---------- 模板库页（独立模板库、搜索筛选卡片、编辑/导入/删除模态） ---------- */
 .po-tplpage {
   max-width: 1180px;

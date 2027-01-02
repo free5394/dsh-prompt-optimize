@@ -15,6 +15,7 @@ const HOST_RUN_REPORTS = new Set([
   'host-full-chain.json',
   'eval-full.json',
   'patch-rewrite-full.json',
+  'quick-entry.json',
   'host-mount-web.json',
   'transport-web.json',
 ])
@@ -22,6 +23,7 @@ const HOST_SCREENSHOT_LABELS: Record<string, string> = {
   'host-full-chain.json': '全链路',
   'eval-full.json': '评估',
   'patch-rewrite-full.json': '补丁与重写',
+  'quick-entry.json': '快捷入口',
 }
 
 type JsonObject = Record<string, unknown>

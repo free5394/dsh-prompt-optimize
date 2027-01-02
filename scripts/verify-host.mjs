@@ -9,6 +9,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readGitState } from './lib/git-state.mjs'
 import { findExternalSpecifiers } from './lib/host-deps.mjs'
+import { formatEvidenceJson } from './lib/evidence-json.mjs'
 import {
   dismissHostOverlays,
   redact,
@@ -199,10 +200,10 @@ try {
   exitCode = 1
 } finally {
   if (stdoutMode) {
-    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`)
+    process.stdout.write(await formatEvidenceJson(report, resolve(repository, 'docs/evidence/host-mount-web.json')))
   } else {
     await mkdir(dirname(outPath), { recursive: true })
-    await writeFile(outPath, `${JSON.stringify(report, null, 2)}\n`)
+    await writeFile(outPath, await formatEvidenceJson(report, outPath), 'utf8')
     console.log(
       JSON.stringify(
         {

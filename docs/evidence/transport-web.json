@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-02T11:38:31.159Z",
+  "generatedAt": "2027-01-02T14:30:39.060Z",
   "script": "scripts/probe-transport.mjs",
   "command": "pnpm probe:transport",
-  "commit": "6ab0f609103ec27c08634e92fe82417e22e317e2e8d8cdd6cf9ff4f8aaf8b997",
-  "tree": "e0130549cc8a838af12ab41744d4bb48af82b73418fc532233f5ab4c4443a1d6",
+  "commit": "f8f27074564736dc54ad405a690cbfccb55ba483cf0d10a297a0c90ce0e3f56e",
+  "tree": "a0ae427fe142444b4780fec5122d771512e32a5fcdde10ee39970a991cb6e70e",
   "worktreeDirty": false,
   "hostVersion": "0.3.0-rc.5",
   "nodeVersion": "v24.22.3",

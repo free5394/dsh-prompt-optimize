@@ -35,6 +35,9 @@ import type { GatewayDeps } from '../src/server/gateway.ts'
 import { COMPARE_STREAM_ROUTE_PATH, PANEL_ID, STREAM_ROUTE_PATH } from '../src/shared/contract.ts'
 import { browserPath, sandboxArgs } from '../scripts/lib/chromium.mjs'
 import { createClientHost } from './fixtures/client-host.ts'
+import { createQuickEntryButton } from '../src/client/quick-entry/QuickEntryButton.ts'
+import { createQuickEntryHost } from '../src/client/quick-entry/host.ts'
+import { PromptStudioController, type QuickEntryHost } from '../src/client/workbench/controller.ts'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const translateZh = createTranslate('zh')
@@ -189,21 +192,25 @@ test('主面板与侧栏同键注册，生命周期可分离释放', () => {
   const host = createClientHost(translateZh)
   apply(host.ctx)
   assert.equal(host.dictionaryCount, 1)
-  assert.equal(host.registrations.length, 2)
+  assert.equal(host.registrations.length, 3)
   assert.equal(host.registrations[0]?.name, 'main')
   assert.equal(host.registrations[0]?.key, PANEL_ID)
-  assert.equal(host.registrations[1]?.name, 'sidebar.panellist')
-  assert.equal(host.registrations[1]?.id, PANEL_ID)
-  assert.equal(host.registrations[1]?.label?.(), zh.panelTitle)
+  assert.equal(host.registrations[1]?.name, 'conversation.input.left')
+  assert.equal(host.registrations[1]?.id, 'prompt-studio-quick-entry')
+  assert.equal(host.registrations[2]?.name, 'sidebar.panellist')
+  assert.equal(host.registrations[2]?.id, PANEL_ID)
+  assert.equal(host.registrations[2]?.label?.(), zh.panelTitle)
   assert.equal(host.registrations[0]?.locale, NS)
   assert.deepEqual(host.effectLabels, [
     'prompt-studio: styles',
     'prompt-studio: dictionaries',
+    'prompt-studio: controller',
     'prompt-studio: main view',
+    'prompt-studio: quick entry',
     'prompt-studio: sidebar entry',
   ])
   host.disposeOne('prompt-studio: main view')
-  assert.equal(host.registrations.length, 1)
+  assert.equal(host.registrations.length, 2)
   assert.equal(host.dictionaryCount, 1)
   host.dispose()
   assert.equal(host.dictionaryCount, 0)
@@ -216,8 +223,12 @@ test('槽位 disposer 可重复调用，不会误删相邻注册', () => {
   const disposeMain = host.disposeOne('prompt-studio: main view')
   disposeMain?.()
   const remaining = host.registrations[0]
+  assert.equal(host.registrations.length, 2)
+  assert.equal(remaining?.name, 'conversation.input.left')
+  const disposeQuickEntry = host.disposeOne('prompt-studio: quick entry')
+  disposeQuickEntry?.()
   assert.equal(host.registrations.length, 1)
-  assert.equal(remaining?.name, 'sidebar.panellist')
+  assert.equal(host.registrations[0]?.name, 'sidebar.panellist')
   const disposeSidebar = host.disposeOne('prompt-studio: sidebar entry')
   disposeSidebar?.()
   assert.equal(host.registrations.length, 0)
@@ -276,6 +287,7 @@ async function ensureE2eEnv(): Promise<{ browser: Browser; origin: string }> {
     import React, { useState } from 'react'
     import { createRoot } from 'react-dom/client'
     import { PromptStudioPage, shellStyles } from './src/client/index.ts'
+    import { PromptStudioController } from './src/client/workbench/controller.ts'
     import { createTranslate } from './src/client/locales.ts'
     import { Switch } from './src/client/primitives/index.ts'
 
@@ -301,12 +313,24 @@ async function ensureE2eEnv(): Promise<{ browser: Browser; origin: string }> {
       const calls = []
       const historyAbortProbe = { calls: 0, signals: [] as any[], slowResolved: false }
       let releaseSlowHistoryList: (() => void) | null = null
+      const quick = {
+        hostState: {
+          sessions: { 'session-a': '来源草稿' } as Record<string, string>,
+          main: 'session-a' as string | null,
+          filled: [] as any[],
+          notified: [] as string[],
+          showCount: 0,
+          opened: [] as string[],
+        },
+        controller: null as any,
+      }
       ;(window as any).studioProbe = {
         historyStore,
         historyEvaluations,
         calls,
         runtime,
         historyAbort: historyAbortProbe,
+        quick,
       }
       const historyEvalRecord = (id: string, score: number, createdAt: number) => {
         const chain = historyStore[0]
@@ -539,6 +563,31 @@ async function ensureE2eEnv(): Promise<{ browser: Browser; origin: string }> {
           React.createElement(Switch, { id: 'sw1', checked, onChange: setChecked, label: '保留历史' }),
           React.createElement(Switch, { id: 'sw2', checked: disabledChecked, onChange: setDisabledChecked, label: '已禁用', disabled: true }),
         )
+      }
+      if (scenario === 'quick-entry') {
+        const [controller] = React.useState(() => {
+          const host = {
+            hasSession: (id: string) => Object.prototype.hasOwnProperty.call(quick.hostState.sessions, id),
+            currentMainSessionId: () => quick.hostState.main,
+            readDraft: (id: string) => quick.hostState.sessions[id],
+            showWorkbench: () => {
+              quick.hostState.showCount += 1
+            },
+            openSession: (id: string) => {
+              quick.hostState.opened.push(id)
+            },
+            fillDraft: (id: string, text: string, notice: string) => {
+              quick.hostState.filled.push({ id, text, notice })
+              quick.hostState.sessions[id] = text
+              quick.hostState.notified.push(notice)
+              return true
+            },
+          }
+          const created = new PromptStudioController({ connection, language: lang, translate: t, host })
+          quick.controller = created
+          return created
+        })
+        return React.createElement(PromptStudioPage, { t, connection, initialLanguage: lang, controller })
       }
       return React.createElement(PromptStudioPage, { t, connection, initialLanguage: lang })
     }
@@ -3341,6 +3390,586 @@ test('E2E: 补丁预览面板语义与设置弹窗打开时 Escape 不误关预�
         timeout: 2000,
       },
     )
+  } finally {
+    await page.close()
+  }
+})
+
+// ---------------------------------------------------------------------------
+// Issue #10：对话输入框快捷入口、防覆盖与回填安全守卫
+// ---------------------------------------------------------------------------
+
+type FakeQuickEntryHost = {
+  host: QuickEntryHost
+  drafts: Map<string, string>
+  fills: { sessionId: string; text: string; notice: string }[]
+  panel: string | null
+  mainSession: string | undefined
+  setMain(sessionId: string): void
+  editDraft(sessionId: string, draft: string): void
+  removeSession(sessionId: string): void
+}
+
+function createFakeQuickEntryHost(initial: Record<string, string>, main: string): FakeQuickEntryHost {
+  const drafts = new Map(Object.entries(initial))
+  const fills: { sessionId: string; text: string; notice: string }[] = []
+  const fake: FakeQuickEntryHost = {
+    drafts,
+    fills,
+    panel: null,
+    mainSession: main,
+    setMain(sessionId) {
+      fake.mainSession = sessionId
+    },
+    editDraft(sessionId, draft) {
+      drafts.set(sessionId, draft)
+    },
+    removeSession(sessionId) {
+      drafts.delete(sessionId)
+    },
+    host: {
+      showWorkbench() {
+        fake.panel = PANEL_ID
+      },
+      hasSession(sessionId) {
+        return drafts.has(sessionId)
+      },
+      currentMainSessionId() {
+        return fake.mainSession
+      },
+      readDraft(sessionId) {
+        return drafts.get(sessionId)
+      },
+      fillDraft(sessionId, text, notice) {
+        if (!drafts.has(sessionId)) return false
+        fills.push({ sessionId, text, notice })
+        drafts.set(sessionId, text)
+        fake.mainSession = sessionId
+        return true
+      },
+    },
+  }
+  return fake
+}
+
+function createQuickEntryController(host: FakeQuickEntryHost) {
+  return new PromptStudioController({
+    translate: translateZh,
+    language: 'zh',
+    host: host.host,
+  })
+}
+
+/** 用纯 reducer 派发构造一条已完成的优化版本链（不触网）。 */
+function seedDoneChain(controller: PromptStudioController, input: string, output: string): void {
+  controller.dispatch({ type: 'setInput', input })
+  controller.dispatch({ type: 'start', kind: 'optimize', now: 1000, chainId: 'chain-quick-entry' })
+  controller.dispatch({
+    type: 'stream',
+    event: {
+      type: 'meta',
+      requestId: 'req-1',
+      mode: 'user',
+      templateId: 'builtin-optimize-user',
+      provider: 'p',
+      model: 'm',
+    },
+  })
+  controller.dispatch({ type: 'stream', event: { type: 'delta', text: output } })
+  controller.dispatch({
+    type: 'stream',
+    event: { type: 'done', finishReason: 'stop', stopped: false, usage: null, durationMs: 12, ttftMs: 3 },
+  })
+}
+
+test('快捷入口：非空草稿打开工作台并冻结快照，空草稿打开空白工作台，零模型调用', () => {
+  const fake = createFakeQuickEntryHost({ s1: '请帮我优化这段草稿' }, 's1')
+  const controller = createQuickEntryController(fake)
+  try {
+    controller.requestQuickEntry('s1', '请帮我优化这段草稿')
+    assert.equal(fake.panel, PANEL_ID)
+    assert.deepEqual(controller.getSnapshot().frozenDraft, {
+      sourceSessionId: 's1',
+      initialDraftSnapshot: '请帮我优化这段草稿',
+    })
+    assert.equal(controller.getSnapshot().state.input, '请帮我优化这段草稿')
+    assert.equal(controller.getSnapshot().state.phase, 'idle')
+    assert.equal(controller.getSnapshot().state.chain, null)
+
+    // 已有输入与版本链时，空草稿直接打开空白工作台并清掉冻结快照
+    seedDoneChain(controller, '旧提示词', '优化后的旧提示词')
+    assert.ok(controller.getSnapshot().state.chain)
+    controller.requestQuickEntry('s1', '   ')
+    assert.equal(controller.getSnapshot().state.input, '')
+    assert.equal(controller.getSnapshot().state.chain, null)
+    assert.equal(controller.getSnapshot().frozenDraft, null)
+    assert.equal(controller.getSnapshot().pendingOverwrite, null)
+    controller.dispose()
+  } finally {
+    controller.dispose()
+  }
+})
+
+test('快捷入口 S5：运行中不打断，仅切到工作台并提示等待完成或手动停止', () => {
+  const fake = createFakeQuickEntryHost({ s1: '旧草稿' }, 's1')
+  const controller = createQuickEntryController(fake)
+  try {
+    controller.dispatch({ type: 'start', kind: 'optimize', now: 2000, chainId: 'chain-running' })
+    assert.equal(controller.getSnapshot().state.phase, 'running')
+    fake.panel = null
+    controller.requestQuickEntry('s1', '新草稿')
+    assert.equal(fake.panel, PANEL_ID)
+    assert.equal(controller.getSnapshot().state.phase, 'running')
+    assert.equal(controller.getSnapshot().frozenDraft, null)
+    assert.equal(controller.getSnapshot().pendingOverwrite, null)
+    assert.equal(controller.getSnapshot().notice, zh.quickEntryRunningNotice)
+    controller.dispose()
+  } finally {
+    controller.dispose()
+  }
+})
+
+test('快捷入口 S5：未入链编辑文本与带入草稿不同时先确认，替换/保留两分支准确', () => {
+  const fake = createFakeQuickEntryHost({ s1: '带入草稿' }, 's1')
+  const controller = createQuickEntryController(fake)
+  try {
+    controller.dispatch({ type: 'setInput', input: '手写未入链的内容' })
+    controller.requestQuickEntry('s1', '带入草稿')
+    assert.equal(controller.getSnapshot().pendingOverwrite?.initialDraftSnapshot, '带入草稿')
+    assert.equal(controller.getSnapshot().state.input, '手写未入链的内容')
+    assert.equal(controller.getSnapshot().frozenDraft, null)
+
+    // 保留现有内容
+    controller.cancelOverwrite()
+    assert.equal(controller.getSnapshot().pendingOverwrite, null)
+    assert.equal(controller.getSnapshot().state.input, '手写未入链的内容')
+    assert.equal(controller.getSnapshot().frozenDraft, null)
+
+    // 替换并冻结新快照
+    controller.requestQuickEntry('s1', '带入草稿')
+    controller.confirmOverwrite()
+    assert.equal(controller.getSnapshot().pendingOverwrite, null)
+    assert.equal(controller.getSnapshot().state.input, '带入草稿')
+    assert.deepEqual(controller.getSnapshot().frozenDraft, {
+      sourceSessionId: 's1',
+      initialDraftSnapshot: '带入草稿',
+    })
+    controller.dispose()
+  } finally {
+    controller.dispose()
+  }
+})
+
+test('快捷入口 S5：已有版本链且输入区就是原草稿时无缝载入新草稿，旧链已留存历史', async () => {
+  const saved: unknown[] = []
+  const fake = createFakeQuickEntryHost({ s1: '新草稿' }, 's1')
+  const controller = new PromptStudioController({
+    translate: translateZh,
+    language: 'zh',
+    host: fake.host,
+    connection: {
+      rpc: {
+        call: async (_channel, endpoint, payload) => {
+          if (endpoint === 'history/save') {
+            saved.push(payload)
+            return { ok: true, value: (payload as { chain: unknown }).chain }
+          }
+          return { ok: true, value: {} }
+        },
+      },
+    },
+  })
+  try {
+    seedDoneChain(controller, '旧提示词', '优化后的提示词')
+    await controller.waitForPendingSaves()
+    assert.equal(saved.length, 1)
+    assert.equal(controller.getSnapshot().state.input, '旧提示词')
+    controller.requestQuickEntry('s1', '新草稿')
+    assert.equal(controller.getSnapshot().pendingOverwrite, null)
+    assert.equal(controller.getSnapshot().state.input, '新草稿')
+    assert.equal(controller.getSnapshot().state.chain, null)
+    await controller.waitForPendingSaves()
+    assert.deepEqual(saved[0] && (saved[0] as { chain: { originalPrompt: string } }).chain.originalPrompt, '旧提示词')
+    controller.dispose()
+  } finally {
+    controller.dispose()
+  }
+})
+
+test('回填 Q5：草稿未变且未切会话时直接写入生效文本（含手工微调）并提示不可撤销与引用标签', () => {
+  const fake = createFakeQuickEntryHost({ s1: '原始草稿' }, 's1')
+  const controller = createQuickEntryController(fake)
+  try {
+    controller.requestQuickEntry('s1', '原始草稿')
+    seedDoneChain(controller, '原始草稿', '生成结果')
+    controller.requestRefill()
+    assert.equal(fake.fills.length, 1)
+    assert.equal(fake.fills[0]?.sessionId, 's1')
+    assert.equal(fake.fills[0]?.text, '生成结果')
+    assert.equal(fake.fills[0]?.notice, zh.refillToast)
+    assert.match(zh.refillToast, /不支持撤销/)
+    assert.match(zh.refillToast, /引用标签/)
+    assert.equal(fake.drafts.get('s1'), '生成结果')
+    assert.equal(controller.getSnapshot().refillConflict, null)
+
+    // 手工微调后回填生效文本 editedContent ?? generatedContent
+    const versionId = controller.getSnapshot().state.activeVersionId
+    controller.dispatch({ type: 'saveEdit', versionId, text: '手工改过的结果', now: 5000 })
+    fake.editDraft('s1', '原始草稿')
+    controller.requestRefill()
+    assert.equal(fake.fills.length, 2)
+    assert.equal(fake.fills[1]?.text, '手工改过的结果')
+    controller.dispose()
+  } finally {
+    controller.dispose()
+  }
+})
+
+test('回填 Q5 反例：源草稿改动、当前会话切换、源会话消失分别弹二次确认并保留两分支', async () => {
+  const fake = createFakeQuickEntryHost({ s1: '原始草稿', s2: '其它会话' }, 's1')
+  const controller = createQuickEntryController(fake)
+  const clipboardCalls: string[] = []
+  const originalClipboard = Object.getOwnPropertyDescriptor(globalThis.navigator, 'clipboard')
+  Object.defineProperty(globalThis.navigator, 'clipboard', {
+    configurable: true,
+    value: {
+      writeText: async (text: string) => {
+        clipboardCalls.push(text)
+      },
+    },
+  })
+  try {
+    controller.requestQuickEntry('s1', '原始草稿')
+    seedDoneChain(controller, '原始草稿', '生成的生效文本')
+
+    // 1) 源草稿已变
+    fake.editDraft('s1', '原始草稿 + 用户继续编辑')
+    controller.requestRefill()
+    let conflict = controller.getSnapshot().refillConflict
+    assert.equal(conflict?.reason, 'changed')
+    assert.equal(conflict?.sessionExists, true)
+    assert.equal(conflict?.currentDraft, '原始草稿 + 用户继续编辑')
+    assert.equal(conflict?.targetText, '生成的生效文本')
+    assert.equal(fake.fills.length, 0)
+
+    // 仅复制文本：不改源草稿
+    controller.copyRefillTextOnly()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.deepEqual(clipboardCalls, ['生成的生效文本'])
+    assert.equal(fake.drafts.get('s1'), '原始草稿 + 用户继续编辑')
+    assert.equal(controller.getSnapshot().refillConflict, null)
+    assert.equal(controller.getSnapshot().notice, zh.refillCopied)
+
+    // 覆盖原会话草稿：写入并关闭确认
+    controller.requestRefill()
+    controller.confirmRefillOverwrite()
+    assert.equal(fake.fills.length, 1)
+    assert.equal(fake.fills[0]?.text, '生成的生效文本')
+    assert.equal(fake.drafts.get('s1'), '生成的生效文本')
+    assert.equal(controller.getSnapshot().refillConflict, null)
+
+    // 2) 当前主会话已切到 s2
+    fake.editDraft('s1', '原始草稿')
+    fake.setMain('s2')
+    controller.requestRefill()
+    conflict = controller.getSnapshot().refillConflict
+    assert.equal(conflict?.reason, 'switched')
+    assert.equal(conflict?.sessionExists, true)
+    assert.equal(fake.fills.length, 1)
+
+    // 取消：不写入、不改主会话
+    controller.cancelRefill()
+    assert.equal(controller.getSnapshot().refillConflict, null)
+    assert.equal(fake.fills.length, 1)
+    assert.equal(fake.mainSession, 's2')
+
+    // 3) 源会话已不存在：复制文本可用，覆盖按钮禁用并报错
+    fake.removeSession('s1')
+    controller.requestRefill()
+    conflict = controller.getSnapshot().refillConflict
+    assert.equal(conflict?.reason, 'missing')
+    assert.equal(conflict?.sessionExists, false)
+    controller.confirmRefillOverwrite()
+    assert.equal(controller.getSnapshot().refillError, zh.refillSessionMissing)
+    assert.equal(fake.fills.length, 1)
+    controller.cancelRefill()
+    assert.equal(controller.getSnapshot().refillError, null)
+    controller.dispose()
+  } finally {
+    if (originalClipboard) Object.defineProperty(globalThis.navigator, 'clipboard', originalClipboard)
+    else Reflect.deleteProperty(globalThis.navigator, 'clipboard')
+    controller.dispose()
+  }
+})
+
+test('回填按钮：无冻结快照或生效文本为空时禁用并给出原因', () => {
+  const fake = createFakeQuickEntryHost({ s1: '' }, 's1')
+  const controller = createQuickEntryController(fake)
+  try {
+    const html = renderToStaticMarkup(React.createElement(PromptStudioPage, { t: translateZh, controller }))
+    assert.ok(!html.includes('data-testid="result-refill"'))
+    // 直接构造结果态（无冻结快照）验证按钮禁用
+    seedDoneChain(controller, '提示词', '结果文本')
+    const htmlWithResult = renderToStaticMarkup(React.createElement(PromptStudioPage, { t: translateZh, controller }))
+    assert.match(htmlWithResult, /data-testid="result-refill" disabled=""/)
+    assert.ok(htmlWithResult.includes(zh.refillToChat))
+    controller.dispose()
+  } finally {
+    controller.dispose()
+  }
+})
+
+test('快捷入口来源提示与恢复：冻结快照后左栏显示来源与恢复，恢复把输入区还原为快照', () => {
+  const fake = createFakeQuickEntryHost({ s1: '冻结时的草稿' }, 's1')
+  const controller = createQuickEntryController(fake)
+  try {
+    controller.requestQuickEntry('s1', '冻结时的草稿')
+    controller.dispatch({ type: 'setInput', input: '后来又改的' })
+    const html = renderToStaticMarkup(React.createElement(PromptStudioPage, { t: translateZh, controller }))
+    assert.ok(html.includes(zh.quickEntrySourceHint))
+    assert.match(html, /data-testid="draft-restore"/)
+    controller.restoreFrozenDraft()
+    assert.equal(controller.getSnapshot().state.input, '冻结时的草稿')
+    assert.equal(controller.getSnapshot().notice, zh.draftRestored)
+    controller.dispose()
+  } finally {
+    controller.dispose()
+  }
+})
+
+test('快捷入口按钮：仅会话作用域渲染，点击读取实时草稿交给控制器（非空带入、空草稿打开空白）', () => {
+  const fake = createFakeQuickEntryHost({ s1: '会话草稿' }, 's1')
+  const controller = createQuickEntryController(fake)
+  try {
+    const Button = createQuickEntryButton(controller, fake.host)
+    const noSession = renderToStaticMarkup(React.createElement(Button, {}))
+    assert.equal(noSession, '')
+    const markup = renderToStaticMarkup(React.createElement(Button, { sessionId: 's1', t: translateZh }))
+    assert.match(markup, /data-testid="quick-entry-button"/)
+    assert.ok(markup.includes(zh.quickEntry))
+    assert.match(markup, /aria-label="带入工作台"/)
+    controller.dispose()
+  } finally {
+    controller.dispose()
+  }
+})
+
+test('回填/防覆盖弹窗静态语义：Escape 可关闭且呈 alertdialog 语义', () => {
+  const fake = createFakeQuickEntryHost({ s1: '新带入' }, 's1')
+  const controller = createQuickEntryController(fake)
+  try {
+    controller.dispatch({ type: 'setInput', input: '现有未入链文本' })
+    controller.requestQuickEntry('s1', '新带入')
+    const html = renderToStaticMarkup(React.createElement(PromptStudioPage, { t: translateZh, controller }))
+    assert.match(html, /role="alertdialog"/)
+    assert.match(html, /aria-modal="true"/)
+    assert.ok(html.includes(zh.overwriteTitle))
+    assert.ok(html.includes(zh.overwriteCurrentLabel))
+    assert.ok(html.includes(zh.overwriteIncomingLabel))
+    assert.match(html, /data-testid="overwrite-cancel"/)
+    assert.match(html, /data-testid="overwrite-confirm"/)
+    controller.dispose()
+  } finally {
+    controller.dispose()
+  }
+})
+
+test('真实宿主适配器：setDraft 同时切回源会话、清空 panel 并弹通知；缺服务安全降级', () => {
+  const host = createClientHost(translateZh, {
+    sessions: { 'session-1': { draft: '当前草稿', mainView: true }, 'session-2': { draft: '' } },
+  })
+  apply(host.ctx)
+  const adapter = createQuickEntryHost(host.ctx)
+  try {
+    assert.equal(adapter.hasSession('session-2'), true)
+    assert.equal(adapter.hasSession('session-missing'), false)
+    assert.equal(adapter.currentMainSessionId(), 'session-1')
+    assert.equal(adapter.readDraft('session-1'), '当前草稿')
+    adapter.showWorkbench()
+    assert.equal(host.panel, PANEL_ID)
+    const ok = adapter.fillDraft('session-1', '回填文本', '已回填')
+    assert.equal(ok, true)
+    assert.equal(host.getDraft('session-1'), '回填文本')
+    assert.deepEqual(host.notices.at(-1), { sessionId: 'session-1', level: 'info', text: '已回填' })
+    assert.deepEqual(host.openSessionCalls, ['session-1'])
+    assert.equal(adapter.fillDraft('session-missing', 'x', 'y'), false)
+  } finally {
+    host.dispose()
+  }
+})
+
+test('E2E: 快捷入口回填守卫、冲突确认弹窗两分支、Escape 与焦点归还', async () => {
+  const { browser, origin } = await ensureE2eEnv()
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  page.setDefaultTimeout(4000)
+  try {
+    streamMode = 'normal'
+    streamCalls = 0
+    await page.addInitScript(() => {
+      ;(window as any).poCopiedCapture = []
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: async (text: string) => {
+            ;(window as any).poCopiedCapture.push(text)
+          },
+        },
+      })
+    })
+    await page.goto(`${origin}/?scenario=quick-entry`)
+    await page.waitForSelector('[data-testid="input-start"]')
+    await page.evaluate(() => (window as any).studioProbe.quick.controller.requestQuickEntry('session-a', '来源草稿'))
+    await page.waitForFunction(
+      () =>
+        (document.querySelector('[data-testid="input-textarea"]') as HTMLTextAreaElement | null)?.value === '来源草稿',
+    )
+    assert.equal(await page.locator('[data-testid="draft-restore"]').isVisible(), true)
+    // 零模型调用：带入冻结快照后尚未发起优化
+    assert.equal(streamCalls, 0)
+
+    // 生成一版，让回填按钮可用
+    await page.locator('[data-testid="input-start"]').click()
+    await page.waitForSelector('.po-verline')
+    await page.waitForFunction(() =>
+      document.querySelector('.po-resulttext')?.textContent?.includes('你好最终改写结果'),
+    )
+    const refill = page.locator('[data-testid="result-refill"]')
+    assert.equal(await refill.isDisabled(), false)
+
+    // 草稿未变且未切会话：直接回填生效文本并提示不可撤销/引用标签
+    await refill.click()
+    const direct = await page.evaluate(() => (window as any).studioProbe.quick.hostState)
+    assert.equal(direct.filled.length, 1)
+    assert.equal(direct.filled[0].id, 'session-a')
+    assert.equal(direct.filled[0].text, '你好最终改写结果')
+    assert.equal(direct.filled[0].notice, zh.refillToast)
+    assert.equal(await page.locator('[data-testid="refill-conflict-dialog"]').count(), 0)
+
+    // 源草稿已被修改：弹二次确认，Escape 关闭并把焦点还给回填按钮
+    await page.evaluate(() => {
+      ;(window as any).studioProbe.quick.hostState.sessions['session-a'] = '被改过的草稿'
+    })
+    await refill.focus()
+    await refill.click()
+    const dialog = page.locator('[data-testid="refill-conflict-dialog"]')
+    await dialog.waitFor()
+    assert.equal(await dialog.getAttribute('role'), 'alertdialog')
+    assert.equal(await dialog.getAttribute('aria-modal'), 'true')
+    assert.ok((await dialog.textContent())?.includes(zh.refillConflictChanged))
+    assert.ok((await dialog.textContent())?.includes('被改过的草稿'))
+    assert.ok((await dialog.textContent())?.includes(zh.refillSnapshotLabel))
+    assert.equal(await page.evaluate(() => (window as any).studioProbe.quick.hostState.filled.length), 1)
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'detached' })
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-testid')), 'result-refill')
+
+    // 仅复制文本：不改原草稿
+    await refill.click()
+    await dialog.waitFor()
+    await page.locator('[data-testid="refill-copy-only"]').click()
+    await dialog.waitFor({ state: 'detached' })
+    assert.equal(await page.evaluate(() => (window as any).studioProbe.quick.hostState.filled.length), 1)
+    assert.equal(
+      await page.evaluate(() => (window as any).studioProbe.quick.hostState.sessions['session-a']),
+      '被改过的草稿',
+    )
+    assert.deepEqual(await page.evaluate(() => (window as any).poCopiedCapture), ['你好最终改写结果'])
+    assert.ok((await page.locator('.po-toast').textContent())?.includes(zh.refillCopied))
+
+    // 仍然覆盖：写入生效文本
+    await refill.click()
+    await dialog.waitFor()
+    await page.locator('[data-testid="refill-overwrite"]').click()
+    await dialog.waitFor({ state: 'detached' })
+    const afterOverwrite = await page.evaluate(() => (window as any).studioProbe.quick.hostState)
+    assert.equal(afterOverwrite.filled.length, 2)
+    assert.equal(afterOverwrite.sessions['session-a'], '你好最终改写结果')
+
+    // 当前会话已切换：弹 switched 文案
+    await page.evaluate(() => {
+      const q = (window as any).studioProbe.quick
+      q.hostState.sessions['session-a'] = '来源草稿'
+      q.hostState.sessions['session-b'] = ''
+      q.hostState.main = 'session-b'
+    })
+    await refill.click()
+    await dialog.waitFor()
+    assert.ok((await dialog.textContent())?.includes(zh.refillConflictSwitched))
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'detached' })
+
+    // 源会话已不存在：覆盖按钮禁用
+    await page.evaluate(() => {
+      const q = (window as any).studioProbe.quick
+      q.hostState.main = 'session-a'
+      delete q.hostState.sessions['session-a']
+    })
+    await refill.click()
+    await dialog.waitFor()
+    assert.equal(await page.locator('[data-testid="refill-overwrite"]').isDisabled(), true)
+    assert.ok((await dialog.textContent())?.includes(zh.refillConflictMissing))
+  } finally {
+    await page.close()
+  }
+})
+
+test('E2E: 快捷入口防覆盖确认弹窗（取消/替换分支、Escape 与焦点恢复）', async () => {
+  const { browser, origin } = await ensureE2eEnv()
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  page.setDefaultTimeout(4000)
+  try {
+    await page.goto(`${origin}/?scenario=quick-entry`)
+    await page.waitForSelector('[data-testid="input-start"]')
+    await page.evaluate(() =>
+      (window as any).studioProbe.quick.controller.requestQuickEntry('session-a', '第一版快捷草稿'),
+    )
+    await page.waitForFunction(
+      () =>
+        (document.querySelector('[data-testid="input-textarea"]') as HTMLTextAreaElement | null)?.value ===
+        '第一版快捷草稿',
+    )
+    const textarea = page.locator('[data-testid="input-textarea"]')
+    await textarea.fill('工作台里的未入链编辑')
+    await textarea.focus()
+
+    // 未入链编辑与带入草稿不同：弹防覆盖确认，焦点移入弹窗（首个按钮=取消）
+    await page.evaluate(() =>
+      (window as any).studioProbe.quick.controller.requestQuickEntry('session-a', '第二版快捷草稿'),
+    )
+    const dialog = page.locator('[data-testid="overwrite-dialog"]')
+    await dialog.waitFor()
+    assert.equal(await dialog.getAttribute('role'), 'alertdialog')
+    assert.equal(await dialog.getAttribute('aria-modal'), 'true')
+    const text = (await dialog.textContent()) ?? ''
+    assert.ok(text.includes(zh.overwriteTitle))
+    assert.ok(text.includes('工作台里的未入链编辑'))
+    assert.ok(text.includes('第二版快捷草稿'))
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-testid')), 'overwrite-cancel')
+    // Escape 关闭并归还焦点到触发前元素，工作台输入保持不变
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'detached' })
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-testid')), 'input-textarea')
+    assert.equal(await textarea.inputValue(), '工作台里的未入链编辑')
+
+    // 取消：保留现有内容
+    await page.evaluate(() =>
+      (window as any).studioProbe.quick.controller.requestQuickEntry('session-a', '第二版快捷草稿'),
+    )
+    await dialog.waitFor()
+    await page.locator('[data-testid="overwrite-cancel"]').click()
+    await dialog.waitFor({ state: 'detached' })
+    assert.equal(await textarea.inputValue(), '工作台里的未入链编辑')
+
+    // 确认替换：冻结新快照并清空旧链
+    await page.evaluate(() =>
+      (window as any).studioProbe.quick.controller.requestQuickEntry('session-a', '第二版快捷草稿'),
+    )
+    await dialog.waitFor()
+    await page.locator('[data-testid="overwrite-confirm"]').click()
+    await dialog.waitFor({ state: 'detached' })
+    assert.equal(await textarea.inputValue(), '第二版快捷草稿')
+    assert.equal(await page.locator('[data-testid="draft-restore"]').isVisible(), true)
+    assert.equal(await page.locator('[data-testid="result-refill"]').count(), 0)
   } finally {
     await page.close()
   }

@@ -36,7 +36,10 @@
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-layout",
         "@deepseek-ai/dsh-client-ui-sidebar",
-        "@deepseek-ai/dsh-client-connection"
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-workspace"
       ]
     }
   },
@@ -80,6 +83,7 @@
     "capture:host:chain": "node scripts/capture-host-chain.mjs",
     "capture:eval": "node scripts/capture-eval.mjs",
     "capture:patch-rewrite": "node scripts/capture-patch-rewrite.mjs",
+    "capture:quick-entry": "node scripts/capture-quick-entry.mjs",
     "evidence:refresh": "node scripts/evidence-refresh.mjs",
     "check:agpl": "node scripts/check-agpl.mjs",
     "verify:agpl": "node scripts/check-agpl.mjs --check",

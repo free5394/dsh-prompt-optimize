@@ -26,6 +26,11 @@ export type ResultPaneProps = {
   onCopy: () => void
   onIterate: () => void
   onEvaluate: () => void
+  /** 回填到对话：把当前查看版本的生效文本写回源会话草稿。 */
+  onRefill?: () => void
+  /** 回填按钮禁用（未从快捷入口带入冻结快照，或当前没有可回填的生效文本）。 */
+  refillDisabled?: boolean
+  refillDisabledHint?: string
   onIterationFeedbackChange: (feedback: string) => void
   iterationTemplates: readonly TemplateMeta[]
   iterationTemplateId: string
@@ -91,6 +96,9 @@ export function ResultPane({
   onCopy,
   onIterate,
   onEvaluate,
+  onRefill,
+  refillDisabled = false,
+  refillDisabledHint,
   onIterationFeedbackChange,
   iterationTemplates,
   iterationTemplateId,
@@ -404,6 +412,9 @@ export function ResultPane({
           onSelectTemplate: onSelectIterationTemplate,
           onIterate,
           onEvaluate,
+          onRefill,
+          refillDisabled,
+          refillDisabledHint,
         }),
       )
     }

@@ -4,7 +4,7 @@
  */
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { chmod, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { browserPath, sandboxArgs } from './chromium.mjs'
@@ -79,7 +79,8 @@ export function requireDshPackagePath(env = process.env, { autoDetect = true, se
   if (candidates.length === 0) {
     throw new Error(
       '缺少 DSH_PACKAGE_PATH；请将其指向已安装的 @deepseek-ai/dsh 目录，例如：\n' +
-        '  DSH_PACKAGE_PATH=$(npm root -g)/@deepseek-ai/dsh pnpm verify:host',
+        '  export DSH_PACKAGE_PATH=$(npm root -g)/@deepseek-ai/dsh\n' +
+        '然后重新运行刚才的命令。',
     )
   }
   let installed = ''
@@ -104,7 +105,7 @@ export function requireDshPackagePath(env = process.env, { autoDetect = true, se
   }
   throw new Error(
     '缺少 DSH_PACKAGE_PATH，且未能在 npm/pnpm 全局根中找到 @deepseek-ai/dsh；请显式指定，例如：\n' +
-      `  DSH_PACKAGE_PATH=$(npm root -g)/@deepseek-ai/dsh pnpm verify:host\n` +
+      `  export DSH_PACKAGE_PATH=$(npm root -g)/@deepseek-ai/dsh\n` +
       `  已尝试：${candidates.join('、')}`,
   )
 }
@@ -113,7 +114,7 @@ export function requireDshPackagePath(env = process.env, { autoDetect = true, se
 export async function dismissHostOverlays(evaluate, { maxRounds = 6, requireClear = false } = {}) {
   const visibleModals = () =>
     evaluate(
-      `[...document.querySelectorAll('[role="dialog"][aria-modal="true"], dialog[open]')].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 }).length`,
+      `[...document.querySelectorAll('[role="dialog"][aria-modal="true"], dialog[open], [class*="_dialog"]')].filter((el) => { if (el.closest('.po-root')) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 }).length`,
     )
   let clicked = false
   for (let round = 0; round < maxRounds; round += 1) {
@@ -133,27 +134,172 @@ export async function dismissHostOverlays(evaluate, { maxRounds = 6, requireClea
 /** 在页面内点击「继续」或弹窗关闭按钮；返回是否点击成功。 */
 export const dismissHostOverlaysExpression = `(() => {
   const norm = (value) => (value ?? '').replace(/\\s+/g, ' ').trim()
-  const clickButton = (predicate) => {
-    const hit = [...document.querySelectorAll('button, [role="button"]')].find(predicate)
-    if (!hit) return false
-    hit.click()
-    return true
+  const isOurs = (el) => Boolean(el.closest('.po-root'))
+  const clickIn = (roots, predicate) => {
+    for (const root of roots) {
+      const hit = [...root.querySelectorAll('button, [role="button"]')].find(predicate)
+      if (hit) { hit.click(); return true }
+    }
+    return false
+  }
+  const isContinue = (el) => norm(el.textContent) === '继续'
+  const isClose = (button) => {
+    const label = button.getAttribute('aria-label') ?? ''
+    const text = norm(button.textContent)
+    return label.includes('关闭') || label.toLowerCase().includes('close') || text === '×' || text === '✕' || text === 'Close' || /^(知道了|我知道了|关闭|以后再说)$/.test(text)
   }
   let clicked = false
   for (let i = 0; i < 6; i++) {
-    const dialogs = [...document.querySelectorAll('[role="dialog"], dialog')]
+    const dialogs = [...document.querySelectorAll('[role="dialog"], dialog, [class*="_dialog"]')].filter((el) => !isOurs(el))
     if (!dialogs.length) break
-    if (clickButton((element) => norm(element.textContent) === '继续')) { clicked = true; continue }
-    const close = dialogs.flatMap((dialog) => [...dialog.querySelectorAll('button')]).find((button) => {
-      const label = button.getAttribute('aria-label') ?? ''
-      const text = norm(button.textContent)
-      return label.includes('关闭') || label.toLowerCase().includes('close') || text === '×' || text === '✕' || text === 'Close'
-    })
-    if (close) { close.click(); clicked = true; continue }
+    if (clickIn(dialogs, isContinue)) { clicked = true; continue }
+    if (clickIn(dialogs, isClose)) { clicked = true; continue }
     break
   }
   return clicked
 })()`
+
+export const HOST_COMPOSER_SELECTOR = '[data-composer-input]'
+export const HOST_SESSION_ITEM_SELECTOR = '[role="treeitem"][data-row-key^="session:"]'
+
+/**
+ * 在隔离 profile 的 storages/workspace.json 预置一个工作区，避免首启自动创建工作区失败提示。
+ */
+export async function seedWorkspace(
+  home,
+  { path, title = 'testws', workspaceId = '11111111-1111-4111-8111-111111111111', now = new Date().toISOString() } = {},
+) {
+  const storages = join(home, 'storages')
+  await mkdir(storages, { recursive: true })
+  await writeFile(
+    join(storages, 'workspace.json'),
+    JSON.stringify({
+      unit: { name: 'workspace', version: 2 },
+      global: { initialized: true, workspaceIds: [workspaceId], archivedSessionIds: [] },
+      tables: {
+        workspaces: {
+          [workspaceId]: { path, title, sessionIds: [], createdAt: now, updatedAt: now },
+        },
+      },
+    }),
+  )
+  return workspaceId
+}
+
+/** 发送一次按键（支持修饰键，如 Ctrl+A 的 modifiers=2）。 */
+export async function pressKey(session, { key, code = key, windowsVirtualKeyCode, modifiers = 0 }) {
+  const base = { key, code, windowsVirtualKeyCode, nativeVirtualKeyCode: windowsVirtualKeyCode, modifiers }
+  await session.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', ...base })
+  await session.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base })
+}
+
+/** 在视口坐标处发送真实鼠标点击。 */
+export async function clickAt(session, x, y) {
+  await session.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+  await session.cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 })
+  await session.cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 })
+}
+
+/**
+ * 等待定位表达式返回的元素位于最顶层（未被宿主弹窗遮挡）后发送真实鼠标点击。
+ * locateExpression 是返回 Element|null 的页面内表达式；被遮挡时自动尝试关闭宿主弹窗并重试。
+ */
+export async function clickByPoint(
+  session,
+  locateExpression,
+  { label = '目标元素', attempts = 10, settleMs = 200 } = {},
+) {
+  let last = null
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    const point = await session.evaluate(`(() => {
+      const el = (${locateExpression})
+      if (!el) return { ok: false, reason: 'missing' }
+      const rect = el.getBoundingClientRect()
+      if (rect.width <= 0 || rect.height <= 0) return { ok: false, reason: 'hidden' }
+      const x = rect.left + rect.width / 2
+      const y = rect.top + rect.height / 2
+      const top = document.elementFromPoint(x, y)
+      const hit = Boolean(top) && (top === el || el.contains(top))
+      const topName = top
+        ? top.tagName + '.' + (typeof top.className === 'string' ? top.className : (top.className?.baseVal ?? ''))
+        : 'none'
+      return { ok: hit, x, y, reason: hit ? 'ok' : 'covered:' + topName }
+    })()`)
+    if (point.ok) {
+      await clickAt(session, point.x, point.y)
+      await sleep(settleMs)
+      return point
+    }
+    last = point
+    if (String(point.reason).startsWith('covered')) await dismissHostOverlays(session.evaluate, { requireClear: false })
+    await sleep(250)
+  }
+  throw new Error(`无法点击${label}：${last?.reason ?? '未知原因'}`)
+}
+
+/** 点击 CSS 选择器命中的第一个元素（自动处理宿主弹窗遮挡）。 */
+export async function clickSelector(session, selector, options = {}) {
+  return clickByPoint(session, `document.querySelector(${JSON.stringify(selector)})`, {
+    label: options.label ?? selector,
+    ...options,
+  })
+}
+
+/** 点击侧栏会话列表中的指定标题会话项（不会触发顶部「新建会话」按钮）。 */
+export async function clickSessionItem(session, title = '新会话', options = {}) {
+  const normalized = JSON.stringify(title)
+  return clickByPoint(
+    session,
+    `[...document.querySelectorAll(${JSON.stringify(HOST_SESSION_ITEM_SELECTOR)})].find((el) => !el.closest('.po-root') && (el.innerText ?? '').replace(/\\s+/g, ' ').trim() === ${normalized})`,
+    { label: `侧栏会话「${title}」`, ...options },
+  )
+}
+
+/** 读取对话输入框（contenteditable）当前文本。 */
+export async function readComposerText(session, selector = HOST_COMPOSER_SELECTOR) {
+  return session.evaluate(
+    `(() => { const el = document.querySelector(${JSON.stringify(selector)}); return el ? (el.innerText ?? el.textContent ?? '') : null })()`,
+  )
+}
+
+/**
+ * 聚焦对话输入框并整段写入文本（先 Ctrl+A 全选，再 insertText 覆盖）。
+ * 遇到宿主弹窗遮挡或未聚焦时自动关闭弹窗并重试；写入后校验文本一致，否则抛错。
+ */
+const normalizeComposerText = (value) =>
+  (value ?? '')
+    .replace(/\r/g, '')
+    .replace(/\u00a0/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+export async function focusComposerAndType(
+  session,
+  text,
+  { selector = HOST_COMPOSER_SELECTOR, label = '对话输入框', attempts = 4 } = {},
+) {
+  const expected = normalizeComposerText(text)
+  let actual = null
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    await dismissHostOverlays(session.evaluate, { requireClear: false })
+    await clickSelector(session, selector, { label, settleMs: 300 })
+    await sleep(150)
+    const active = await session.evaluate(
+      `document.activeElement === document.querySelector(${JSON.stringify(selector)})`,
+    )
+    if (!active) {
+      await sleep(300)
+      continue
+    }
+    await pressKey(session, { key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 2 })
+    if (text.length === 0) await pressKey(session, { key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 })
+    else await session.cdp.send('Input.insertText', { text })
+    await sleep(350)
+    actual = await readComposerText(session, selector)
+    if (normalizeComposerText(actual) === expected) return actual
+  }
+  throw new Error(`无法向${label}写入文本（${selector}）：期望 ${JSON.stringify(text)}，实际 ${JSON.stringify(actual)}`)
+}
 
 /** 跨平台解析 pnpm：优先复用 npm_execpath，其次搜索 PATH（兼容 Windows pnpm.cmd/exe）。 */
 export function resolvePnpm(env = process.env) {

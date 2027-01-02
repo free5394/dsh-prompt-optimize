@@ -12,8 +12,11 @@ import { PANEL_ID } from '../shared/contract.ts'
 import type { LocaleSnapshotLike, LocaleSource, RpcConnection } from './api.ts'
 import { en, interpolate, NS, zh, type MessageKey, type MessageParams, type Translate } from './locales.ts'
 import { ErrorCard } from './primitives/index.ts'
+import { createQuickEntryButton } from './quick-entry/QuickEntryButton.ts'
+import { createQuickEntryHost, type QuickEntryContext } from './quick-entry/host.ts'
 import { styles } from './styles.ts'
 import { Workbench } from './workbench/Workbench.ts'
+import { PromptStudioController } from './workbench/controller.ts'
 
 type Disposer = () => void
 
@@ -27,6 +30,14 @@ export type ClientContext = {
     subscribe?(listener: () => void): Disposer
   }
   connection?: RpcConnection
+  /** 会话控制器（ctx.sessions）：主会话保留信息与会话作用域。 */
+  sessions?: QuickEntryContext['sessions']
+  /** 会话输入服务（ctx.conversation）：读写会话草稿与弹出宿主通知。 */
+  conversation?: QuickEntryContext['conversation']
+  /** 布局服务（ctx.layout）：切换主区域面板。 */
+  layout?: QuickEntryContext['layout']
+  /** 工作区导航（ctx.uiWorkspace）：切回原会话并显示对话。 */
+  uiWorkspace?: QuickEntryContext['uiWorkspace']
   slots: {
     inject(name: string, factory: () => Disposer): Disposer
     register<P>(options: Record<string, unknown>, component: ComponentType<P>): Disposer
@@ -36,7 +47,7 @@ export type ClientContext = {
 type SlotProps = { t?: Translate }
 type IconProps = { size?: number; active?: boolean }
 
-export const inject = ['slots', 'locale', 'connection']
+export const inject = ['slots', 'locale', 'connection', 'sessions', 'conversation', 'layout', 'uiWorkspace']
 
 const STYLE_ID = 'prompt-studio-shell-style'
 
@@ -116,12 +127,18 @@ export type PromptStudioPageProps = {
   localeSource?: LocaleSource
   connection?: RpcConnection
   initialLanguage?: 'zh' | 'en'
+  /** 插件级长驻控制器；直接渲染页面不传时由 Workbench 自建随挂载期存活的实例。 */
+  controller?: PromptStudioController
 }
 
 export const PromptStudioPage: FunctionComponent<PromptStudioPageProps> = (props) => {
   const t = props.t ?? fallbackTranslate
   const language = useLanguage(props.localeSource, props.initialLanguage ?? 'zh')
-  return h(StudioErrorBoundary, { t }, h(Workbench, { t, language, connection: props.connection }))
+  return h(
+    StudioErrorBoundary,
+    { t },
+    h(Workbench, { t, language, connection: props.connection, controller: props.controller }),
+  )
 }
 
 export function PromptStudioIcon({ size = 20 }: IconProps): ReactNode {
@@ -162,6 +179,7 @@ function createStudioPage(bindings: {
   localeSource?: LocaleSource
   connection?: RpcConnection
   initialLanguage?: 'zh' | 'en'
+  controller?: PromptStudioController
 }): ComponentType<SlotProps> {
   return function BoundPromptStudioPage(props: SlotProps): ReactNode {
     return h(PromptStudioPage, {
@@ -170,6 +188,7 @@ function createStudioPage(bindings: {
       localeSource: bindings.localeSource,
       connection: bindings.connection,
       initialLanguage: bindings.initialLanguage,
+      controller: bindings.controller,
     })
   }
 }
@@ -179,11 +198,23 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => injectStyles(), 'prompt-studio: styles')
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'prompt-studio: dictionaries')
   const t = ctx.locale.bind(NS)
+  const host = createQuickEntryHost(ctx)
+  const controller = new PromptStudioController({
+    connection: ctx.connection,
+    language: readLanguage(ctx.locale),
+    translate: t,
+    host,
+  })
+  ctx.effect(() => {
+    controller.start()
+    return () => controller.dispose()
+  }, 'prompt-studio: controller')
   const bindings = {
     boundT: t,
     localeSource: ctx.locale,
     connection: ctx.connection,
     initialLanguage: readLanguage(ctx.locale),
+    controller,
   }
   ctx.effect(
     () =>
@@ -191,6 +222,17 @@ export function apply(ctx: ClientContext): void {
         ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS }, createStudioPage(bindings)),
       ),
     'prompt-studio: main view',
+  )
+  const QuickEntryButton = createQuickEntryButton(controller, host)
+  ctx.effect(
+    () =>
+      ctx.slots.inject('conversation.input.left', () =>
+        ctx.slots.register(
+          { name: 'conversation.input.left', id: 'prompt-studio-quick-entry', order: 10, locale: NS },
+          QuickEntryButton,
+        ),
+      ),
+    'prompt-studio: quick entry',
   )
   ctx.effect(
     () =>
