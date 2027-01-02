@@ -6,6 +6,7 @@ export declare function selectEvidenceSteps(
   changedFiles?: readonly string[],
 ): readonly string[]
 export declare const EVIDENCE_REFRESH_NEXT_STEP: string
+export declare function nextEvidenceCommand(step: string): string
 export declare function runEvidenceSteps(
   steps: readonly string[],
   options?: {

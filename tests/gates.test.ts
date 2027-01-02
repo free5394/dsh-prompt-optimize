@@ -6,9 +6,11 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { format, resolveConfig } from 'prettier'
 import { checkHostDeps } from '../scripts/lib/host-deps.mjs'
 import { checkLocaleKeys } from '../scripts/check-locale-keys.mjs'
 import { browserPath } from '../scripts/lib/chromium.mjs'
+import { formatEvidenceJson } from '../scripts/lib/evidence-json.mjs'
 import { redact, requireDshPackagePath, retryStart, serverLogTail } from '../scripts/lib/host-session.mjs'
 import {
   CI_FAST_STEPS,
@@ -21,6 +23,7 @@ import {
 import {
   EVIDENCE_REFRESH_NEXT_STEP,
   EVIDENCE_REFRESH_STEPS,
+  nextEvidenceCommand,
   runEvidenceSteps,
   selectEvidenceSteps,
   selectSuitesForChanges,
@@ -394,6 +397,7 @@ test('完整 check 先批量跑快速阶段，失败时汇总并停在快速阶�
 
 test('evidence:refresh 按顺序刷新全部证据并提示下一步', () => {
   assert.deepEqual(EVIDENCE_REFRESH_STEPS, [
+    'export:tokens',
     'build',
     'check:agpl',
     'capture:host',
@@ -401,6 +405,8 @@ test('evidence:refresh 按顺序刷新全部证据并提示下一步', () => {
     'capture:eval',
     'capture:patch-rewrite',
     'capture:quick-entry',
+    'verify:host',
+    'probe:transport',
     'verify:evidence',
   ])
   assert.match(EVIDENCE_REFRESH_NEXT_STEP, /pnpm check/)
@@ -409,22 +415,38 @@ test('evidence:refresh 按顺序刷新全部证据并提示下一步', () => {
     EVIDENCE_REFRESH_NEXT_STEP.indexOf('docs/evidence') < EVIDENCE_REFRESH_NEXT_STEP.indexOf('pnpm check'),
     '提示顺序应为先提交证据再跑全量门禁',
   )
+  assert.equal(nextEvidenceCommand('capture:eval'), 'pnpm evidence:refresh --only=eval')
+  assert.equal(nextEvidenceCommand('verify:host'), 'pnpm evidence:refresh')
 })
 
 test('evidence:refresh 支持只重拍指定套件', () => {
   assert.deepEqual(selectEvidenceSteps([]), EVIDENCE_REFRESH_STEPS)
-  assert.deepEqual(selectEvidenceSteps(['--only=eval']), ['build', 'check:agpl', 'capture:eval', 'verify:evidence'])
+  assert.deepEqual(selectEvidenceSteps(['--only=eval']), [
+    'export:tokens',
+    'build',
+    'check:agpl',
+    'capture:eval',
+    'verify:host',
+    'probe:transport',
+    'verify:evidence',
+  ])
   assert.deepEqual(selectEvidenceSteps(['--only=patch,host']), [
+    'export:tokens',
     'build',
     'check:agpl',
     'capture:host',
     'capture:patch-rewrite',
+    'verify:host',
+    'probe:transport',
     'verify:evidence',
   ])
   assert.deepEqual(selectEvidenceSteps(['--only=quick']), [
+    'export:tokens',
     'build',
     'check:agpl',
     'capture:quick-entry',
+    'verify:host',
+    'probe:transport',
     'verify:evidence',
   ])
   assert.throws(() => selectEvidenceSteps(['--only=nope']), /未知证据套件: nope/)
@@ -437,11 +459,24 @@ test('evidence:refresh 支持按变更文件选择套件', () => {
   assert.deepEqual(selectSuitesForChanges(['src/client/messages.json']), undefined)
   assert.deepEqual(selectSuitesForChanges([]), undefined)
   assert.deepEqual(selectEvidenceSteps(['--changed'], ['src/client/workbench/EvaluationPane.ts']), [
+    'export:tokens',
     'build',
     'check:agpl',
     'capture:eval',
+    'verify:host',
+    'probe:transport',
     'verify:evidence',
   ])
+})
+
+test('formatEvidenceJson 生成可直接通过 Prettier 门禁的证据 JSON', async () => {
+  const value = { schemaVersion: 1, checks: [{ transport: 'rpc', ok: true }], names: ['rpc', 'sse'] }
+  const file = path.join(root, 'docs/evidence/transport-web.json')
+  const text = await formatEvidenceJson(value, file)
+  assert.match(text, /"names": \["rpc", "sse"\]/)
+  assert.deepEqual(JSON.parse(text), value)
+  const config = await resolveConfig(file, { editorconfig: true })
+  assert.equal(await format(text, { ...config, filepath: file }), text)
 })
 
 test('启动重试在失败后重试一次并保留尝试次数与脱敏原因', async () => {
