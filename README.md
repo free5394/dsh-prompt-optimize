@@ -48,7 +48,8 @@
 | `pnpm capture:eval`                         | 重拍评估报告与对比实测 Tab 的亮/暗 × 1280/390 截图（空态、异常预检徽标、预检、完成、评估过期、结果评估、降级态、双栏实测、右列覆写选中第二模型、严格档 partial 与恢复、结论条；清单以 `scripts/lib/screenshot-manifest.mjs` 为准）并写 `docs/evidence/eval-full.json`；需 `DSH_PACKAGE_PATH`。 |
 | `pnpm run capture:host:chain`               | 真实宿主全链路截图与证据：结果、运行态、中断、微调、Diff、6 版上限、复制新链，亮暗 × 1280/390 截图（清单以 `scripts/lib/screenshot-manifest.mjs` 为准）与 `docs/evidence/host-full-chain.json`；需 `DSH_PACKAGE_PATH`。                                                                        |
 | `pnpm capture:patch-rewrite`                | 补丁与重写验收：补丁计划、Diff 预览、重写结果、补丁应用与跳过提示截图（清单以 `scripts/lib/screenshot-manifest.mjs` 为准）与 `docs/evidence/patch-rewrite-full.json`；需 `DSH_PACKAGE_PATH`。                                                                                                  |
-| `pnpm evidence:refresh`                     | 统一刷新证据：先确认工作树干净（`docs/evidence` 除外），依次执行 `build`、`check:agpl`、`capture:host`、`capture:host:chain`、`capture:eval`、`capture:patch-rewrite`、`verify:evidence`，通过后提示提交证据再跑 `pnpm check`；需 `DSH_PACKAGE_PATH`。                                         |
+| `pnpm capture:quick-entry`                  | 快捷入口与安全回填验收：空草稿/冻结快照/恢复、运行中防打断、未入链防覆盖、旧链留存历史、回填一致直写、草稿已变与会话已切冲突分支截图（清单以 `scripts/lib/screenshot-manifest.mjs` 为准）与 `docs/evidence/quick-entry.json`；需 `DSH_PACKAGE_PATH`。                                          |
+| `pnpm evidence:refresh`                     | 统一刷新证据：先确认工作树干净（`docs/evidence` 除外），依次执行 `build`、`check:agpl`、`capture:host`、`capture:host:chain`、`capture:eval`、`capture:patch-rewrite`、`capture:quick-entry`、`verify:evidence`，通过后提示提交证据再跑 `pnpm check`；需 `DSH_PACKAGE_PATH`。                  |
 | `pnpm run check:agpl -- --archive <tar.gz>` | 离线 AGPL 查重：`--archive` 先核对上游归档 SHA-256 再解压扫描，也可 `--upstream <已解压目录>`；不传参数时取 `PO_AGPL_ARCHIVE`/`PO_AGPL_UPSTREAM` 或默认缓存 `~/.cache/po-agpl/prompt-optimizer-2.19.4.tar.gz`；写 `docs/evidence/agpl-dedup.json`（`--out` 可改路径）。全程不联网。            |
 | `pnpm verify:agpl`                          | AGPL 门禁模式（`check:agpl --check`）：只扫描不写证据，`proseHits` 非空或已提交证据摘要过期即退出 1；`pnpm check` 与 CI 均运行此步。                                                                                                                                                           |
 | `pnpm run manual-host`                      | 常驻隔离人工验收宿主：`-- start [--mock]` 启动（`--mock` 用内置 mock LLM）、`-- status` / `-- stop` / `-- smoke` 查看与冒烟；需 `DSH_PACKAGE_PATH`。                                                                                                                                           |
@@ -56,7 +57,7 @@
 
 ## 前置条件
 
-运行真实宿主相关命令（`pnpm verify:host`、`pnpm capture:host`、`pnpm run capture:host:chain`、`pnpm capture:eval`、`pnpm capture:patch-rewrite`、`pnpm evidence:refresh`、`pnpm run manual-host`、`pnpm probe:transport`）前：
+运行真实宿主相关命令（`pnpm verify:host`、`pnpm capture:host`、`pnpm run capture:host:chain`、`pnpm capture:eval`、`pnpm capture:patch-rewrite`、`pnpm capture:quick-entry`、`pnpm evidence:refresh`、`pnpm run manual-host`、`pnpm probe:transport`）前：
 
 - 将 `DSH_PACKAGE_PATH` 指向本机已安装的 `@deepseek-ai/dsh` 根目录（含 `package.json` 与 `lib/bin.js`）。
 - 单独运行 `pnpm capture:*` 前需先有 `pnpm build` 产物；`pnpm evidence:refresh` 会自动先执行构建。
@@ -72,6 +73,7 @@
 - 真实宿主**全链路**交互截图（结果、运行态、中断、微调、Diff、6 版上限、复制新链，亮暗 × 1280/390；清单见 `scripts/lib/screenshot-manifest.mjs` 与 [host-full-chain.json](./docs/evidence/host-full-chain.json)）与记录见 [host-full-chain.json](./docs/evidence/host-full-chain.json)，由 `pnpm run capture:host:chain` 产生；它运行在隔离 `DSH_HOME` 的真实 Web 宿主上，用本地 mock SSE 后端驱动，不调用真实模型，只覆盖 Web、不含 Desktop。
 - 双层评估与 compare 对比实测截图（空态、异常预检徽标、预检、完成、评估过期、结果评估、降级态、双栏实测、右列覆写选中第二模型、严格档 partial 与恢复、结论条；清单见 `scripts/lib/screenshot-manifest.mjs` 与 [eval-full.json](./docs/evidence/eval-full.json)）与记录见 [eval-full.json](./docs/evidence/eval-full.json)，由 `pnpm capture:eval` 产生；同样运行在隔离 `DSH_HOME` 的真实 Web 宿主上，用本地 mock OpenAI 兼容端点驱动评估 RPC，不调用真实模型，只覆盖 Web。
 - 精确补丁与评估驱动重写验收（补丁计划、Diff 预览与子集勾选、重写 v1、补丁 v2、手工微调后未命中跳过提示；清单见 `scripts/lib/screenshot-manifest.mjs` 与 [patch-rewrite-full.json](./docs/evidence/patch-rewrite-full.json)）与记录见 [patch-rewrite-full.json](./docs/evidence/patch-rewrite-full.json)，由 `pnpm capture:patch-rewrite` 产生；同样运行在隔离 `DSH_HOME` 的真实 Web 宿主上，用本地 mock OpenAI 兼容端点驱动，不调用真实模型，只覆盖 Web。
+- 对话输入框快捷入口与安全回填验收（空草稿、冻结快照与恢复、运行中防打断、未入链防覆盖、旧链留存历史、回填一致直写、草稿已变与会话已切冲突分支；清单见 `scripts/lib/screenshot-manifest.mjs` 与 [quick-entry.json](./docs/evidence/quick-entry.json)）与记录见 [quick-entry.json](./docs/evidence/quick-entry.json)，由 `pnpm capture:quick-entry` 产生；同样运行在隔离 `DSH_HOME` 的真实 Web 宿主上，用本地 mock SSE 后端驱动并记录模型流请求次数，不调用真实模型，只覆盖 Web。
 - 离线 AGPL 查重结论、上游归档来源（仓库、tag、commit、归档 SHA-256）与扫描计数见 [agpl-dedup.json](./docs/evidence/agpl-dedup.json)，由 `pnpm run check:agpl -- --archive <tar.gz>` 产生；归档 SHA-256 不符即拒绝。解压按 tar 实现自动选择参数（bsdtar 传 `--options hdrcharset=UTF-8`，GNU tar 直接 `-xzf`）；通用 UI 短标签白名单见 `scripts/agpl-allowlist.json`（每条附理由），命中分类为 `generic-token`、`code-fragment`、`allowlisted` 与 `prose`，只有 `prose` 会阻断门禁；`verify:agpl` 还会对比已提交证据的扫描摘要，证据过期同样失败，需提交代码后运行 `pnpm run check:agpl` 刷新并单独提交证据。CI 会缓存或下载同一归档到默认路径后运行 `verify:agpl`。
 - 结论与未验边界见 [架构决策 ADR-002](./docs/adr/0002-dual-transport-streaming.md)。
 

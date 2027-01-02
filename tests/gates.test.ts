@@ -274,6 +274,7 @@ test('快速门禁只跑格式化、静态检查、类型检查与不含证据�
   assert.equal(manifest.scripts['verify:evidence'], 'node --test tests/evidence/evidence.test.ts')
   assert.equal(manifest.scripts['capture:eval'], 'node scripts/capture-eval.mjs')
   assert.equal(manifest.scripts['capture:patch-rewrite'], 'node scripts/capture-patch-rewrite.mjs')
+  assert.equal(manifest.scripts['capture:quick-entry'], 'node scripts/capture-quick-entry.mjs')
   assert.equal(manifest.scripts['evidence:refresh'], 'node scripts/evidence-refresh.mjs')
 })
 
@@ -345,6 +346,7 @@ test('evidence:refresh 按顺序刷新全部证据并提示下一步', () => {
     'capture:host:chain',
     'capture:eval',
     'capture:patch-rewrite',
+    'capture:quick-entry',
     'verify:evidence',
   ])
   assert.match(EVIDENCE_REFRESH_NEXT_STEP, /pnpm check/)
@@ -365,12 +367,19 @@ test('evidence:refresh 支持只重拍指定套件', () => {
     'capture:patch-rewrite',
     'verify:evidence',
   ])
+  assert.deepEqual(selectEvidenceSteps(['--only=quick']), [
+    'build',
+    'check:agpl',
+    'capture:quick-entry',
+    'verify:evidence',
+  ])
   assert.throws(() => selectEvidenceSteps(['--only=nope']), /未知证据套件: nope/)
   assert.throws(() => selectEvidenceSteps(['--only']), /--only=host,eval/)
 })
 
 test('evidence:refresh 支持按变更文件选择套件', () => {
   assert.deepEqual(selectSuitesForChanges(['src/client/workbench/EvaluationPane.ts']), ['eval'])
+  assert.deepEqual(selectSuitesForChanges(['src/client/quick-entry/controller.ts']), ['quick'])
   assert.deepEqual(selectSuitesForChanges(['src/client/messages.json']), undefined)
   assert.deepEqual(selectSuitesForChanges([]), undefined)
   assert.deepEqual(selectEvidenceSteps(['--changed'], ['src/client/workbench/EvaluationPane.ts']), [

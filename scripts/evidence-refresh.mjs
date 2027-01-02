@@ -17,6 +17,7 @@ export const EVIDENCE_REFRESH_STEPS = [
   'capture:host:chain',
   'capture:eval',
   'capture:patch-rewrite',
+  'capture:quick-entry',
   'verify:evidence',
 ]
 
@@ -25,6 +26,7 @@ export const EVIDENCE_SUITES = {
   chain: ['capture:host:chain'],
   eval: ['capture:eval'],
   patch: ['capture:patch-rewrite'],
+  quick: ['capture:quick-entry'],
 }
 
 const SHARED_EVIDENCE_PATTERN = /(^|\/)(messages\.json|styles\.ts|styles\.css)$/
@@ -33,6 +35,7 @@ const EVIDENCE_CHANGE_PATTERNS = {
   chain: [/VersionChain|ComparePane/],
   eval: [/EvaluationPane|useEvaluation|(^|\/)evaluation|capture-eval/],
   patch: [/Patch|patch-rewrite|ResultPane/],
+  quick: [/quick-entry|QuickEntry|controller\.ts|capture-quick-entry/],
 }
 
 /** 按 git diff 的文件列表推断需要重拍的证据套件；命中共享文案/样式或无法归类时回退全量。 */
