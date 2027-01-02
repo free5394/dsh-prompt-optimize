@@ -10,7 +10,14 @@ import { checkHostDeps } from '../scripts/lib/host-deps.mjs'
 import { checkLocaleKeys } from '../scripts/check-locale-keys.mjs'
 import { browserPath } from '../scripts/lib/chromium.mjs'
 import { redact, requireDshPackagePath } from '../scripts/lib/host-session.mjs'
-import { CI_FAST_STEPS, CI_STEPS, ciEnvironment } from '../scripts/ci.mjs'
+import {
+  CI_FAST_STEPS,
+  CI_REMAINING_STEPS,
+  CI_STEPS,
+  ciEnvironment,
+  runCheck,
+  runPnpmStepsBatch,
+} from '../scripts/ci.mjs'
 import {
   EVIDENCE_REFRESH_NEXT_STEP,
   EVIDENCE_REFRESH_STEPS,
@@ -201,15 +208,16 @@ test('CI 入口按顺序跑十一项门禁，并清除宿主注入的 Git 目录
     'format',
     'lint',
     'typecheck',
+    'test:fast',
     'build',
     'check:styles',
-    'test:fast',
     'check:host-deps',
     'check:locale',
     'verify:prototype',
     'verify:agpl',
     'verify:evidence',
   ])
+  assert.deepEqual(CI_REMAINING_STEPS, CI_STEPS.slice(CI_FAST_STEPS.length))
   const source = {
     PATH: process.env.PATH,
     GIT_DIR: 'D:/other/.git',
@@ -258,6 +266,7 @@ test('十一项门禁脚本名为 check，不与 pnpm 内建 ci 重名', async (
 test('快速门禁只跑格式化、静态检查、类型检查与不含证据门禁的单元测试，并注册证据命令', async () => {
   assert.deepEqual(CI_FAST_STEPS, ['format', 'lint', 'typecheck', 'test:fast'])
   assert.ok(CI_FAST_STEPS.every((step) => CI_STEPS.includes(step)))
+  assert.equal(CI_STEPS.indexOf('test:fast') < CI_STEPS.indexOf('build'), true, '快速阶段必须先于构建等慢检查')
   const manifest = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
   assert.equal(manifest.scripts['check:fast'], 'node scripts/ci.mjs --fast')
   assert.equal(manifest.scripts.test, 'node --test tests/*.test.ts tests/evidence/*.test.ts')
@@ -266,6 +275,66 @@ test('快速门禁只跑格式化、静态检查、类型检查与不含证据�
   assert.equal(manifest.scripts['capture:eval'], 'node scripts/capture-eval.mjs')
   assert.equal(manifest.scripts['capture:patch-rewrite'], 'node scripts/capture-patch-rewrite.mjs')
   assert.equal(manifest.scripts['evidence:refresh'], 'node scripts/evidence-refresh.mjs')
+})
+
+test('快速阶段批量执行：前一项失败不跳过后续步骤，并汇总全部失败项', () => {
+  const executed: string[] = []
+  const failures: Record<string, number> = { lint: 2, 'test:fast': 1 }
+  const result = runPnpmStepsBatch(CI_FAST_STEPS, {
+    runStep: (step) => {
+      executed.push(step)
+      return failures[step] ?? 0
+    },
+  })
+  assert.deepEqual(executed, CI_FAST_STEPS)
+  assert.equal(result.status, 2)
+  assert.deepEqual(result.failed, [
+    { step: 'lint', status: 2 },
+    { step: 'test:fast', status: 1 },
+  ])
+})
+
+test('完整 check 先批量跑快速阶段，失败时汇总并停在快速阶段；通过后才继续其余门禁', () => {
+  const fastFailureLogs: string[] = []
+  const fastFailureRun: string[] = []
+  const fastStatus = runCheck({
+    runStep: (step) => {
+      fastFailureRun.push(step)
+      return step === 'lint' ? 1 : step === 'test:fast' ? 2 : 0
+    },
+    log: (line) => fastFailureLogs.push(line),
+  })
+  assert.equal(fastStatus, 1)
+  assert.deepEqual(fastFailureRun, CI_FAST_STEPS, '快速阶段失败后不得进入构建与证据门禁')
+  const summary = fastFailureLogs.join('\n')
+  assert.match(summary, /lint.*1/)
+  assert.match(summary, /test:fast.*2/)
+
+  const successRun: string[] = []
+  const successStatus = runCheck({
+    runStep: (step) => {
+      successRun.push(step)
+      return step === 'check:locale' ? 3 : 0
+    },
+    log: () => {},
+  })
+  assert.equal(successStatus, 3)
+  assert.deepEqual(successRun, [
+    ...CI_FAST_STEPS,
+    ...CI_REMAINING_STEPS.slice(0, CI_REMAINING_STEPS.indexOf('check:locale') + 1),
+  ])
+
+  const fastOnlyRun: string[] = []
+  const fastOnlyStatus = runCheck({
+    fast: true,
+    runStep: (step) => {
+      fastOnlyRun.push(step)
+      return 0
+    },
+    log: () => {},
+  })
+  assert.equal(fastOnlyStatus, 0)
+  assert.deepEqual(fastOnlyRun, CI_FAST_STEPS)
 })
 
 test('evidence:refresh 按顺序刷新全部证据并提示下一步', () => {
