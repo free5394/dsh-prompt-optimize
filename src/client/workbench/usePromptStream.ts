@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import {
   CONFIG_DEFAULTS,
+  DEFAULT_TEMPLATE_BY_MODE,
   ERROR_CODES,
+  ITERATION_TEMPLATE_ID,
   isValidIterationFeedback,
   REWRITE_TEMPLATE_ID,
   type CatalogResponse,
@@ -10,6 +12,12 @@ import {
   type RewriteEvaluationContext,
 } from '../../shared/contract.ts'
 import { resolveDefaultTemplateId } from '../../shared/template-meta.ts'
+import {
+  isIterationTemplateAvailable,
+  isOptimizeTemplateAvailable,
+  retainedVariablesForTemplate,
+  type CustomTemplate,
+} from '../../shared/custom-templates.ts'
 import {
   activeVersion,
   canStart,
@@ -220,6 +228,19 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
     flushPendingSave()
     enqueueSave(chain)
   }, [state.chain, state.phase, state.readonlySnapshot, enqueueSave, flushPendingSave])
+
+  // 自定义模板被删除或类型与当前模式不符时，将对应槽位回退到内置默认模板。
+  useEffect(() => {
+    if (!catalog) return
+    const custom = catalog.templates
+    if (!isOptimizeTemplateAvailable(state.templateId, state.mode, custom)) {
+      const fallback = DEFAULT_TEMPLATE_BY_MODE[state.mode]
+      dispatch({ type: 'setTemplate', templateId: fallback, variables: {} })
+    }
+    if (!isIterationTemplateAvailable(state.iterationTemplateId, state.mode, custom)) {
+      dispatch({ type: 'setIterationTemplate', templateId: ITERATION_TEMPLATE_ID })
+    }
+  }, [catalog, state.templateId, state.iterationTemplateId, state.mode])
 
   const maxInputChars = catalog?.maxInputChars ?? CONFIG_DEFAULTS.maxInputChars
   const models = catalog?.models ?? []
@@ -478,7 +499,16 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
 
   const selectTemplate = (templateId: string): void => {
     userTouchedModeRef.current = true
-    dispatch({ type: 'setTemplate', templateId })
+    const custom = catalog?.templates ?? []
+    dispatch({
+      type: 'setTemplate',
+      templateId,
+      variables: retainedVariablesForTemplate(templateId, stateRef.current.variables, custom),
+    })
+  }
+
+  const updateTemplates = (templates: CustomTemplate[]): void => {
+    setCatalog((previous) => (previous ? { ...previous, templates } : previous))
   }
 
   const selectIterationTemplate = (templateId: string): void => {
@@ -513,6 +543,7 @@ export function usePromptStream(language: 'zh' | 'en', connection: RpcConnection
     selectMode,
     selectTemplate,
     selectIterationTemplate,
+    updateTemplates,
     selectModel,
     markUserTouchedMode,
     restoreHistoryChain,
