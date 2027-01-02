@@ -634,8 +634,10 @@ export function TemplatesPage({
               maxLength: 120,
               'data-autofocus': true,
               'data-testid': 'template-editor-name',
-              onChange: (event: ChangeEvent<HTMLInputElement>) =>
-                setDraft((current) => ({ ...current, name: event.currentTarget.value })),
+              onChange: (event: ChangeEvent<HTMLInputElement>) => {
+                const value = event.currentTarget.value
+                setDraft((current) => ({ ...current, name: value }))
+              },
             }),
           ),
           h(
@@ -647,8 +649,10 @@ export function TemplatesPage({
               rows: 2,
               maxLength: 1000,
               'data-testid': 'template-editor-description',
-              onChange: (event: ChangeEvent<HTMLTextAreaElement>) =>
-                setDraft((current) => ({ ...current, description: event.currentTarget.value })),
+              onChange: (event: ChangeEvent<HTMLTextAreaElement>) => {
+                const value = event.currentTarget.value
+                setDraft((current) => ({ ...current, description: value }))
+              },
             }),
           ),
           h(
@@ -660,11 +664,10 @@ export function TemplatesPage({
               {
                 value: draft.templateType,
                 'data-testid': 'template-editor-type',
-                onChange: (event: ChangeEvent<HTMLSelectElement>) =>
-                  setDraft((current) => ({
-                    ...current,
-                    templateType: event.currentTarget.value as CustomTemplateType,
-                  })),
+                onChange: (event: ChangeEvent<HTMLSelectElement>) => {
+                  const value = event.currentTarget.value as CustomTemplateType
+                  setDraft((current) => ({ ...current, templateType: value }))
+                },
               },
               CUSTOM_TEMPLATE_TYPES.map((type) => h('option', { key: type, value: type }, templateTypeKey(t, type))),
             ),
@@ -678,8 +681,10 @@ export function TemplatesPage({
                   value: draft.bodyText,
                   rows: 4,
                   'data-testid': 'template-editor-body',
-                  onChange: (event: ChangeEvent<HTMLTextAreaElement>) =>
-                    setDraft((current) => ({ ...current, bodyText: event.currentTarget.value })),
+                  onChange: (event: ChangeEvent<HTMLTextAreaElement>) => {
+                    const value = event.currentTarget.value
+                    setDraft((current) => ({ ...current, bodyText: value }))
+                  },
                 }),
                 h('p', { className: 'po-sethint' }, t('templateEditorEvaluateHint')),
               )
@@ -723,8 +728,10 @@ export function TemplatesPage({
                       rows: 5,
                       'data-testid': 'template-editor-body',
                       'aria-label': t('templateEditorBody'),
-                      onChange: (event: ChangeEvent<HTMLTextAreaElement>) =>
-                        setDraft((current) => ({ ...current, bodyText: event.currentTarget.value })),
+                      onChange: (event: ChangeEvent<HTMLTextAreaElement>) => {
+                        const value = event.currentTarget.value
+                        setDraft((current) => ({ ...current, bodyText: value }))
+                      },
                     })
                   : h(
                       'div',
@@ -740,15 +747,15 @@ export function TemplatesPage({
                               value: message.role,
                               'aria-label': t('templateEditorRole'),
                               'data-testid': `template-editor-message-role-${index}`,
-                              onChange: (event: ChangeEvent<HTMLSelectElement>) =>
+                              onChange: (event: ChangeEvent<HTMLSelectElement>) => {
+                                const value = event.currentTarget.value as TemplateMessageRole
                                 setDraft((current) => ({
                                   ...current,
                                   messages: current.messages.map((item, itemIndex) =>
-                                    itemIndex === index
-                                      ? { ...item, role: event.currentTarget.value as TemplateMessageRole }
-                                      : item,
+                                    itemIndex === index ? { ...item, role: value } : item,
                                   ),
-                                })),
+                                }))
+                              },
                             },
                             TEMPLATE_MESSAGE_ROLES.map((role) => h('option', { key: role, value: role }, role)),
                           ),
@@ -757,13 +764,15 @@ export function TemplatesPage({
                             rows: 2,
                             'aria-label': t('templateEditorMessageContent'),
                             'data-testid': `template-editor-message-content-${index}`,
-                            onChange: (event: ChangeEvent<HTMLTextAreaElement>) =>
+                            onChange: (event: ChangeEvent<HTMLTextAreaElement>) => {
+                              const value = event.currentTarget.value
                               setDraft((current) => ({
                                 ...current,
                                 messages: current.messages.map((item, itemIndex) =>
-                                  itemIndex === index ? { ...item, content: event.currentTarget.value } : item,
+                                  itemIndex === index ? { ...item, content: value } : item,
                                 ),
-                              })),
+                              }))
+                            },
                           }),
                           h(
                             'button',
@@ -814,26 +823,30 @@ export function TemplatesPage({
                       placeholder: t('templateEditorVariableName'),
                       'aria-label': t('templateEditorVariableName'),
                       'data-testid': `template-editor-variable-name-${index}`,
-                      onChange: (event: ChangeEvent<HTMLInputElement>) =>
+                      onChange: (event: ChangeEvent<HTMLInputElement>) => {
+                        const value = event.currentTarget.value
                         setDraft((current) => ({
                           ...current,
                           variables: current.variables.map((item, itemIndex) =>
-                            itemIndex === index ? { ...item, name: event.currentTarget.value } : item,
+                            itemIndex === index ? { ...item, name: value } : item,
                           ),
-                        })),
+                        }))
+                      },
                     }),
                     h('input', {
                       value: variable.defaultValue,
                       placeholder: t('templateEditorVariableDefault'),
                       'aria-label': t('templateEditorVariableDefault'),
                       'data-testid': `template-editor-variable-default-${index}`,
-                      onChange: (event: ChangeEvent<HTMLInputElement>) =>
+                      onChange: (event: ChangeEvent<HTMLInputElement>) => {
+                        const value = event.currentTarget.value
                         setDraft((current) => ({
                           ...current,
                           variables: current.variables.map((item, itemIndex) =>
-                            itemIndex === index ? { ...item, defaultValue: event.currentTarget.value } : item,
+                            itemIndex === index ? { ...item, defaultValue: value } : item,
                           ),
-                        })),
+                        }))
+                      },
                     }),
                     h(
                       'button',

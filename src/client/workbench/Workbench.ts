@@ -56,8 +56,6 @@ const ERROR_MESSAGE_KEYS: Record<PromptErrorCode, MessageKey> = {
   PROVIDER_ABORTED: 'errorAborted',
   PROVIDER_ERROR: 'errorProvider',
   INTERNAL_ERROR: 'errorInternal',
-  TEMPLATE_INVALID: 'errorTemplateInvalid',
-  TEMPLATE_BUILTIN_READONLY: 'errorTemplateBuiltin',
 }
 
 const SAMPLES: readonly { label: MessageKey; text: MessageKey }[] = [
