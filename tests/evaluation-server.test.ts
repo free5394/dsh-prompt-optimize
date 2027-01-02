@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { dimensionIdsForMode } from '../src/core/evaluation/meta.ts'
 import { appendVersion, createChain, type VersionChain } from '../src/core/state/versions.ts'
 import type { HostStorageDomain, HostStorageTable } from '../src/server/history.ts'
 import type { HostLlmService, HostStreamChunk } from '../src/server/gateway.ts'
@@ -49,8 +50,8 @@ function fakeStorage() {
   return { service, tables }
 }
 
-const PO_IDS = ['goalClarity', 'instructionCompleteness', 'structuralExecutability', 'ambiguityControl', 'robustness']
-const RS_IDS = ['goalAchievement', 'outputQuality', 'constraintAdherence', 'promptEffectiveness']
+const PO_IDS = dimensionIdsForMode('prompt-only')
+const RS_IDS = dimensionIdsForMode('result')
 
 function validJson(ids: readonly string[], levels: readonly number[], advice: string[] = ['补充验收标准']): string {
   return JSON.stringify({
@@ -160,6 +161,7 @@ test('RPC 评估 prompt-only：独立覆写裁判模型、证据隔离、确定�
   assert.equal(record.status, 'complete')
   assert.equal(record.score, 69)
   assert.equal(record.mode, 'prompt-only')
+  assert.equal(record.level, undefined)
   assert.equal(record.templateId, EVALUATION_TEMPLATE_IDS['prompt-only'])
   assert.deepEqual(record.judge, { provider: 'openai', model: 'judge-large' })
   assert.equal(record.dimensions?.length, 5)
@@ -282,6 +284,7 @@ test('RPC 评估：语法损坏触发最多 1 次带纠错提示的受控重试�
   assert.equal(value.evaluation.status, 'complete')
   assert.equal(value.evaluation.score, 91)
   assert.equal(value.persisted, true)
+  assert.deepEqual(value.evaluation.usage, { inputTokens: 20, outputTokens: 40, totalTokens: 60 })
   assert.equal(storage.tables.get('evaluations')?.size ?? 0, 0)
   assert.equal(llm.calls.length, 2)
   const retryCall = llm.calls[1]

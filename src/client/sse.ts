@@ -150,15 +150,16 @@ export function parseStreamEvent(frame: SseFrame): StreamEvent | null {
   }
 }
 
-/** 持续读取响应体，逐帧回调；取消时由调用方 abort signal 触发 reader 抛错。 */
-export async function readSseStream(
+/** 持续读取响应体，按指定解析器逐帧回调；取消时由调用方 abort signal 触发 reader 抛错。 */
+async function readTypedSseStream<T>(
   body: ReadableStream<Uint8Array>,
-  onEvent: (event: StreamEvent) => void,
+  parse: (frame: SseFrame) => T | null,
+  onEvent: (event: T) => void,
 ): Promise<void> {
   const reader = body.getReader()
   const decoder = new TextDecoder()
   const parser = createSseParser((frame) => {
-    const event = parseStreamEvent(frame)
+    const event = parse(frame)
     if (event) onEvent(event)
   })
   try {
@@ -172,6 +173,11 @@ export async function readSseStream(
   } finally {
     reader.releaseLock()
   }
+}
+
+/** 持续读取响应体，逐帧回调稳定流事件。 */
+export function readSseStream(body: ReadableStream<Uint8Array>, onEvent: (event: StreamEvent) => void): Promise<void> {
+  return readTypedSseStream(body, parseStreamEvent, onEvent)
 }
 
 /** 把 SSE 帧解码为双栏实测事件；未知、畸形或 `[DONE]` 帧返回 null。 */
@@ -229,25 +235,9 @@ export function parseCompareStreamEvent(frame: SseFrame): CompareStreamEvent | n
 }
 
 /** 持续读取双栏实测响应体，逐帧回调。 */
-export async function readCompareSseStream(
+export function readCompareSseStream(
   body: ReadableStream<Uint8Array>,
   onEvent: (event: CompareStreamEvent) => void,
 ): Promise<void> {
-  const reader = body.getReader()
-  const decoder = new TextDecoder()
-  const parser = createSseParser((frame) => {
-    const event = parseCompareStreamEvent(frame)
-    if (event) onEvent(event)
-  })
-  try {
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
-      parser.push(decoder.decode(value, { stream: true }))
-    }
-    parser.push(decoder.decode())
-    parser.flush()
-  } finally {
-    reader.releaseLock()
-  }
+  return readTypedSseStream(body, parseCompareStreamEvent, onEvent)
 }

@@ -23,6 +23,8 @@ export type InputPaneProps = {
   onInputChange: (input: string) => void
   onVariableChange: (name: string, value: string) => void
   onFocusBriefChange: (focusBrief: string) => void
+  /** 聚焦说明展开信号：每次递增都以展开态重挂折叠区，随后仍由用户手动控制。 */
+  focusReveal?: number
   onPaste: () => void
   onClear: () => void
   onStart: () => void
@@ -46,6 +48,7 @@ export function InputPane({
   onInputChange,
   onVariableChange,
   onFocusBriefChange,
+  focusReveal = 0,
   onPaste,
   onClear,
   onStart,
@@ -168,7 +171,7 @@ export function InputPane({
       ),
       h(
         Collapsible,
-        { summary: t('focusLabel'), meta: focusMeta },
+        { key: `focus-${focusReveal}`, summary: t('focusLabel'), meta: focusMeta, defaultOpen: focusReveal > 0 },
         h('textarea', {
           value: state.focusBrief,
           placeholder: t('focusPlaceholder'),
@@ -208,7 +211,7 @@ export function InputPane({
               {
                 variant: 'ghost',
                 onClick: onEvaluateOnly,
-                disabled: state.input.trim().length === 0,
+                disabled: state.input.trim().length === 0 || overLimit,
                 testId: 'input-evaluate',
               },
               t('evaluateOnly'),

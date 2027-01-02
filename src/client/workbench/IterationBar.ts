@@ -1,6 +1,11 @@
 import { createElement as h, Fragment, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { INPUT_LIMITS, MAX_CHAIN_VERSIONS } from '../../shared/contract.ts'
-import { isIterationFeedbackOverLimit, type WorkbenchState } from '../../core/state/workbench.ts'
+import {
+  currentEffectiveText,
+  isIterationFeedbackOverLimit,
+  isRunning,
+  type WorkbenchState,
+} from '../../core/state/workbench.ts'
 import type { Translate } from '../locales.ts'
 import { Button } from '../primitives/index.ts'
 import { TemplateDropdown } from './TemplateDropdown.ts'
@@ -22,6 +27,7 @@ export type IterationBarProps = {
   onIterationFeedbackChange: (feedback: string) => void
   onSelectTemplate: (templateId: string) => void
   onIterate: () => void
+  onEvaluate: () => void
 }
 
 /** 定向迭代输入与操作行：独占整行输入，按钮在下方；查看原文时保留布局并禁用。 */
@@ -39,8 +45,10 @@ export function IterationBar({
   onIterationFeedbackChange,
   onSelectTemplate,
   onIterate,
+  onEvaluate,
 }: IterationBarProps): ReactNode {
   const feedbackOver = isIterationFeedbackOverLimit(state)
+  const evaluateDisabled = isRunning(state) || currentEffectiveText(state).trim().length === 0
   const locked = viewingOriginal || atCap || readonlySnapshot
   const placeholder = readonlySnapshot
     ? t('iterateReadonlyPlaceholder')
@@ -104,7 +112,7 @@ export function IterationBar({
           t('errorIterationFeedback', { max: INPUT_LIMITS.maxIterationFeedbackChars }),
         )
       : null,
-    // 操作行：继续优化（默认按钮）+ 评估占位。
+    // 操作行：继续优化（默认按钮）+ 发起评估。
     h(
       'div',
       { key: 'actions', className: 'po-result-actions' },
@@ -122,9 +130,9 @@ export function IterationBar({
         Button,
         {
           key: 'evaluate',
-          planned: true,
-          disabled: true,
-          title: t('plannedHint'),
+          disabled: evaluateDisabled,
+          title: evaluateDisabled ? t('evalErrorEmpty') : undefined,
+          onClick: onEvaluate,
         },
         t('runEvaluation'),
       ),

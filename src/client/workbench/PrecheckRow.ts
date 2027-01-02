@@ -20,6 +20,8 @@ export function PrecheckRow({ t, precheck, className, testId }: PrecheckRowProps
       badges.push(h(Badge, { key: 'fence', tone: 'err' }, t('precheckUnclosedFence')))
     } else if (precheck.structure.unclosedPlaceholder) {
       badges.push(h(Badge, { key: 'placeholder', tone: 'err' }, t('precheckUnclosedPlaceholder')))
+    } else if (!precheck.overLimit && precheck.issues.some((issue) => issue.code === 'structure_weak')) {
+      badges.push(h(Badge, { key: 'weak', tone: 'warn' }, t('precheckStructureWeak')))
     } else if (!precheck.overLimit) {
       badges.push(h(Badge, { key: 'structure', tone: 'ok' }, t('precheckStructureOk')))
     }

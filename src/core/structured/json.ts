@@ -89,6 +89,7 @@ export function repairJsonText(text: string): { text: string; actions: string[] 
 
   let quoted = ''
   let inString = false
+  let curlyString = false
   let escaped = false
   for (const character of working) {
     if (inString) {
@@ -103,13 +104,20 @@ export function repairJsonText(text: string): { text: string; actions: string[] 
         continue
       }
       if (character === '"') {
+        if (curlyString) {
+          // 中文引号开启的字符串内嵌未转义 ASCII 双引号：按内容转义，不提前闭合字符串。
+          quoted += '\\"'
+          continue
+        }
         quoted += character
         inString = false
         continue
       }
-      if (character === '\u201d') {
+      // 只有由中文引号开启的字符串才接受中文右引号闭合；ASCII 双引号内的中文右引号按原文字面保留。
+      if (character === '\u201d' && curlyString) {
         quoted += '"'
         inString = false
+        curlyString = false
         continue
       }
       quoted += character
@@ -117,12 +125,14 @@ export function repairJsonText(text: string): { text: string; actions: string[] 
     }
     if (character === '"') {
       inString = true
+      curlyString = false
       quoted += character
       continue
     }
     if (character === '\u201c' || character === '\u201d') {
       quoted += '"'
       inString = true
+      curlyString = true
       continue
     }
     quoted += character

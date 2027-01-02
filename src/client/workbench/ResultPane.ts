@@ -25,6 +25,7 @@ export type ResultPaneProps = {
   onRetry: () => void
   onCopy: () => void
   onIterate: () => void
+  onEvaluate: () => void
   onIterationFeedbackChange: (feedback: string) => void
   iterationTemplates: readonly TemplateMeta[]
   iterationTemplateId: string
@@ -89,6 +90,7 @@ export function ResultPane({
   onRetry,
   onCopy,
   onIterate,
+  onEvaluate,
   onIterationFeedbackChange,
   iterationTemplates,
   iterationTemplateId,
@@ -401,6 +403,7 @@ export function ResultPane({
           onIterationFeedbackChange,
           onSelectTemplate: onSelectIterationTemplate,
           onIterate,
+          onEvaluate,
         }),
       )
     }

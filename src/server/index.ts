@@ -28,7 +28,7 @@ import {
 } from './gateway.ts'
 import { HistoryError, HistoryService, type HostStorageDomainService } from './history.ts'
 import { createCompareStreamHandler, createStreamHandler } from './routes.ts'
-import { evaluatePrompt } from './evaluation.ts'
+import { evaluatePrompt, PartialCompareCache } from './evaluation.ts'
 
 export type PromptOptimizeConfig = {
   defaultMode: Volatile<PluginConfig['defaultMode']>
@@ -147,6 +147,8 @@ export function apply(ctx: HostPluginContext, config: PromptOptimizeConfig): voi
     isPersistEnabled: () => getConfig().persistHistory,
     logger: ctx.logger,
   })
+  const partialCache = new PartialCompareCache()
+  let lastPersistHistory = getConfig().persistHistory
   const effect = (callback: () => (() => void) | void, label: string): void => {
     if (ctx.effect) ctx.effect(callback, label)
     else callback()
@@ -154,6 +156,7 @@ export function apply(ctx: HostPluginContext, config: PromptOptimizeConfig): voi
 
   effect(
     () => () => {
+      partialCache.clear()
       void history.dispose()
     },
     'prompt-studio: history',
@@ -239,7 +242,9 @@ export function apply(ctx: HostPluginContext, config: PromptOptimizeConfig): voi
         if (endpoint === RPC_ENDPOINT_HISTORY_CLEAR) {
           try {
             signal.throwIfAborted()
-            return { ok: true, value: { cleared: await history.clear() } }
+            const cleared = await history.clear()
+            partialCache.clear()
+            return { ok: true, value: { cleared } }
           } catch (error) {
             return historyErrorResult(error, deps.logger?.warn)
           }
@@ -290,8 +295,19 @@ export function apply(ctx: HostPluginContext, config: PromptOptimizeConfig): voi
         if (endpoint === RPC_ENDPOINT_EVALUATE) {
           try {
             signal.throwIfAborted()
+            const persistHistory = getConfig().persistHistory
+            if (persistHistory !== lastPersistHistory) {
+              partialCache.clear()
+              lastPersistHistory = persistHistory
+            }
             const result = await evaluatePrompt(
-              { gateway: deps, history, logger: ctx.logger, maxInputChars: getConfig().maxInputChars },
+              {
+                gateway: deps,
+                history,
+                logger: ctx.logger,
+                maxInputChars: getConfig().maxInputChars,
+                partialCache,
+              },
               payload,
               { signal },
             )

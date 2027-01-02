@@ -20,6 +20,7 @@ import {
   isFocusBriefOverLimit,
   isOverLimit,
   isRunning,
+  currentEffectiveText,
 } from '../../core/state/workbench.ts'
 import { effectiveContent } from '../../core/state/versions.ts'
 import { resolvePatchAnchor } from '../../core/evaluation/target.ts'
@@ -123,6 +124,7 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
 
   const [page, setPage] = useState<WorkbenchPage>('workbench')
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [focusReveal, setFocusReveal] = useState(0)
 
   const templates = templatesForMode(state.mode)
   const iterationTemplates = iterationTemplatesForMode(state.mode)
@@ -171,6 +173,16 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
       return value.trim() !== ''
     })
     .map((variable) => variable.name)
+  const compareOriginalPrompt = state.chain?.originalPrompt ?? state.input
+  const compareCurrentPrompt = state.chain ? currentEffectiveText(state) : state.input
+  const compareVariableDefaults: Record<string, string> = {}
+  for (const variable of variables) {
+    compareVariableDefaults[variable.name] =
+      state.variables[variable.name] ?? localizeVariable(variable.defaultValue, language)
+  }
+  for (const [name, value] of Object.entries(state.variables)) {
+    if (!(name in compareVariableDefaults)) compareVariableDefaults[name] = value
+  }
   const inputPrecheck = runStaticPrecheck(state.input, { maxChars: maxInputChars, boundVariables })
 
   const evaluation = useEvaluation({
@@ -193,6 +205,20 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
   const nextVersionNumber = state.chain ? state.chain.versions.length + 1 : 1
   const evaluationAtCap = state.chain !== null && isChainAtCap(state)
   const rewriting = state.phase === 'running' && state.streamingKind === 'rewrite'
+  const bringDefectToIteration = (text: string): void => {
+    dispatch({ type: 'setIterationFeedback', feedback: text })
+    evaluation.setTab('optimize')
+  }
+  const bringDefectToFocus = (text: string): void => {
+    dispatch({ type: 'setFocusBrief', focusBrief: text })
+    setFocusReveal((count) => count + 1)
+    evaluation.setTab('optimize')
+    notify(t('toastFocusBriefBring'))
+  }
+  const bringDefect = (text: string): void => {
+    if (state.chain) bringDefectToIteration(text)
+    else bringDefectToFocus(text)
+  }
   const currentVersion = activeVersion(state)
   const constraintMissing =
     state.chain && currentVersion && !running
@@ -396,6 +422,7 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                     dispatch({ type: 'setVariable', name, value })
                   },
                   onFocusBriefChange: (focusBrief) => dispatch({ type: 'setFocusBrief', focusBrief }),
+                  focusReveal,
                   onPaste: () => {
                     void pasteFromClipboard().then((status) => {
                       if (status === 'unavailable') {
@@ -428,6 +455,7 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                   onRetry: retryLastRun,
                   onCopy: handleCopy,
                   onIterate: () => startIteration(),
+                  onEvaluate: () => evaluation.setTab('evaluate'),
                   onIterationFeedbackChange: (feedback) => dispatch({ type: 'setIterationFeedback', feedback }),
                   iterationTemplates,
                   iterationTemplateId: state.iterationTemplateId,
@@ -474,6 +502,10 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                     onRun: () => {
                       void evaluation.runEvaluation()
                     },
+                    canRerunCompare: evaluation.canRerunCompare,
+                    onRerunCompare: () => {
+                      void evaluation.rerunCompare()
+                    },
                     onStop: evaluation.stopEvaluation,
                     onNotify: notify,
                     targetText: patchBaseText,
@@ -482,8 +514,18 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                     atCap: evaluationAtCap,
                     readonly: state.readonlySnapshot,
                     rewriting,
-                    onApplyPatches: applyPatches,
-                    onRewrite: startRewrite,
+                    onApplyPatches: (versionId, text, patchIds) => {
+                      applyPatches(versionId, text, patchIds)
+                      evaluation.setTab('optimize')
+                    },
+                    onRewrite: (context) => {
+                      startRewrite(context)
+                      evaluation.setTab('optimize')
+                    },
+                    onBringDefect: bringDefect,
+                    onBringDefectToFocus: bringDefectToFocus,
+                    hasChain: state.chain !== null,
+                    constraintMissing,
                   }),
                   comparePane: h(ComparePane, {
                     t,
@@ -494,13 +536,23 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                     mainSelection: evaluation.mainSelection,
                     readonly: state.readonlySnapshot,
                     chainAtCap: evaluationAtCap,
+                    capCopyVersion: state.chain?.versions[state.chain.versions.length - 1],
+                    onCopyChain: copyChainFromVersion,
                     nextVersionNumber,
+                    currentRefLabel: currentVersion ? `v${currentVersion.version}` : t('versionOriginal'),
                     testInput: evaluation.compareTestInput,
                     onTestInputChange: evaluation.setCompareTestInput,
                     rightOverride: evaluation.rightOverride,
                     onRightOverrideChange: evaluation.setRightOverride,
                     rightSelection: evaluation.rightSelection,
                     onRightSelectionChange: evaluation.setRightSelection,
+                    testSelection: evaluation.testSelection,
+                    onTestSelectionChange: evaluation.setTestSelection,
+                    originalPrompt: compareOriginalPrompt,
+                    currentPrompt: compareCurrentPrompt,
+                    variableDefaults: compareVariableDefaults,
+                    compareVariables: evaluation.compareVariables,
+                    onCompareVariableChange: evaluation.setCompareVariable,
                     compare: evaluation.compare,
                     error: evaluation.compareError,
                     evaluation: evaluation.evaluation,
@@ -511,10 +563,12 @@ export function Workbench({ t, language, connection }: WorkbenchProps): ReactNod
                     onSend: () => {
                       void evaluation.sendCompare()
                     },
-                    onBringDefect: (text) => {
-                      dispatch({ type: 'setIterationFeedback', feedback: text })
-                      evaluation.setTab('optimize')
+                    onRetryCompare: () => {
+                      void evaluation.runEvaluation({ mode: 'compare', retryEvaluationId: evaluation.evaluation?.id })
                     },
+                    onBringDefect: bringDefect,
+                    onBringDefectToFocus: bringDefectToFocus,
+                    hasChain: state.chain !== null,
                   }),
                 }),
               ),

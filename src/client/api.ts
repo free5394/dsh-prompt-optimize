@@ -369,20 +369,29 @@ function readErrorCode(value: unknown): PromptErrorCode | null {
   return null
 }
 
-/** 调用宿主 SSE 路由并逐帧回传稳定事件；中止与网络失败都收敛成结果状态。 */
-export async function runPromptStream(request: PromptStreamRequest, options: StreamOptions): Promise<StreamOutcome> {
+type StreamPostResult = { ok: true; body: ReadableStream<Uint8Array> } | { ok: false; outcome: StreamOutcome }
+
+/** 两个 SSE 流路由共用的 POST 与错误收敛：非 2xx 优先读稳定错误码，413 兜底载荷过大。 */
+async function postSseRequest(
+  url: string,
+  request: unknown,
+  options: { signal: AbortSignal; fetchImpl?: typeof fetch },
+): Promise<StreamPostResult> {
   const fetchImpl = options.fetchImpl ?? (typeof fetch === 'function' ? fetch : undefined)
-  if (!fetchImpl) return { status: 'error', code: ERROR_CODES.internalError }
+  if (!fetchImpl) return { ok: false, outcome: { status: 'error', code: ERROR_CODES.internalError } }
   let response: Response
   try {
-    response = await fetchImpl(STREAM_CLIENT_URL, {
+    response = await fetchImpl(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
       body: JSON.stringify(request),
       signal: options.signal,
     })
   } catch {
-    return options.signal.aborted ? { status: 'stopped' } : { status: 'error', code: ERROR_CODES.internalError }
+    return {
+      ok: false,
+      outcome: options.signal.aborted ? { status: 'stopped' } : { status: 'error', code: ERROR_CODES.internalError },
+    }
   }
   if (!response.ok) {
     let code: PromptErrorCode | null = null
@@ -392,14 +401,24 @@ export async function runPromptStream(request: PromptStreamRequest, options: Str
       // 非 JSON 错误体忽略，避免把宿主原始文本带到界面。
     }
     return {
-      status: 'error',
-      code: code ?? (response.status === 413 ? ERROR_CODES.payloadTooLarge : ERROR_CODES.internalError),
+      ok: false,
+      outcome: {
+        status: 'error',
+        code: code ?? (response.status === 413 ? ERROR_CODES.payloadTooLarge : ERROR_CODES.internalError),
+      },
     }
   }
-  if (!response.body) return { status: 'error', code: ERROR_CODES.internalError }
+  if (!response.body) return { ok: false, outcome: { status: 'error', code: ERROR_CODES.internalError } }
+  return { ok: true, body: response.body }
+}
+
+/** 调用宿主 SSE 路由并逐帧回传稳定事件；中止与网络失败都收敛成结果状态。 */
+export async function runPromptStream(request: PromptStreamRequest, options: StreamOptions): Promise<StreamOutcome> {
+  const posted = await postSseRequest(STREAM_CLIENT_URL, request, options)
+  if (!posted.ok) return posted.outcome
   let outcome: StreamOutcome = { status: 'error', code: ERROR_CODES.internalError }
   try {
-    await readSseStream(response.body, (event) => {
+    await readSseStream(posted.body, (event) => {
       options.onEvent(event)
       if (event.type === 'done') outcome = { status: event.stopped ? 'stopped' : 'done' }
       else if (event.type === 'error') outcome = { status: 'error', code: event.code }
@@ -464,41 +483,21 @@ export async function runCompareStream(
   request: CompareTestRequest,
   options: CompareStreamOptions,
 ): Promise<StreamOutcome> {
-  const fetchImpl = options.fetchImpl ?? (typeof fetch === 'function' ? fetch : undefined)
-  if (!fetchImpl) return { status: 'error', code: ERROR_CODES.internalError }
-  let response: Response
-  try {
-    response = await fetchImpl(COMPARE_STREAM_CLIENT_URL, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
-      body: JSON.stringify(request),
-      signal: options.signal,
-    })
-  } catch {
-    return options.signal.aborted ? { status: 'stopped' } : { status: 'error', code: ERROR_CODES.internalError }
-  }
-  if (!response.ok) {
-    let code: PromptErrorCode | null = null
-    try {
-      code = readErrorCode((await response.json()) as ErrorResponse)
-    } catch {
-      // 非 JSON 错误体忽略。
-    }
-    return {
-      status: 'error',
-      code: code ?? (response.status === 413 ? ERROR_CODES.payloadTooLarge : ERROR_CODES.internalError),
-    }
-  }
-  if (!response.body) return { status: 'error', code: ERROR_CODES.internalError }
+  const posted = await postSseRequest(COMPARE_STREAM_CLIENT_URL, request, options)
+  if (!posted.ok) return posted.outcome
   let outcome: StreamOutcome = { status: 'error', code: ERROR_CODES.internalError }
   const doneSides = new Set<'original' | 'current'>()
+  let anyStopped = false
+  let hasError = false
   try {
-    await readCompareSseStream(response.body, (event) => {
+    await readCompareSseStream(posted.body, (event) => {
       options.onEvent(event)
       if (event.type === 'done') {
+        anyStopped ||= event.stopped
         doneSides.add(event.side)
-        if (doneSides.size >= 2) outcome = { status: event.stopped ? 'stopped' : 'done' }
+        if (doneSides.size >= 2 && !hasError) outcome = { status: anyStopped ? 'stopped' : 'done' }
       } else if (event.type === 'error') {
+        hasError = true
         outcome = { status: 'error', code: event.code }
       }
     })

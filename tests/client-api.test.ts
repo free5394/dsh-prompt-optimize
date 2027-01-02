@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  buildCompareRequest,
   buildStreamRequest,
   clearHistory,
   ClientApiError,
@@ -11,13 +12,14 @@ import {
   loadHistory,
   parseCatalog,
   parseHistorySnapshot,
+  runCompareStream,
   runPromptStream,
   saveHistoryChain,
   type RpcCallResult,
   updateConfig,
 } from '../src/client/api.ts'
 import { createTranslate } from '../src/client/locales.ts'
-import { createSseParser, parseStreamEvent, readSseStream } from '../src/client/sse.ts'
+import { createSseParser, parseCompareStreamEvent, parseStreamEvent, readSseStream } from '../src/client/sse.ts'
 import { appendVersion, createChain, type VersionChain } from '../src/core/state/versions.ts'
 import { createWorkbenchState } from '../src/core/state/workbench.ts'
 import {
@@ -26,7 +28,9 @@ import {
   ERROR_CODES,
   RPC_CHANNEL,
   RPC_ENDPOINT_CATALOG,
+  COMPARE_STREAM_CLIENT_URL,
   STREAM_CLIENT_URL,
+  type CompareStreamEvent,
   type StreamEvent,
 } from '../src/shared/contract.ts'
 
@@ -49,6 +53,10 @@ function sseBody(chunks: string[]): ReadableStream<Uint8Array> {
     },
   })
 }
+
+const tooLargeFetchStub: typeof fetch = async () =>
+  new Response(JSON.stringify({ error: { code: 'PAYLOAD_TOO_LARGE' } }), { status: 413 })
+const badFetchStub: typeof fetch = async () => new Response('<html>bad</html>', { status: 500 })
 
 test('SSE 解析器跨分片缓冲，支持 CRLF、注释与多行 data', () => {
   const frames: Array<{ event: string; data: string }> = []
@@ -541,4 +549,231 @@ test('updateConfig 写回配置补丁并收敛返回值为可信配置', async (
   })
   const failing = rpcConnection(async () => ({ ok: false, error: { code: 'prompt-studio/config-invalid' } }))
   await assert.rejects(() => updateConfig(failing.connection, { maxInputChars: 1 }), /prompt-studio\/config-invalid/)
+})
+
+test('对比流事件解码校验字段，畸形帧、未知事件与非法错误码丢弃', () => {
+  const valid: CompareStreamEvent[] = [
+    {
+      type: 'meta',
+      requestId: 'r1',
+      sides: { original: { provider: 'p', model: 'a' }, current: { provider: 'p', model: 'b' } },
+    },
+    { type: 'reasoning', side: 'original', text: '思考' },
+    { type: 'delta', side: 'current', text: '正文' },
+    { type: 'usage', side: 'current', usage: { inputTokens: 1, outputTokens: 2, totalTokens: 3 } },
+    {
+      type: 'done',
+      side: 'original',
+      finishReason: 'stop',
+      stopped: true,
+      usage: null,
+      durationMs: 5,
+      ttftMs: null,
+    },
+    { type: 'error', side: 'current', code: 'PROVIDER_TIMEOUT' },
+  ]
+  for (const event of valid) {
+    const frameEvent = event.type
+    const data = event.type === 'meta' ? JSON.stringify({ ...event }) : JSON.stringify(event)
+    assert.deepEqual(parseCompareStreamEvent({ event: frameEvent, data }), event)
+  }
+  assert.equal(parseCompareStreamEvent({ event: 'done', data: '[DONE]' }), null)
+  assert.equal(parseCompareStreamEvent({ event: 'delta', data: 'not-json' }), null)
+  assert.equal(parseCompareStreamEvent({ event: 'delta', data: '[]' }), null)
+  assert.equal(
+    parseCompareStreamEvent({ event: 'delta', data: JSON.stringify({ type: 'delta', side: 'other', text: 'x' }) }),
+    null,
+  )
+  assert.equal(
+    parseCompareStreamEvent({ event: 'delta', data: JSON.stringify({ type: 'delta', side: 'original', text: 1 }) }),
+    null,
+  )
+  assert.equal(parseCompareStreamEvent({ event: 'unknown', data: JSON.stringify({ type: 'unknown' }) }), null)
+  assert.equal(
+    parseCompareStreamEvent({
+      event: 'error',
+      data: JSON.stringify({ type: 'error', side: 'original', code: 'RAW_PROVIDER_TEXT' }),
+    }),
+    null,
+  )
+  assert.deepEqual(parseCompareStreamEvent({ event: 'meta', data: JSON.stringify({ type: 'meta' }) }), {
+    type: 'meta',
+    requestId: '',
+    sides: { original: { provider: '', model: '' }, current: { provider: '', model: '' } },
+  })
+  assert.deepEqual(
+    parseCompareStreamEvent({ event: 'done', data: JSON.stringify({ type: 'done', side: 'current' }) }),
+    { type: 'done', side: 'current', finishReason: '', stopped: false, usage: null, durationMs: 0, ttftMs: null },
+  )
+})
+
+test('runCompareStream 汇聚双侧事件并在两侧 done 后判定完成，中止与错误码正确收敛', async () => {
+  const requests: Array<{ url: string; init?: RequestInit }> = []
+  const sseText = [
+    frame('meta', {
+      type: 'meta',
+      requestId: 'r1',
+      sides: { original: { provider: 'p', model: 'a' }, current: { provider: 'p', model: 'b' } },
+    }),
+    frame('delta', { type: 'delta', side: 'original', text: 'A' }),
+    frame('delta', { type: 'delta', side: 'current', text: 'B' }),
+    frame('done', {
+      type: 'done',
+      side: 'original',
+      finishReason: 'stop',
+      stopped: false,
+      usage: null,
+      durationMs: 1,
+      ttftMs: 1,
+    }),
+    frame('done', {
+      type: 'done',
+      side: 'current',
+      finishReason: 'stop',
+      stopped: false,
+      usage: null,
+      durationMs: 2,
+      ttftMs: 2,
+    }),
+  ].join('')
+  const fetchImpl: typeof fetch = async (input, init) => {
+    requests.push({ url: String(input), init })
+    return new Response(sseBody([sseText.slice(0, 40), sseText.slice(40)]), {
+      status: 200,
+      headers: { 'content-type': 'text/event-stream' },
+    })
+  }
+  const events: CompareStreamEvent[] = []
+  const controller = new AbortController()
+  const outcome = await runCompareStream(
+    buildCompareRequest({
+      language: 'zh',
+      testInput: '测试',
+      originalPrompt: '原始',
+      currentPrompt: '当前',
+      variables: { topic: '主题' },
+      left: { provider: 'p', model: 'a', reasoningEffort: null },
+      right: { provider: 'p', model: 'b', reasoningEffort: null },
+      rightOverride: true,
+    }),
+    { signal: controller.signal, onEvent: (event) => events.push(event), fetchImpl },
+  )
+  assert.deepEqual(outcome, { status: 'done' })
+  assert.equal(requests[0]?.url, COMPARE_STREAM_CLIENT_URL)
+  assert.deepEqual(
+    events.map((event) => event.type),
+    ['meta', 'delta', 'delta', 'done', 'done'],
+  )
+  const sent = JSON.parse(String(requests[0]?.init?.body)) as Record<string, unknown>
+  assert.deepEqual(sent.left, { provider: 'p', model: 'a', reasoningEffort: null })
+  assert.deepEqual(sent.right, { provider: 'p', model: 'b', reasoningEffort: null })
+  assert.equal(sent.rightOverride, true)
+  assert.deepEqual(sent.variables, { topic: '主题' })
+
+  // 任一侧停止时结果记为 stopped
+  const stoppedFetch: typeof fetch = async () => {
+    const body = [
+      frame('meta', {
+        type: 'meta',
+        requestId: 'r2',
+        sides: { original: { provider: 'p', model: 'a' }, current: { provider: 'p', model: 'b' } },
+      }),
+      frame('done', { type: 'done', side: 'original', finishReason: 'stop', stopped: false }),
+      frame('done', { type: 'done', side: 'current', finishReason: 'aborted', stopped: true }),
+    ].join('')
+    return new Response(sseBody([body]), { status: 200 })
+  }
+  assert.deepEqual(
+    await runCompareStream(
+      { language: 'zh', testInput: 't', originalPrompt: 'o', currentPrompt: 'c' },
+      { signal: new AbortController().signal, onEvent: ignoreEvent, fetchImpl: stoppedFetch },
+    ),
+    { status: 'stopped' },
+  )
+  // 反向顺序：先 original 停止、后 current 正常结束，仍应判定为 stopped
+  const stoppedReverseFetch: typeof fetch = async () => {
+    const body = [
+      frame('meta', {
+        type: 'meta',
+        requestId: 'r2b',
+        sides: { original: { provider: 'p', model: 'a' }, current: { provider: 'p', model: 'b' } },
+      }),
+      frame('done', { type: 'done', side: 'original', finishReason: 'aborted', stopped: true }),
+      frame('done', { type: 'done', side: 'current', finishReason: 'stop', stopped: false }),
+    ].join('')
+    return new Response(sseBody([body]), { status: 200 })
+  }
+  assert.deepEqual(
+    await runCompareStream(
+      { language: 'zh', testInput: 't', originalPrompt: 'o', currentPrompt: 'c' },
+      { signal: new AbortController().signal, onEvent: ignoreEvent, fetchImpl: stoppedReverseFetch },
+    ),
+    { status: 'stopped' },
+  )
+
+  // 413 与错误码 JSON 收敛
+  assert.deepEqual(
+    await runCompareStream(
+      { language: 'zh', testInput: 't', originalPrompt: 'o', currentPrompt: 'c' },
+      { signal: new AbortController().signal, onEvent: ignoreEvent, fetchImpl: tooLargeFetchStub },
+    ),
+    { status: 'error', code: ERROR_CODES.payloadTooLarge },
+  )
+  assert.deepEqual(
+    await runCompareStream(
+      { language: 'zh', testInput: 't', originalPrompt: 'o', currentPrompt: 'c' },
+      { signal: new AbortController().signal, onEvent: ignoreEvent, fetchImpl: badFetchStub },
+    ),
+    { status: 'error', code: ERROR_CODES.internalError },
+  )
+  const errorEventFetch: typeof fetch = async () => {
+    const body = [
+      frame('meta', {
+        type: 'meta',
+        requestId: 'r3',
+        sides: { original: { provider: 'p', model: 'a' }, current: { provider: 'p', model: 'b' } },
+      }),
+      frame('error', { type: 'error', side: 'original', code: 'PROVIDER_TIMEOUT' }),
+      frame('done', { type: 'done', side: 'current', finishReason: 'stop', stopped: false }),
+    ].join('')
+    return new Response(sseBody([body]), { status: 200 })
+  }
+  assert.deepEqual(
+    await runCompareStream(
+      { language: 'zh', testInput: 't', originalPrompt: 'o', currentPrompt: 'c' },
+      { signal: new AbortController().signal, onEvent: ignoreEvent, fetchImpl: errorEventFetch },
+    ),
+    { status: 'error', code: ERROR_CODES.providerTimeout },
+  )
+
+  // error 先到、两侧随后都 done 时仍保留错误，不被 done 覆盖
+  const errorThenDoneFetch: typeof fetch = async () => {
+    const body = [
+      frame('meta', {
+        type: 'meta',
+        requestId: 'r4',
+        sides: { original: { provider: 'p', model: 'a' }, current: { provider: 'p', model: 'b' } },
+      }),
+      frame('error', { type: 'error', side: 'original', code: 'PROVIDER_TIMEOUT' }),
+      frame('done', { type: 'done', side: 'original', finishReason: 'error', stopped: false }),
+      frame('done', { type: 'done', side: 'current', finishReason: 'stop', stopped: false }),
+    ].join('')
+    return new Response(sseBody([body]), { status: 200 })
+  }
+  assert.deepEqual(
+    await runCompareStream(
+      { language: 'zh', testInput: 't', originalPrompt: 'o', currentPrompt: 'c' },
+      { signal: new AbortController().signal, onEvent: ignoreEvent, fetchImpl: errorThenDoneFetch },
+    ),
+    { status: 'error', code: ERROR_CODES.providerTimeout },
+  )
+
+  // 中止请求收敛为 stopped
+  const abortController = new AbortController()
+  const abortOutcome = runCompareStream(
+    { language: 'zh', testInput: 't', originalPrompt: 'o', currentPrompt: 'c' },
+    { signal: abortController.signal, onEvent: ignoreEvent, fetchImpl: abortingFetch },
+  )
+  abortController.abort()
+  assert.deepEqual(await abortOutcome, { status: 'stopped' })
 })

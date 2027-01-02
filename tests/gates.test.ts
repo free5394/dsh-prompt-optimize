@@ -11,7 +11,12 @@ import { checkLocaleKeys } from '../scripts/check-locale-keys.mjs'
 import { browserPath } from '../scripts/lib/chromium.mjs'
 import { redact, requireDshPackagePath } from '../scripts/lib/host-session.mjs'
 import { CI_FAST_STEPS, CI_STEPS, ciEnvironment } from '../scripts/ci.mjs'
-import { EVIDENCE_REFRESH_NEXT_STEP, EVIDENCE_REFRESH_STEPS } from '../scripts/evidence-refresh.mjs'
+import {
+  EVIDENCE_REFRESH_NEXT_STEP,
+  EVIDENCE_REFRESH_STEPS,
+  selectEvidenceSteps,
+  selectSuitesForChanges,
+} from '../scripts/evidence-refresh.mjs'
 import { classifyHit, resolveInput, tarExtractArgs } from '../scripts/check-agpl.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -279,6 +284,32 @@ test('evidence:refresh 按顺序刷新全部证据并提示下一步', () => {
     EVIDENCE_REFRESH_NEXT_STEP.indexOf('docs/evidence') < EVIDENCE_REFRESH_NEXT_STEP.indexOf('pnpm check'),
     '提示顺序应为先提交证据再跑全量门禁',
   )
+})
+
+test('evidence:refresh 支持只重拍指定套件', () => {
+  assert.deepEqual(selectEvidenceSteps([]), EVIDENCE_REFRESH_STEPS)
+  assert.deepEqual(selectEvidenceSteps(['--only=eval']), ['build', 'check:agpl', 'capture:eval', 'verify:evidence'])
+  assert.deepEqual(selectEvidenceSteps(['--only=patch,host']), [
+    'build',
+    'check:agpl',
+    'capture:host',
+    'capture:patch-rewrite',
+    'verify:evidence',
+  ])
+  assert.throws(() => selectEvidenceSteps(['--only=nope']), /未知证据套件: nope/)
+  assert.throws(() => selectEvidenceSteps(['--only']), /--only=host,eval/)
+})
+
+test('evidence:refresh 支持按变更文件选择套件', () => {
+  assert.deepEqual(selectSuitesForChanges(['src/client/workbench/EvaluationPane.ts']), ['eval'])
+  assert.deepEqual(selectSuitesForChanges(['src/client/messages.json']), undefined)
+  assert.deepEqual(selectSuitesForChanges([]), undefined)
+  assert.deepEqual(selectEvidenceSteps(['--changed'], ['src/client/workbench/EvaluationPane.ts']), [
+    'build',
+    'check:agpl',
+    'capture:eval',
+    'verify:evidence',
+  ])
 })
 
 test('AGPL 解压参数按 tar 实现选择，命中分类区分白名单、通用标识符、代码片段与文案', () => {

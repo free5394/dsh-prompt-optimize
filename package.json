@@ -64,6 +64,7 @@
     "test:fast": "node --test tests/*.test.ts",
     "verify:evidence": "node --test tests/evidence/evidence.test.ts",
     "build": "node scripts/build.mjs",
+    "size:report": "node scripts/size-report.mjs",
     "build:styles": "node scripts/build-styles.mjs",
     "check:styles": "node scripts/build-styles.mjs --check",
     "check:host-deps": "node scripts/check-host-deps.mjs",

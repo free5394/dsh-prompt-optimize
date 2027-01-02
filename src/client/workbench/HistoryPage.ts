@@ -187,9 +187,52 @@ export function HistoryPage({
     }
   }, [selectedId, snapshot])
 
-  const supportText = (chain: VersionChain): string => {
-    const count = evaluations.filter((item) => item.chainId === chain.id).length
-    return count > 0 ? t('histEvaluatedCount', { count }) : t('histEvalNone')
+  const evalRefText = (chain: VersionChain, record: (typeof evaluations)[number]): string => {
+    if (record.target === 'original') return t('evalRefOriginal')
+    if (record.target === 'input') return t('evalRefInput')
+    const version = record.versionId ? chain.versions.find((item) => item.id === record.versionId) : undefined
+    if (version) return t('evalRefVersion', { version: `v${version.version}` })
+    if (record.versionId) return t('evalRefVersion', { version: 'v' })
+    return t('evalRefInput')
+  }
+  const evalSummary = (chain: VersionChain): { text: string; none: boolean } => {
+    const chainEvaluations = evaluations
+      .filter((item) => item.chainId === chain.id)
+      .toSorted((left, right) => right.createdAt - left.createdAt)
+    const latestComplete = chainEvaluations.find(
+      (item) => (item.status ?? 'complete') === 'complete' && typeof item.score === 'number',
+    )
+    const latestScore = latestComplete?.score
+    if (latestComplete && typeof latestScore === 'number') {
+      return {
+        text: t('histEvalScore', {
+          score: latestScore,
+          ref: evalRefText(chain, latestComplete),
+        }),
+        none: false,
+      }
+    }
+    const latestAny = chainEvaluations[0]
+    if (latestAny) {
+      return {
+        text: latestAny.status === 'partial' ? t('evalStatusPartial') : t('evalStatusDegraded'),
+        none: false,
+      }
+    }
+    return { text: t('histEvalNone'), none: true }
+  }
+  const versionEvalScore = (chain: VersionChain, versionId: string): number | null => {
+    const matched = evaluations
+      .filter(
+        (item) =>
+          item.chainId === chain.id &&
+          item.target === 'version' &&
+          item.versionId === versionId &&
+          (item.status ?? 'complete') === 'complete' &&
+          typeof item.score === 'number',
+      )
+      .toSorted((left, right) => right.createdAt - left.createdAt)[0]
+    return matched ? (matched.score as number) : null
   }
 
   const removeChain = (id: string): void => {
@@ -274,6 +317,7 @@ export function HistoryPage({
       filtered.map((chain) => {
         const latest = historyLatestVersion(chain)
         const templateName = historyTemplateName(primaryOptimizeTemplateId(chain), language)
+        const summary = evalSummary(chain)
         const selectedNow = selectedId === chain.id
         return h(
           'li',
@@ -314,9 +358,7 @@ export function HistoryPage({
               h(
                 'span',
                 { className: 'po-histmetatext' },
-                latest
-                  ? `${supportText(chain)} · ${t('histSourcePrefix')}${historySourceLabel(latest, t)}`
-                  : supportText(chain),
+                latest ? `${summary.text} · ${t('histSourcePrefix')}${historySourceLabel(latest, t)}` : summary.text,
               ),
             ),
           ),
@@ -327,7 +369,7 @@ export function HistoryPage({
 
   const renderDetail = (chain: VersionChain): ReactNode => {
     const templateName = historyTemplateName(primaryOptimizeTemplateId(chain), language)
-    const evalSummary = supportText(chain)
+    const summary = evalSummary(chain)
     const versions = chain.versions.toReversed()
     return h(
       'aside',
@@ -356,11 +398,7 @@ export function HistoryPage({
             { className: 'po-histdmeta' },
             h('span', null, `${t('histCreatedPrefix')}${formatHistoryTime(chain.createdAt, Date.now())}`),
             h('span', { className: 'po-histdot' }, '·'),
-            h(
-              'span',
-              { className: evalSummary === t('histEvalNone') ? 'po-histevalsum po-is-none' : 'po-histevalsum' },
-              evalSummary,
-            ),
+            h('span', { className: summary.none ? 'po-histevalsum po-is-none' : 'po-histevalsum' }, summary.text),
           ),
         ),
         h(
@@ -425,6 +463,19 @@ export function HistoryPage({
                     { className: 'po-histvtime', dateTime: new Date(version.createdAt).toISOString() },
                     formatHistoryTime(version.createdAt, Date.now(), { includeSeconds: true }),
                   ),
+                  (() => {
+                    const versionScore = versionEvalScore(chain, version.id)
+                    return versionScore !== null
+                      ? h(
+                          'span',
+                          {
+                            className: 'po-histveval',
+                            'data-testid': `hist-version-eval-${version.version}`,
+                          },
+                          t('histVerEval', { score: versionScore }),
+                        )
+                      : null
+                  })(),
                 ),
                 h(
                   'span',

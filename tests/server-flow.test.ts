@@ -14,6 +14,7 @@ import {
   type StreamOptimizationParams,
 } from '../src/server/gateway.ts'
 import {
+  createCompareStreamHandler,
   createSseResponse,
   createStreamHandler,
   encodeSseEvent,
@@ -551,6 +552,36 @@ test('SSE 编码与取消传播：断开响应流会通知生成器收尾', asyn
   assert.equal(closed, true)
 })
 
+async function* failingStream(): AsyncGenerator<StreamEvent, void, void> {
+  yield { type: 'delta', text: '部分正文' }
+  throw new Error('stream boom')
+}
+
+test('SSE 响应：生成器抛错时记录告警、补发 error 帧并正常关闭', async () => {
+  const warnings: Array<[unknown, unknown]> = []
+  const response = createSseResponse(failingStream(), {
+    logger: { warn: (message, error) => warnings.push([message, error]) },
+    errorEvents: (): StreamEvent[] => [{ type: 'error', code: ERROR_CODES.internalError }],
+  })
+  const reader = response.body!.getReader()
+  let text = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    text += new TextDecoder().decode(value)
+  }
+  assert.ok(text.includes('event: delta'))
+  assert.ok(text.includes('event: error'))
+  assert.ok(text.includes(ERROR_CODES.internalError))
+  assert.equal(warnings.length, 1)
+  const first = warnings[0]
+  assert.ok(first)
+  const [message, error] = first
+  assert.ok(typeof message === 'string')
+  assert.ok(error instanceof Error)
+  assert.equal(error.message, 'stream boom')
+})
+
 test('流路由端到端：校验通过返回 SSE，超长输入与非法变量硬拦截为 JSON 错误', async () => {
   const llm = createLlm({
     chunks: [
@@ -921,4 +952,327 @@ test('评估驱动重写端到端：上游实收当前生效文本与 evaluation
   assert.equal(stray.status, 400)
   assert.deepEqual(await stray.json(), { error: { code: 'INVALID_REQUEST' } })
   assert.equal(llm.calls.length, 1)
+})
+
+test('双栏实测路由：共享测试输入与变量替换，两侧模型分别解析', async () => {
+  const llm = createLlm({
+    chunks: [
+      { type: 'text-delta', text: '输出' },
+      { type: 'usage', usage: { inputTokens: 2, outputTokens: 3 } },
+      { type: 'finish', reason: { kind: 'stop' } },
+    ],
+  })
+  const deps: GatewayDeps = {
+    llm,
+    defaultModel: { currentSelection: () => ({ provider: 'deepseek', model: 'chat' }) },
+  }
+  const handler = createCompareStreamHandler(deps, () => baseConfig)
+  const response = await handler(
+    new Request(`http://localhost${COMPARE_STREAM_ROUTE_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        originalPrompt: '原始 {{topic}}',
+        currentPrompt: '当前 {{topic}}',
+        testInput: '同一测试输入',
+        variables: { topic: '  主题  ' },
+      }),
+    }),
+  )
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('content-type'), 'text/event-stream; charset=utf-8')
+  const text = await response.text()
+  assert.ok(text.includes('event: meta'))
+  assert.ok(text.includes('event: done'))
+  assert.equal(llm.calls.length, 2)
+  assert.deepEqual(llm.calls.map((call) => call.system).toSorted(), ['原始 主题', '当前 主题'])
+  for (const call of llm.calls) {
+    const messages = call.messages as Array<{ content: Array<{ text: string }> }>
+    assert.equal(messages[0]?.content[0]?.text, '同一测试输入')
+  }
+})
+
+test('双栏实测路由：显式 reasoningEffort null 不回填宿主默认推理强度', async () => {
+  const llm = createLlm({
+    chunks: [{ type: 'finish', reason: { kind: 'stop' } }],
+  })
+  const deps: GatewayDeps = {
+    llm,
+    defaultModel: {
+      currentSelection: () => ({ provider: 'deepseek', model: 'chat', reasoningEffort: 'high' }),
+    },
+  }
+  const handler = createCompareStreamHandler(deps, () => baseConfig)
+  const url = `http://localhost${COMPARE_STREAM_ROUTE_PATH}`
+  const post = (body: Record<string, unknown>) =>
+    handler(
+      new Request(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ originalPrompt: '原始', currentPrompt: '当前', testInput: '测试', ...body }),
+      }),
+    )
+
+  const followDefault = await post({})
+  assert.equal(followDefault.status, 200)
+  await followDefault.text()
+  assert.equal(llm.calls.length, 2)
+  assert.ok(llm.calls.every((call) => call.reasoningEffort === 'high'))
+
+  llm.calls.length = 0
+  const explicitNull = await post({
+    left: { provider: 'deepseek', model: 'chat', reasoningEffort: null },
+    rightOverride: true,
+    right: { provider: 'deepseek', model: 'chat', reasoningEffort: null },
+  })
+  assert.equal(explicitNull.status, 200)
+  await explicitNull.text()
+  assert.equal(llm.calls.length, 2)
+  assert.ok(llm.calls.every((call) => call.reasoningEffort === undefined))
+})
+
+test('双栏实测路由：支持带点/连字符的自定义变量名并统一替换，缺值仍报 VARIABLE_INVALID', async () => {
+  const llm = createLlm({
+    chunks: [
+      { type: 'text-delta', text: '输出' },
+      { type: 'finish', reason: { kind: 'stop' } },
+    ],
+  })
+  const deps: GatewayDeps = {
+    llm,
+    defaultModel: { currentSelection: () => ({ provider: 'deepseek', model: 'chat' }) },
+  }
+  const handler = createCompareStreamHandler(deps, () => baseConfig)
+  const url = `http://localhost${COMPARE_STREAM_ROUTE_PATH}`
+  const post = (variables: Record<string, unknown>) =>
+    handler(
+      new Request(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          originalPrompt: '原始 {{user.name}} / {{x-y}}',
+          currentPrompt: '当前 {{user.name}} / {{x-y}}',
+          testInput: '测试',
+          variables,
+        }),
+      }),
+    )
+  const missing = await post({ 'user.name': '甲' })
+  assert.equal(missing.status, 400)
+  assert.deepEqual(await missing.json(), { error: { code: 'VARIABLE_INVALID' } })
+  assert.equal(llm.calls.length, 0)
+
+  const ok = await post({ 'user.name': '甲', 'x-y': '乙' })
+  assert.equal(ok.status, 200)
+  await ok.text()
+  assert.deepEqual(llm.calls.map((call) => call.system).toSorted(), ['原始 甲 / 乙', '当前 甲 / 乙'])
+})
+
+test('双栏实测路由：变量缺失、非字符串、超长或含禁用字符硬拦截为 VARIABLE_INVALID', async () => {
+  const llm = createLlm({ chunks: [{ type: 'finish', reason: { kind: 'stop' } }] })
+  const deps: GatewayDeps = {
+    llm,
+    defaultModel: { currentSelection: () => ({ provider: 'deepseek', model: 'chat' }) },
+  }
+  const handler = createCompareStreamHandler(deps, () => baseConfig)
+  const url = `http://localhost${COMPARE_STREAM_ROUTE_PATH}`
+  const post = (body: Record<string, unknown>) =>
+    handler(
+      new Request(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ testInput: '测试', ...body }),
+      }),
+    )
+
+  const badVariables: Array<Record<string, unknown> | undefined> = [
+    undefined,
+    {},
+    { topic: 1 },
+    { topic: '   ' },
+    { topic: 'x'.repeat(INPUT_LIMITS.maxVariableChars + 1) },
+    { topic: 'a<b' },
+    { topic: 'a>b' },
+    { topic: 'a\u0001b' },
+  ]
+  for (const variables of badVariables) {
+    const res = await post({
+      originalPrompt: '原始 {{topic}}',
+      currentPrompt: '当前 {{topic}}',
+      variables,
+    })
+    assert.equal(res.status, 400, JSON.stringify(variables))
+    assert.deepEqual(await res.json(), { error: { code: 'VARIABLE_INVALID' } })
+  }
+
+  const proto = await post({ originalPrompt: '原始 {{toString}}', currentPrompt: '当前 {{toString}}', variables: {} })
+  assert.equal(proto.status, 400)
+  assert.deepEqual(await proto.json(), { error: { code: 'VARIABLE_INVALID' } })
+
+  const badOverride = await post({ originalPrompt: '原始', currentPrompt: '当前', rightOverride: 'yes' })
+  assert.equal(badOverride.status, 400)
+  assert.deepEqual(await badOverride.json(), { error: { code: 'INVALID_REQUEST' } })
+  assert.equal(llm.calls.length, 0)
+})
+
+test('双栏实测路由：右列覆写路由到第二模型，两侧并发合流按先产出先下发', async () => {
+  const llm = createLlm({
+    providers: [
+      { id: 'deepseek', name: 'DeepSeek' },
+      { id: 'other', name: 'Other' },
+    ],
+    models: {
+      deepseek: [{ id: 'chat', name: 'Chat' }],
+      other: [{ id: 'alt', name: 'Alt' }],
+    },
+    modelInfo: {
+      'deepseek:chat': {},
+      'other:alt': {},
+    },
+    streamFactory: (options) => {
+      const system = String(options.system ?? '')
+      if (system.startsWith('原始')) {
+        return (async function* () {
+          yield { type: 'text-delta', text: 'A1' } as HostStreamChunk
+          await new Promise((resolve) => setTimeout(resolve, 40))
+          yield { type: 'text-delta', text: 'A2' } as HostStreamChunk
+          yield { type: 'finish', reason: { kind: 'stop' } } as HostStreamChunk
+        })()
+      }
+      return (async function* () {
+        await new Promise((resolve) => setTimeout(resolve, 15))
+        yield { type: 'text-delta', text: 'B1' } as HostStreamChunk
+        yield { type: 'finish', reason: { kind: 'stop' } } as HostStreamChunk
+      })()
+    },
+  })
+  const deps: GatewayDeps = {
+    llm,
+    defaultModel: { currentSelection: () => ({ provider: 'deepseek', model: 'chat' }) },
+  }
+  const handler = createCompareStreamHandler(deps, () => baseConfig)
+  const response = await handler(
+    new Request(`http://localhost${COMPARE_STREAM_ROUTE_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        originalPrompt: '原始提示词',
+        currentPrompt: '当前提示词',
+        testInput: '同一测试输入',
+        left: { provider: 'deepseek', model: 'chat', reasoningEffort: null },
+        rightOverride: true,
+        right: { provider: 'other', model: 'alt', reasoningEffort: null },
+      }),
+    }),
+  )
+  assert.equal(response.status, 200)
+  const text = await response.text()
+  assert.ok(text.includes('"provider":"other","model":"alt"'))
+  const deltas: string[] = []
+  for (const match of text.matchAll(/event: delta\ndata: (.*)\n/g)) {
+    const event = JSON.parse(match[1] ?? '{}') as { side?: string; text?: string }
+    deltas.push(`${event.side}:${event.text}`)
+  }
+  assert.deepEqual(deltas, ['original:A1', 'current:B1', 'original:A2'])
+  assert.equal(llm.calls.length, 2)
+  const models = llm.calls.map((call) => call.model).toSorted()
+  assert.deepEqual(models, ['alt', 'chat'])
+  assert.ok(llm.calls.some((call) => call.model === 'alt' && String(call.system).startsWith('当前')))
+})
+
+test('双栏实测路由：单侧超时输出 PROVIDER_TIMEOUT 错误事件，另一侧正常完成', async () => {
+  const llm = createLlm({
+    streamFactory: (options) => {
+      if (String(options.system ?? '').startsWith('原始')) {
+        return {
+          [Symbol.asyncIterator]() {
+            return { next: () => new Promise<IteratorResult<HostStreamChunk>>(() => {}) }
+          },
+        }
+      }
+      return (async function* () {
+        yield { type: 'text-delta', text: '正常输出' } as HostStreamChunk
+        yield { type: 'finish', reason: { kind: 'stop' } } as HostStreamChunk
+      })()
+    },
+  })
+  const deps: GatewayDeps = {
+    llm,
+    defaultModel: { currentSelection: () => ({ provider: 'deepseek', model: 'chat' }) },
+    timeouts: { firstTokenMs: 30, idleMs: 1000, totalMs: 1000 },
+  }
+  const handler = createCompareStreamHandler(deps, () => baseConfig)
+  const response = await handler(
+    new Request(`http://localhost${COMPARE_STREAM_ROUTE_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ originalPrompt: '原始', currentPrompt: '当前', testInput: '测试' }),
+    }),
+  )
+  assert.equal(response.status, 200)
+  const text = await response.text()
+  assert.match(text, /event: error\ndata: \{[^\n]*"side":"original"[^\n]*"code":"PROVIDER_TIMEOUT"/)
+  assert.match(text, /event: done\ndata: \{[^\n]*"side":"current"[^\n]*"stopped":false/)
+  assert.ok(text.includes('正常输出'))
+})
+
+test('双栏实测路由：请求体超过载荷上限直接拒绝为 413', async () => {
+  const llm = createLlm()
+  const deps: GatewayDeps = {
+    llm,
+    defaultModel: { currentSelection: () => ({ provider: 'deepseek', model: 'chat' }) },
+  }
+  const handler = createCompareStreamHandler(deps, () => baseConfig)
+  const response = await handler(
+    new Request(`http://localhost${COMPARE_STREAM_ROUTE_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: 'x'.repeat(INPUT_LIMITS.maxRequestBodyBytes + 16),
+    }),
+  )
+  assert.equal(response.status, 413)
+  assert.deepEqual(await response.json(), { error: { code: 'PAYLOAD_TOO_LARGE' } })
+  assert.equal(llm.calls.length, 0)
+})
+
+test('双栏实测路由：客户端取消响应流立即中止两侧上游信号', async () => {
+  const signals: AbortSignal[] = []
+  const llm = createLlm({
+    streamFactory: (options) => {
+      signals.push(options.signal as AbortSignal)
+      return {
+        async *[Symbol.asyncIterator]() {
+          yield { type: 'text-delta', text: '开始' } as HostStreamChunk
+          await new Promise<void>((resolve) => {
+            ;(options.signal as AbortSignal).addEventListener('abort', () => resolve(), { once: true })
+          })
+        },
+      }
+    },
+  })
+  const deps: GatewayDeps = {
+    llm,
+    defaultModel: { currentSelection: () => ({ provider: 'deepseek', model: 'chat' }) },
+  }
+  const handler = createCompareStreamHandler(deps, () => baseConfig)
+  const response = await handler(
+    new Request(`http://localhost${COMPARE_STREAM_ROUTE_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ originalPrompt: '原始', currentPrompt: '当前', testInput: '测试' }),
+    }),
+  )
+  assert.equal(response.status, 200)
+  const reader = response.body!.getReader()
+  const first = await reader.read()
+  assert.ok(new TextDecoder().decode(first.value).includes('event: meta'))
+  void reader.read()
+  const deadline = Date.now() + 500
+  while (signals.length < 2 && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  assert.equal(signals.length, 2)
+  assert.ok(signals.every((signal) => !signal.aborted))
+  await reader.cancel()
+  assert.ok(signals.every((signal) => signal.aborted))
 })

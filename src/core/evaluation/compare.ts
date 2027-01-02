@@ -11,7 +11,8 @@ import {
   type EvaluationLevel,
 } from '../../shared/evaluation.ts'
 import { constraintDiff } from '../static/constraint-diff.ts'
-import { runStaticPrecheck, type StaticCheckResult } from '../static/precheck.ts'
+import { precheckLines, runStaticPrecheck } from '../static/precheck.ts'
+import { wrapEvidenceJson } from '../template/render.ts'
 
 /** 对比实测输入：两份提示词 + 同一测试输入 + 各自实测输出。 */
 export type CompareEvidenceInput = {
@@ -22,12 +23,21 @@ export type CompareEvidenceInput = {
   currentOutput: string
 }
 
-export type ComparePairwiseEvidenceInput = {
-  testInput: string
-  originalPrompt: string
-  currentPrompt: string
-  originalOutput: string
-  currentOutput: string
+/** 从评估入参投影出对比证据输入，集中处理可选字段的默认值。 */
+export function toCompareEvidenceInput(source: {
+  prompt: string
+  testInput?: string
+  originalPrompt?: string
+  originalOutput?: string
+  modelOutput?: string
+}): CompareEvidenceInput {
+  return {
+    testInput: source.testInput ?? '',
+    originalPrompt: source.originalPrompt ?? '',
+    currentPrompt: source.prompt,
+    originalOutput: source.originalOutput ?? '',
+    currentOutput: source.modelOutput ?? '',
+  }
 }
 
 export type CompareStaticChecks = {
@@ -55,16 +65,6 @@ export function computeLengthInflation(originalPrompt: string, currentPrompt: st
   return { originalChars, currentChars, ratio, penalty, note }
 }
 
-function precheckLines(result: StaticCheckResult): string[] {
-  return result.issues.map((issue) => {
-    if (!issue.detail) return issue.code
-    const entries = Object.entries(issue.detail)
-      .map(([key, value]) => `${key}=${String(value)}`)
-      .join(',')
-    return `${issue.code}(${entries})`
-  })
-}
-
 /** 汇总 Layer 1 静态检查：两份提示词的预检问题与硬约束差分丢失项，以及确定性膨胀比。 */
 export function buildCompareStaticChecks(input: CompareEvidenceInput): CompareStaticChecks {
   const originalPrecheck = runStaticPrecheck(input.originalPrompt)
@@ -86,7 +86,6 @@ type CandidateEvidence = {
   prompt: string
   output: string
   outputTruncated: boolean
-  staticIssues: string[]
 }
 
 function truncateOutput(text: string): { text: string; truncated: boolean } {
@@ -95,39 +94,22 @@ function truncateOutput(text: string): { text: string; truncated: boolean } {
   return { text: text.slice(0, limit), truncated: true }
 }
 
-/** 按匿名顺序组装候选证据：ab 表示 A=原始、B=当前；ba 表示 A=当前、B=原始。 */
+/** 按匿名顺序组装候选证据：首项固定为 Candidate A、次项固定为 Candidate B；ab 时 A=原始、B=当前，ba 时相反。 */
 function candidatesFor(input: CompareEvidenceInput, order: 'ab' | 'ba'): CandidateEvidence[] {
   const original = truncateOutput(input.originalOutput)
   const current = truncateOutput(input.currentOutput)
-  const originalCandidate: CandidateEvidence = {
-    label: 'Candidate A',
-    prompt: input.originalPrompt,
-    output: original.text,
-    outputTruncated: original.truncated,
-    staticIssues: [],
-  }
-  const currentCandidate: CandidateEvidence = {
-    label: 'Candidate B',
-    prompt: input.currentPrompt,
-    output: current.text,
-    outputTruncated: current.truncated,
-    staticIssues: [],
-  }
-  return order === 'ab' ? [originalCandidate, currentCandidate] : [currentCandidate, originalCandidate]
-}
-
-function escapeEvidence(payload: unknown): string {
-  const json = JSON.stringify(payload)
-  const escaped = json.replace(/[<>&]/g, (character) => {
-    if (character === '<') return '\\u003c'
-    if (character === '>') return '\\u003e'
-    return '\\u0026'
-  })
-  return `<evidence>\n${escaped}\n</evidence>`
+  const originalSide = { prompt: input.originalPrompt, output: original.text, outputTruncated: original.truncated }
+  const currentSide = { prompt: input.currentPrompt, output: current.text, outputTruncated: current.truncated }
+  const [first, second] = order === 'ab' ? [originalSide, currentSide] : [currentSide, originalSide]
+  return [
+    { label: 'Candidate A', ...first },
+    { label: 'Candidate B', ...second },
+  ]
 }
 
 /**
- * 对比评估证据块：匿名候选（仅 Candidate A/B）+ 同一测试输入 + Layer 1 静态检查 + 膨胀比。
+ * 严格档成对评判证据块：仅匿名候选（Candidate A/B，各自附带对称的静态问题）+ 同一测试输入。
+ * 不含单向的硬约束丢失与篇幅膨胀信息，避免削弱匿名去偏；这些只留给汇总裁判与确定性聚合。
  * 绝不出现「原始 / 优化后 / original / current」等会暴露身份的标签。
  */
 export function buildCompareEvidence(input: CompareEvidenceInput, order: 'ab' | 'ba'): string {
@@ -137,30 +119,16 @@ export function buildCompareEvidence(input: CompareEvidenceInput, order: 'ab' | 
     order === 'ab'
       ? { 'Candidate A': checks.originalIssues, 'Candidate B': checks.currentIssues }
       : { 'Candidate A': checks.currentIssues, 'Candidate B': checks.originalIssues }
-  return escapeEvidence({
+  return wrapEvidenceJson({
     testInput: input.testInput,
     candidates: candidates.map((candidate) => ({
       label: candidate.label,
       prompt: candidate.prompt,
       output: candidate.output,
       outputTruncated: candidate.outputTruncated,
+      staticIssues: issues[candidate.label],
     })),
-    staticChecks: {
-      candidates: issues,
-      constraintMissing: checks.constraintMissing,
-    },
-    inflation: {
-      originalChars: checks.inflation.originalChars,
-      currentChars: checks.inflation.currentChars,
-      ratio: checks.inflation.ratio,
-      penalty: checks.inflation.penalty,
-    },
   })
-}
-
-/** 严格档成对评判证据：只给匿名候选与静态检查，不含任何身份标签。 */
-export function buildPairwiseEvidence(input: ComparePairwiseEvidenceInput, order: 'ab' | 'ba'): string {
-  return buildCompareEvidence(input, order)
 }
 
 /** 把匿名 A/B 胜负映射回真实身份。 */
@@ -184,7 +152,7 @@ export function buildCompareSummaryEvidence(
 ): string {
   const checks = buildCompareStaticChecks(input)
   const candidates = candidatesFor(input, 'ab')
-  return escapeEvidence({
+  return wrapEvidenceJson({
     testInput: input.testInput,
     candidates: candidates.map((candidate, index) => ({
       label: candidate.label,
@@ -200,8 +168,6 @@ export function buildCompareSummaryEvidence(
     })),
     constraintMissing: checks.constraintMissing,
     inflation: {
-      originalChars: checks.inflation.originalChars,
-      currentChars: checks.inflation.currentChars,
       ratio: checks.inflation.ratio,
       penalty: checks.inflation.penalty,
     },

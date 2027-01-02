@@ -1,5 +1,6 @@
 import { MAX_CHAIN_VERSIONS, PROMPT_MODES, type PromptMode, type UsageSummary } from './contract.ts'
 import {
+  EVALUATION_LIMITS,
   isValidEvaluationMode,
   isValidEvaluationStatus,
   isValidEvaluationTarget,
@@ -354,6 +355,16 @@ export const evaluationRecordSchema: RecordSchema<EvaluationRecord> = makeSchema
       if (amount < 0) fail(`评估记录 inflation.${key} 不能为负数`)
     }
     requireString(inflation, 'note', '评估记录 inflation.note', true)
+  }
+  if (value.staticChecks !== undefined) {
+    if (!Array.isArray(value.staticChecks)) fail('评估记录 staticChecks 必须是数组')
+    if (value.staticChecks.length > EVALUATION_LIMITS.maxStaticChecks) {
+      fail(`评估记录 staticChecks 最多 ${EVALUATION_LIMITS.maxStaticChecks} 条`)
+    }
+    for (const rawLine of value.staticChecks) {
+      if (typeof rawLine !== 'string') fail('评估记录 staticChecks 条目必须是字符串')
+      if (rawLine.length > EVALUATION_LIMITS.maxStaticCheckLineChars) fail('评估记录 staticChecks 条目过长')
+    }
   }
   return { ...value, id, chainId, createdAt }
 })

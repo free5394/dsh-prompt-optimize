@@ -20,6 +20,8 @@
     { "value": "Close settings", "reason": "通用 UI 标签：关闭设置" },
     { "value": "Settings saved", "reason": "通用状态提示：设置已保存" },
     { "value": "Default template", "reason": "通用 UI 标签：默认模板" },
-    { "value": "system prompt", "reason": "通用英文短语：系统提示词" }
+    { "value": "system prompt", "reason": "通用英文短语：系统提示词" },
+    { "value": "{count} variables", "reason": "通用 UI 标签：变量计数" },
+    { "value": "manual review", "reason": "通用状态标签：人工复核" }
   ]
 }

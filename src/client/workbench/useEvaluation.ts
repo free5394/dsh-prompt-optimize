@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { CatalogModel, CompareSideSelection, PromptErrorCode, UsageSummary } from '../../shared/contract.ts'
+import type {
+  CatalogModel,
+  CompareSideSelection,
+  CompareStreamEvent,
+  PromptErrorCode,
+  UsageSummary,
+} from '../../shared/contract.ts'
 import type {
   EvaluatePromptPayload,
   EvaluationLevel,
@@ -13,6 +19,11 @@ import {
   type ResolvedEvaluationTarget,
 } from '../../core/evaluation/target.ts'
 import { currentEffectiveText, type WorkbenchState } from '../../core/state/workbench.ts'
+import {
+  findTemplateMeta,
+  localize as localizeVariable,
+  type TemplateVariableMeta,
+} from '../../shared/template-meta.ts'
 import {
   buildCompareRequest,
   ClientApiError,
@@ -61,17 +72,135 @@ function writeJudgePreference(preference: JudgePreference): void {
   }
 }
 
-function pickLatestForChain(records: readonly EvaluationRecord[], chainId: string): EvaluationRecord | null {
+/** 对比实测偏好：测试模型、右列覆写与对比档位只记在当前浏览器会话，不进全局设置页。 */
+export type ComparePreference = {
+  testSelection: CompareSideSelection
+  rightOverride: boolean
+  rightSelection: CompareSideSelection
+  level: EvaluationLevel
+}
+
+const COMPARE_STORAGE_KEY = 'prompt-studio.compare-preference'
+
+function sanitizeCompareSelection(value: unknown): CompareSideSelection {
+  if (typeof value !== 'object' || value === null) return {}
+  const raw = value as Record<string, unknown>
+  const selection: CompareSideSelection = {}
+  if (typeof raw.provider === 'string' && raw.provider) selection.provider = raw.provider
+  if (typeof raw.model === 'string' && raw.model) selection.model = raw.model
+  if (typeof raw.reasoningEffort === 'string') selection.reasoningEffort = raw.reasoningEffort
+  else if (raw.reasoningEffort === null) selection.reasoningEffort = null
+  return selection
+}
+
+export function readComparePreference(): ComparePreference {
+  const fallback: ComparePreference = {
+    testSelection: {},
+    rightOverride: false,
+    rightSelection: {},
+    level: 'standard',
+  }
+  try {
+    const raw = globalThis.sessionStorage?.getItem(COMPARE_STORAGE_KEY)
+    if (!raw) return fallback
+    const parsed = JSON.parse(raw) as Record<string, unknown>
+    return {
+      testSelection: sanitizeCompareSelection(parsed.testSelection),
+      rightOverride: parsed.rightOverride === true,
+      rightSelection: sanitizeCompareSelection(parsed.rightSelection),
+      level: parsed.level === 'strict' ? 'strict' : 'standard',
+    }
+  } catch {
+    return fallback
+  }
+}
+
+export function writeComparePreference(preference: ComparePreference): void {
+  try {
+    globalThis.sessionStorage?.setItem(COMPARE_STORAGE_KEY, JSON.stringify(preference))
+  } catch {
+    // 会话存储不可用时仅保留内存态，不影响双栏实测。
+  }
+}
+
+export type CompareSideSelections = {
+  left: CompareSideSelection | undefined
+  right: CompareSideSelection | undefined
+  rightOverride: boolean
+}
+
+/** 解析双栏实测两侧选型：测试模型（未选时继承主模型）作为左列；右列覆写开启时走覆写选型，否则跟随左列。 */
+export function resolveCompareSideSelections(
+  preference: ComparePreference,
+  mainSelection: { provider: string; model: string; reasoningEffort: string | null },
+): CompareSideSelections {
+  const test = preference.testSelection
+  const left: CompareSideSelection | undefined =
+    test.provider && test.model
+      ? { provider: test.provider, model: test.model, reasoningEffort: test.reasoningEffort ?? null }
+      : mainSelection.provider && mainSelection.model
+        ? {
+            provider: mainSelection.provider,
+            model: mainSelection.model,
+            reasoningEffort: mainSelection.reasoningEffort,
+          }
+        : undefined
+  return {
+    left,
+    right: preference.rightOverride ? preference.rightSelection : undefined,
+    rightOverride: preference.rightOverride,
+  }
+}
+
+/** 合并双栏实测变量：模板默认值 < 左栏已填变量 < 对比页变量输入（留空表示不提供，交由服务端报 VARIABLE_INVALID）。 */
+export function mergeCompareVariables(
+  templateVariables: readonly TemplateVariableMeta[],
+  stateVariables: Readonly<Record<string, string>>,
+  compareVariables: Readonly<Record<string, string>>,
+  language: 'zh' | 'en',
+): Record<string, string> {
+  const merged: Record<string, string> = {}
+  for (const variable of templateVariables) {
+    const value = localizeVariable(variable.defaultValue, language)
+    if (value.trim() !== '') merged[variable.name] = value
+  }
+  for (const [name, value] of Object.entries(stateVariables)) {
+    if (value.trim() !== '') merged[name] = value
+    else delete merged[name]
+  }
+  for (const [name, value] of Object.entries(compareVariables)) {
+    if (value.trim() !== '') merged[name] = value
+    else delete merged[name]
+  }
+  return merged
+}
+
+/** 从历史评估记录中取该链最新一份报告（含 compare 报告）。 */
+export function pickLatestForChain(records: readonly EvaluationRecord[], chainId: string): EvaluationRecord | null {
   let latest: EvaluationRecord | null = null
   for (const record of records) {
     if (record.chainId !== chainId) continue
-    if (record.mode === 'compare') continue
     if (latest === null || record.createdAt >= latest.createdAt) latest = record
   }
   return latest
 }
 
+/** 对比评估前置校验：四段输入任一为空白都视为未就绪。 */
+export function isCompareInputIncomplete(
+  compareInput:
+    { originalPrompt: string; originalOutput: string; currentOutput: string; testInput: string } | undefined,
+): boolean {
+  return (
+    !compareInput ||
+    [compareInput.originalPrompt, compareInput.testInput, compareInput.originalOutput, compareInput.currentOutput].some(
+      (value) => !value.trim(),
+    )
+  )
+}
+
 export type ComparePhase = 'idle' | 'running' | 'done' | 'error' | 'stopped'
+
+export type CompareSidePhase = 'idle' | 'running' | 'done' | 'error' | 'stopped'
 
 export type CompareSideStats = {
   durationMs: number
@@ -81,6 +210,7 @@ export type CompareSideStats = {
 
 export type CompareRunState = {
   phase: ComparePhase
+  sidePhase: { original: CompareSidePhase; current: CompareSidePhase }
   output: { original: string; current: string }
   reasoning: { original: string; current: string }
   stats: { original: CompareSideStats; current: CompareSideStats }
@@ -88,12 +218,78 @@ export type CompareRunState = {
 
 const EMPTY_COMPARE_STATS: CompareSideStats = { durationMs: 0, ttftMs: null, usage: null }
 
-function emptyCompareState(): CompareRunState {
+export function emptyCompareState(): CompareRunState {
   return {
     phase: 'idle',
+    sidePhase: { original: 'idle', current: 'idle' },
     output: { original: '', current: '' },
     reasoning: { original: '', current: '' },
     stats: { original: { ...EMPTY_COMPARE_STATS }, current: { ...EMPTY_COMPARE_STATS } },
+  }
+}
+
+export function isCompareSideTerminal(phase: CompareSidePhase): boolean {
+  return phase === 'done' || phase === 'error' || phase === 'stopped'
+}
+
+function overallComparePhase(sidePhase: CompareRunState['sidePhase']): ComparePhase {
+  if (sidePhase.original === 'error' || sidePhase.current === 'error') return 'error'
+  if (sidePhase.original === 'stopped' || sidePhase.current === 'stopped') return 'stopped'
+  return 'done'
+}
+
+/** 外层流结束或中止时收尾：把仍未到达终态的一侧标为 fallback，并在两侧均终态后退出 running。 */
+export function finalizeCompareState(prev: CompareRunState, fallback: CompareSidePhase): CompareRunState {
+  const sidePhase = {
+    original: isCompareSideTerminal(prev.sidePhase.original) ? prev.sidePhase.original : fallback,
+    current: isCompareSideTerminal(prev.sidePhase.current) ? prev.sidePhase.current : fallback,
+  }
+  if (
+    prev.phase !== 'running' &&
+    isCompareSideTerminal(prev.sidePhase.original) &&
+    isCompareSideTerminal(prev.sidePhase.current)
+  ) {
+    return { ...prev, sidePhase }
+  }
+  return { ...prev, sidePhase, phase: overallComparePhase(sidePhase) }
+}
+
+/** 应用单个双栏流事件：单侧 done/error 只更新该侧终态，两侧都终态后才切换整体 phase。 */
+export function applyCompareEvent(prev: CompareRunState, event: CompareStreamEvent): CompareRunState {
+  switch (event.type) {
+    case 'delta':
+      return { ...prev, output: { ...prev.output, [event.side]: prev.output[event.side] + event.text } }
+    case 'reasoning':
+      return { ...prev, reasoning: { ...prev.reasoning, [event.side]: prev.reasoning[event.side] + event.text } }
+    case 'usage':
+      return { ...prev, stats: { ...prev.stats, [event.side]: { ...prev.stats[event.side], usage: event.usage } } }
+    case 'done': {
+      const sidePhase = {
+        ...prev.sidePhase,
+        [event.side]: event.stopped ? ('stopped' as const) : ('done' as const),
+      }
+      const bothTerminal = isCompareSideTerminal(sidePhase.original) && isCompareSideTerminal(sidePhase.current)
+      return {
+        ...prev,
+        sidePhase,
+        phase: bothTerminal ? overallComparePhase(sidePhase) : prev.phase,
+        stats: {
+          ...prev.stats,
+          [event.side]: {
+            durationMs: event.durationMs,
+            ttftMs: event.ttftMs,
+            usage: event.usage ?? prev.stats[event.side].usage,
+          },
+        },
+      }
+    }
+    case 'error': {
+      const sidePhase = { ...prev.sidePhase, [event.side]: 'error' as const }
+      const bothTerminal = isCompareSideTerminal(sidePhase.original) && isCompareSideTerminal(sidePhase.current)
+      return { ...prev, sidePhase, phase: bothTerminal ? overallComparePhase(sidePhase) : prev.phase }
+    }
+    default:
+      return prev
   }
 }
 
@@ -128,14 +324,23 @@ export function useEvaluation({
   waitForPendingSaves,
 }: UseEvaluationArgs) {
   const [tab, setTab] = useState<EvaluationTab>('optimize')
-  const [evalMode, setEvalMode] = useState<EvaluationMode>('prompt-only')
-  const [level, setLevel] = useState<EvaluationLevel>('standard')
+  const [evalMode, setEvalModeState] = useState<'prompt-only' | 'result'>('prompt-only')
+  const setEvalMode = useCallback((mode: EvaluationMode): void => {
+    // Tab 2 的模式选择器只保留 prompt-only / result；compare 报告按记录自身 mode 区分。
+    if (mode === 'prompt-only' || mode === 'result') setEvalModeState(mode)
+  }, [])
+  const [comparePreference, setComparePreferenceState] = useState<ComparePreference>(() => readComparePreference())
   const [judge, setJudgeState] = useState<JudgePreference>(() => readJudgePreference())
   const [testInput, setTestInput] = useState('')
   const [modelOutput, setModelOutput] = useState('')
   const [compareTestInput, setCompareTestInput] = useState('')
-  const [rightOverride, setRightOverrideState] = useState(false)
-  const [rightSelection, setRightSelectionState] = useState<CompareSideSelection>({})
+  const [compareVariables, setCompareVariables] = useState<Record<string, string>>({})
+  const comparePreferenceRef = useRef(comparePreference)
+  comparePreferenceRef.current = comparePreference
+  const level = comparePreference.level
+  const rightOverride = comparePreference.rightOverride
+  const rightSelection = comparePreference.rightSelection
+  const testSelection = comparePreference.testSelection
   const [compare, setCompare] = useState<CompareRunState>(() => emptyCompareState())
   const [compareError, setCompareError] = useState<string | null>(null)
   const lastCompareInputRef = useRef<{
@@ -144,6 +349,8 @@ export function useEvaluation({
     currentOutput: string
     testInput: string
   } | null>(null)
+  const [hasCompareInput, setHasCompareInput] = useState(false)
+  const historyAbortRef = useRef<AbortController | null>(null)
   const [evaluation, setEvaluation] = useState<EvaluationRecord | null>(null)
   const [evaluating, setEvaluating] = useState(false)
   const [evalError, setEvalError] = useState<string | null>(null)
@@ -163,13 +370,11 @@ export function useEvaluation({
   levelRef.current = level
   const compareTestInputRef = useRef(compareTestInput)
   compareTestInputRef.current = compareTestInput
-  const rightOverrideRef = useRef(rightOverride)
-  rightOverrideRef.current = rightOverride
-  const rightSelectionRef = useRef(rightSelection)
-  rightSelectionRef.current = rightSelection
   const compareAbortRef = useRef<AbortController | null>(null)
   const testInputRef = useRef(testInput)
   testInputRef.current = testInput
+  const compareVariablesRef = useRef(compareVariables)
+  compareVariablesRef.current = compareVariables
   const modelOutputRef = useRef(modelOutput)
   modelOutputRef.current = modelOutput
   const historyEvaluationsRef = useRef<EvaluationRecord[]>([])
@@ -180,12 +385,41 @@ export function useEvaluation({
     setJudgeState(next)
   }, [])
 
-  const setRightOverride = useCallback((next: boolean): void => {
-    setRightOverrideState(next)
+  const updateComparePreference = useCallback((patch: Partial<ComparePreference>): void => {
+    const next = { ...comparePreferenceRef.current, ...patch }
+    comparePreferenceRef.current = next
+    writeComparePreference(next)
+    setComparePreferenceState(next)
   }, [])
 
-  const setRightSelection = useCallback((next: CompareSideSelection): void => {
-    setRightSelectionState(next)
+  const setLevel = useCallback(
+    (next: EvaluationLevel): void => updateComparePreference({ level: next }),
+    [updateComparePreference],
+  )
+
+  const setRightOverride = useCallback(
+    (next: boolean): void => {
+      updateComparePreference({ rightOverride: next })
+    },
+    [updateComparePreference],
+  )
+
+  const setRightSelection = useCallback(
+    (next: CompareSideSelection): void => {
+      updateComparePreference({ rightSelection: next })
+    },
+    [updateComparePreference],
+  )
+
+  const setTestSelection = useCallback(
+    (next: CompareSideSelection): void => {
+      updateComparePreference({ testSelection: next })
+    },
+    [updateComparePreference],
+  )
+
+  const setCompareVariable = useCallback((name: string, value: string): void => {
+    setCompareVariables((prev) => ({ ...prev, [name]: value }))
   }, [])
 
   const target: ResolvedEvaluationTarget = resolveEvaluationTarget(state)
@@ -206,13 +440,18 @@ export function useEvaluation({
       abortRef.current = null
       compareAbortRef.current?.abort()
       compareAbortRef.current = null
+      historyAbortRef.current?.abort()
+      historyAbortRef.current = null
     }
   }, [])
 
   // 读取宿主持久化的评估记录：恢复历史链时按链 id 回填最新一份报告。
   const refreshHistoryEvaluations = useCallback((): void => {
     if (!connection?.rpc?.call) return
+    // 连续刷新时中止上一次在途请求，避免慢响应覆盖较新的历史结果。
+    historyAbortRef.current?.abort()
     const controller = new AbortController()
+    historyAbortRef.current = controller
     loadHistory(connection, controller.signal)
       .then((snapshot) => {
         if (!mountedRef.current || controller.signal.aborted) return
@@ -227,6 +466,9 @@ export function useEvaluation({
       .catch(() => {
         // 历史读取失败不影响当前评估，历史页会给出独立错误提示。
       })
+      .finally(() => {
+        if (historyAbortRef.current === controller) historyAbortRef.current = null
+      })
   }, [connection])
 
   useEffect(() => {
@@ -236,19 +478,25 @@ export function useEvaluation({
   // 切换到另一条版本链时同步对应评估报告；同一链内保持当前报告（微调后由 stale 提示过期）。
   useEffect(() => {
     const chainId = state.chain?.id ?? null
-    if (chainId === lastChainIdRef.current) return
-    lastChainIdRef.current = chainId
-    setEvalError(null)
-    if (!chainId) {
-      setEvaluation(null)
-      return
+    const chainChanged = chainId !== lastChainIdRef.current
+    if (chainChanged) {
+      lastChainIdRef.current = chainId
+      // 对比实测输入只在当前链内存有效，切链后不得拿旧链输入重跑 compare。
+      lastCompareInputRef.current = null
+      setHasCompareInput(false)
+      setEvalError(null)
+      if (!chainId) {
+        setEvaluation(null)
+        return
+      }
+      setEvaluation((current) => {
+        if (current && current.chainId === chainId) return current
+        return pickLatestForChain(historyEvaluationsRef.current, chainId)
+      })
     }
-    setEvaluation((current) => {
-      if (current && current.chainId === chainId) return current
-      return pickLatestForChain(historyEvaluationsRef.current, chainId)
-    })
-    refreshHistoryEvaluations()
-  }, [state.chain?.id, refreshHistoryEvaluations])
+    // 恢复同一链的历史快照时 chain id 不变，但只读态切换仍需回读宿主最新评估。
+    if (chainChanged || state.readonlySnapshot) refreshHistoryEvaluations()
+  }, [state.chain?.id, state.readonlySnapshot, refreshHistoryEvaluations])
 
   const stopEvaluation = useCallback((): void => {
     const controller = abortRef.current
@@ -261,7 +509,14 @@ export function useEvaluation({
     const controller = compareAbortRef.current
     compareAbortRef.current = null
     controller?.abort()
-    setCompare((current) => ({ ...current, phase: 'stopped' }))
+    setCompare((current) => ({
+      ...current,
+      phase: 'stopped',
+      sidePhase: {
+        original: isCompareSideTerminal(current.sidePhase.original) ? current.sidePhase.original : 'stopped',
+        current: isCompareSideTerminal(current.sidePhase.current) ? current.sidePhase.current : 'stopped',
+      },
+    }))
   }, [])
 
   const runCompare = useCallback(async (): Promise<void> => {
@@ -279,80 +534,57 @@ export function useEvaluation({
       setCompareError(tRef.current('evalErrorEmpty'))
       return
     }
-    const left: CompareSideSelection | undefined =
-      current.provider && current.model
-        ? { provider: current.provider, model: current.model, reasoningEffort: current.reasoningEffort }
-        : undefined
+    const selection = resolveCompareSideSelections(comparePreferenceRef.current, {
+      provider: current.provider,
+      model: current.model,
+      reasoningEffort: current.reasoningEffort,
+    })
+    const variables = mergeCompareVariables(
+      findTemplateMeta(current.templateId)?.variables ?? [],
+      current.variables,
+      compareVariablesRef.current,
+      languageRef.current,
+    )
     const request = buildCompareRequest({
       language: languageRef.current,
       testInput: test,
       originalPrompt,
       currentPrompt,
-      variables: current.variables,
-      left,
-      right: rightOverrideRef.current ? rightSelectionRef.current : undefined,
-      rightOverride: rightOverrideRef.current,
+      variables,
+      left: selection.left,
+      right: selection.right,
+      rightOverride: selection.rightOverride,
     })
     const controller = new AbortController()
     compareAbortRef.current = controller
-    setCompare({ ...emptyCompareState(), phase: 'running' })
-    const patchSide = (side: 'original' | 'current', updater: (value: CompareSideStats) => CompareSideStats): void => {
-      setCompare((prev) => ({ ...prev, stats: { ...prev.stats, [side]: updater(prev.stats[side]) } }))
-    }
+    setCompare({
+      ...emptyCompareState(),
+      phase: 'running',
+      sidePhase: { original: 'running', current: 'running' },
+    })
     try {
       const outcome = await runCompareStream(request, {
         signal: controller.signal,
         onEvent: (event) => {
           if (!mountedRef.current || compareAbortRef.current !== controller) return
-          switch (event.type) {
-            case 'delta':
-              setCompare((prev) => ({
-                ...prev,
-                output: { ...prev.output, [event.side]: prev.output[event.side] + event.text },
-              }))
-              break
-            case 'reasoning':
-              setCompare((prev) => ({
-                ...prev,
-                reasoning: { ...prev.reasoning, [event.side]: prev.reasoning[event.side] + event.text },
-              }))
-              break
-            case 'usage':
-              patchSide(event.side, (value) => ({ ...value, usage: event.usage }))
-              break
-            case 'done':
-              setCompare((prev) => ({
-                ...prev,
-                phase: event.stopped ? 'stopped' : 'done',
-                stats: {
-                  ...prev.stats,
-                  [event.side]: {
-                    durationMs: event.durationMs,
-                    ttftMs: event.ttftMs,
-                    usage: event.usage ?? prev.stats[event.side].usage,
-                  },
-                },
-              }))
-              break
-            case 'error':
-              setCompare((prev) => ({ ...prev, phase: 'error' }))
-              setCompareError(tRef.current((ERROR_KEYS[event.code] ?? 'evalErrorProvider') as Parameters<Translate>[0]))
-              break
-            default:
-              break
+          setCompare((prev) => applyCompareEvent(prev, event))
+          if (event.type === 'error') {
+            setCompareError(tRef.current((ERROR_KEYS[event.code] ?? 'evalErrorProvider') as Parameters<Translate>[0]))
           }
         },
       })
       if (!mountedRef.current || compareAbortRef.current !== controller) return
       if (outcome.status === 'error') {
-        setCompare((prev) => ({ ...prev, phase: 'error' }))
+        setCompare((prev) => ({ ...finalizeCompareState(prev, 'error'), phase: 'error' }))
         setCompareError(tRef.current((ERROR_KEYS[outcome.code] ?? 'evalErrorProvider') as Parameters<Translate>[0]))
       } else if (outcome.status === 'stopped') {
-        setCompare((prev) => ({ ...prev, phase: 'stopped' }))
+        setCompare((prev) => ({ ...finalizeCompareState(prev, 'stopped'), phase: 'stopped' }))
       }
     } finally {
       if (compareAbortRef.current === controller) compareAbortRef.current = null
-      if (mountedRef.current) setCompare((prev) => (prev.phase === 'running' ? { ...prev, phase: 'done' } : prev))
+      if (mountedRef.current) {
+        setCompare((prev) => (prev.phase === 'running' ? finalizeCompareState(prev, 'done') : prev))
+      }
     }
   }, [])
 
@@ -366,7 +598,6 @@ export function useEvaluation({
       if (options?.switchTab) setTab('evaluate')
       if (abortRef.current) return
       const mode = options?.mode ?? evalModeRef.current
-      if (options?.mode && options.mode !== evalModeRef.current) setEvalMode(options.mode)
       const current = stateRef.current
       const resolved = resolveEvaluationTarget(current)
       setEvalError(null)
@@ -381,16 +612,12 @@ export function useEvaluation({
         return
       }
       const compareInput =
-        options?.compare ??
-        (mode === 'compare' && options?.retryEvaluationId ? (lastCompareInputRef.current ?? undefined) : undefined)
-      if (compareInput) lastCompareInputRef.current = compareInput
-      if (
-        mode === 'compare' &&
-        (!compareInput ||
-          compareInput.testInput.trim().length === 0 ||
-          compareInput.originalOutput.trim().length === 0 ||
-          compareInput.currentOutput.trim().length === 0)
-      ) {
+        options?.compare ?? (mode === 'compare' ? (lastCompareInputRef.current ?? undefined) : undefined)
+      if (compareInput) {
+        lastCompareInputRef.current = compareInput
+        setHasCompareInput(true)
+      }
+      if (mode === 'compare' && isCompareInputIncomplete(compareInput)) {
         setEvalError(tRef.current('evalErrorNeedCompare'))
         return
       }
@@ -462,6 +689,10 @@ export function useEvaluation({
     [connection, notify, waitForPendingSaves],
   )
 
+  const rerunCompare = useCallback(async (): Promise<void> => {
+    await runEvaluation({ mode: 'compare' })
+  }, [runEvaluation])
+
   const sendCompare = useCallback(async (): Promise<void> => {
     const current = stateRef.current
     const originalPrompt = current.chain?.originalPrompt ?? current.input
@@ -479,6 +710,7 @@ export function useEvaluation({
   }, [runEvaluation, compare.output.original, compare.output.current])
 
   const mainSelection = { provider: state.provider, model: state.model, reasoningEffort: state.reasoningEffort }
+  const canRerunCompare = hasCompareInput && !state.readonlySnapshot
 
   return {
     tab,
@@ -501,11 +733,17 @@ export function useEvaluation({
     setRightOverride,
     rightSelection,
     setRightSelection,
+    testSelection,
+    setTestSelection,
+    compareVariables,
+    setCompareVariable,
     compare,
     compareError,
     runCompare,
     stopCompare,
     sendCompare,
+    canRerunCompare,
+    rerunCompare,
     evaluation,
     evaluationTarget,
     evaluating,

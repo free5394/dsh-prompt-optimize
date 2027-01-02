@@ -658,6 +658,7 @@ export type PairwiseParseSuccess = {
 
 export type PairwiseParseDegraded = {
   status: 'degraded'
+  failedLevel: 2 | 3 | 4
   errorCode: string
   rawText: string
 }
@@ -667,17 +668,19 @@ export type PairwiseParseOutcome = PairwiseParseSuccess | PairwiseParseDegraded
 /** 严格档成对评判的解析：只接受匿名 A/B 胜负与理由，不接受任何总分或身份标签。 */
 export function parsePairwiseOutput(raw: string): PairwiseParseOutcome {
   const parsed = parseStructuredJson(raw)
-  if (!parsed.ok) return { status: 'degraded', errorCode: parsed.errorCode, rawText: raw }
+  if (!parsed.ok) {
+    return { status: 'degraded', failedLevel: parsed.failedLevel, errorCode: parsed.errorCode, rawText: raw }
+  }
   if (typeof parsed.value !== 'object' || parsed.value === null || Array.isArray(parsed.value)) {
-    return { status: 'degraded', errorCode: 'EXPECTED_OBJECT', rawText: raw }
+    return { status: 'degraded', failedLevel: 4, errorCode: 'EXPECTED_OBJECT', rawText: raw }
   }
   const record = parsed.value as Record<string, unknown>
   const winner = record.winner
   if (winner !== 'A' && winner !== 'B' && winner !== 'tie' && winner !== 'uncertain') {
-    return { status: 'degraded', errorCode: 'ENUM_INVALID', rawText: raw }
+    return { status: 'degraded', failedLevel: 4, errorCode: 'ENUM_INVALID', rawText: raw }
   }
   if (typeof record.rationale !== 'string' || record.rationale.trim().length === 0) {
-    return { status: 'degraded', errorCode: 'EXPECTED_STRING', rawText: raw }
+    return { status: 'degraded', failedLevel: 4, errorCode: 'EXPECTED_STRING', rawText: raw }
   }
   return {
     status: 'complete',

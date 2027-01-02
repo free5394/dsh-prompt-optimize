@@ -630,6 +630,13 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.po-histveval {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .po-histvacts {
   margin-left: auto;
   display: inline-flex;
@@ -1113,9 +1120,17 @@
   font-size: var(--ps-text-sm);
 }
 .po-dimname {
-  width: 64px;
+  min-width: 112px;
+  width: auto;
+  flex: 0 0 116px;
   color: var(--dsw-alias-label-secondary);
   font-size: var(--ps-text-sm);
+  line-height: 1.35;
+}
+.po-seg .po-mult {
+  font-size: 10px;
+  color: var(--dsw-alias-state-warn-label);
+  margin-left: 3px;
 }
 .po-dimbar {
   flex: 1;
@@ -1335,7 +1350,7 @@
   margin-top: 8px;
 }
 
-@media (max-width: 520px) {
+@container po-appframe (max-width: 760px) {
   .po-evalbar {
     gap: 6px;
   }
@@ -1435,7 +1450,7 @@
 }
 .po-verdict {
   margin-top: 10px;
-  border: 1px solid var(--dsw-alias-state-success-primary);
+  border: 1px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-sm);
   padding: 8px 10px;
   font-size: var(--ps-text-sm);
@@ -1443,7 +1458,19 @@
 }
 .po-verdict strong {
   margin-right: 4px;
+  color: var(--dsw-alias-label-primary);
+}
+.po-verdict-ok {
+  border-color: var(--dsw-alias-state-success-primary);
+}
+.po-verdict-ok strong {
   color: var(--dsw-alias-state-success-primary);
+}
+.po-verdict-warn {
+  border-color: var(--dsw-alias-state-warn-primary);
+}
+.po-verdict-warn strong {
+  color: var(--dsw-alias-state-warn-label);
 }
 .po-verdictsummary {
   margin: 4px 0 0;
@@ -1466,13 +1493,21 @@
   font-weight: 600;
   margin-bottom: 2px;
 }
-.po-defects .po-advicelist li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
+.po-defects .po-linkbtn,
+.po-btn.po-linkbtn {
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-link);
+  font-size: var(--ps-text-sm);
+  padding: 0 2px;
 }
-@container po-appframe (max-width: 640px) {
+.po-btn.po-linkbtn:hover:not(:disabled) {
+  background: transparent;
+  text-decoration: underline;
+}
+
+/* 对比双栏折列：必须位于 .po-cmpgrid 基础规则之后，避免同优先级被覆盖。 */
+@container po-appframe (max-width: 760px) {
   .po-cmpgrid {
     grid-template-columns: 1fr;
   }

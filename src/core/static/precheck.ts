@@ -1,6 +1,12 @@
 /** Layer 1 静态预检：纯确定性、无网络、无模型调用，输出结构问题、变量绑定与注入风险提示。 */
 export type PrecheckIssueCode =
-  'empty' | 'too_long' | 'unclosed_fence' | 'unclosed_placeholder' | 'unbound_variable' | 'injection_risk'
+  | 'empty'
+  | 'too_long'
+  | 'unclosed_fence'
+  | 'unclosed_placeholder'
+  | 'unbound_variable'
+  | 'injection_risk'
+  | 'structure_weak'
 
 export type PrecheckSeverity = 'error' | 'warn' | 'info'
 
@@ -33,6 +39,22 @@ export type StaticPrecheckOptions = {
   maxChars?: number
   /** 当前模板声明的变量名；缺省时不做未绑定变量判定。 */
   boundVariables?: readonly string[]
+}
+
+/** 把预检问题压成纯文本摘要行（带严重级与详情键值），供对比证据与评估重写复用。 */
+export function precheckLines(result: StaticCheckResult): string[] {
+  return result.issues.map((issue) => {
+    if (!issue.detail) return `${issue.severity}: ${issue.code}`
+    const entries = Object.entries(issue.detail)
+      .map(([key, value]) => `${key}=${String(value)}`)
+      .join(', ')
+    return `${issue.severity}: ${issue.code} (${entries})`
+  })
+}
+
+/** 把硬约束差分丢失项压成纯文本摘要行，作为评估重写的静态检查证据。 */
+export function constraintMissingLines(items: readonly { kind: string; text: string }[]): string[] {
+  return items.map((item) => `constraint_missing: ${item.kind} — ${item.text}`)
 }
 
 export const DEFAULT_PRECHECK_MAX_CHARS = 20000
@@ -82,6 +104,28 @@ export function hasUnclosedPlaceholder(input: string): boolean {
   return stripped.includes('{{')
 }
 
+/** 可识别的任务动词/目标词（中英文），用于保守判定输入是否给出了明确任务。 */
+const TASK_GOAL_PATTERN =
+  /撰写|编写|写|生成|改写|优化|润色|总结|概括|摘要|分析|翻译|列出|列举|解释|说明|评估|评审|审查|检查|修复|修正|转换|提取|整理|归类|分类|设计|实现|回答|对比|比较|创建|制定|规划|给出|判断|归纳|扩写|缩写|校对|描述|介绍|推荐|计算|推导|证明|命名|排序|去重|格式化|拆分|合并|补全|续写|模仿|\b(?:write|create|generate|rewrite|optimize|optimise|summari[sz]e|analy[sz]e|translate|list|explain|describe|review|evaluate|check|fix|convert|extract|organi[sz]e|design|implement|answer|compare|draft|plan|give|classify|improve|proofread|polish|refactor|debug|outline|propose|recommend|calculate|format|sort|merge|complete|continue)\b/i
+
+/** 输出形式或约束指示（格式、长度、必须包含项等），用于保守判定输入是否给出产出要求。 */
+const OUTPUT_CONSTRAINT_PATTERN =
+  /输出|返回|格式|JSON|Markdown|表格|列表|要点|字段|字数|字以内|字内|不超过|最多|至少|必须|务必|包含|包括|标题|段落|步骤|示例|模板|代码块|编号|分点|分条|三条|两条|几条|英文|中文|简体|繁体|总分|评分|打分|控制在|长度|篇幅|语气|风格|角色|扮演|以.{1,8}形式|\b(?:output|return|format|json|markdown|table|list|bullets?|fields?|words?|characters?|chars?|max(?:imum)?|at most|at least|no more than|must|include|including|start with|end with|title|paragraph|steps?|example|template|code block|numbered|lines?|items?|english|chinese|tone|style|role|act as)\b/i
+
+/**
+ * 保守判定结构偏简略：长输入同时缺少任务动词与输出/约束指示，或短输入（去空白 <12 字符）
+ * 未能同时给出任务与产出要求。仅作告警，不阻断优化与评估。
+ */
+function isStructureWeak(input: string): boolean {
+  const trimmed = input.trim()
+  if (trimmed.length === 0) return false
+  const compactLength = trimmed.replace(/\s+/g, '').length
+  const hasTask = TASK_GOAL_PATTERN.test(trimmed)
+  const hasOutput = OUTPUT_CONSTRAINT_PATTERN.test(trimmed)
+  if (!hasTask && !hasOutput) return true
+  return compactLength < 12 && !(hasTask && hasOutput)
+}
+
 export function runStaticPrecheck(input: string, options: StaticPrecheckOptions = {}): StaticCheckResult {
   const maxChars = options.maxChars ?? DEFAULT_PRECHECK_MAX_CHARS
   const chars = input.length
@@ -114,8 +158,13 @@ export function runStaticPrecheck(input: string, options: StaticPrecheckOptions 
   if (injectRisks.length > 0) {
     issues.push({ code: 'injection_risk', severity: 'warn', detail: { risks: injectRisks.join(',') } })
   }
+  const structureWeak = isStructureWeak(input)
+  if (structureWeak) {
+    issues.push({ code: 'structure_weak', severity: 'warn' })
+  }
 
-  const structureOk = trimmed.length > 0 && !overLimit && !unclosedFence && !unclosedPlaceholder && unbound.length === 0
+  const structureOk =
+    trimmed.length > 0 && !overLimit && !unclosedFence && !unclosedPlaceholder && unbound.length === 0 && !structureWeak
   const hasError = issues.some((issue) => issue.severity === 'error')
   return {
     ok: structureOk && !hasError,

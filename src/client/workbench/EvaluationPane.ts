@@ -1,5 +1,5 @@
 import { createElement as h, useEffect, useState, type ChangeEvent, type ReactNode } from 'react'
-import { MAX_CHAIN_VERSIONS, type CatalogModel } from '../../shared/contract.ts'
+import type { CatalogModel } from '../../shared/contract.ts'
 import {
   EVALUATION_TEMPLATE_IDS,
   type EvaluationDimensionRecord,
@@ -9,16 +9,24 @@ import {
   type PatchSuggestion,
   type RewriteEvaluationContext,
 } from '../../shared/evaluation.ts'
-import { applyPatchPlan, type PatchSkipReason } from '../../core/patch/apply.ts'
-import { diffTextByLines } from '../../core/diff/text-diff.ts'
 import { buildDiagnosticSummary, EVALUATION_DIMENSIONS } from '../../core/evaluation/meta.ts'
 import type { ResolvedEvaluationTarget } from '../../core/evaluation/target.ts'
 import type { StaticCheckResult } from '../../core/static/precheck.ts'
+import { constraintMissingLines, precheckLines } from '../../core/static/precheck.ts'
+import type { ConstraintItem } from '../../core/static/constraint-diff.ts'
 import { copyText } from '../api.ts'
-import type { MessageKey, Translate } from '../locales.ts'
+import type { Translate } from '../locales.ts'
 import { Badge, Banner, Button, Collapsible, SegmentedControl } from '../primitives/index.ts'
 import { PrecheckRow } from './PrecheckRow.ts'
+import { decodeModelKey, encodeModelKey } from '../../shared/model-key.ts'
 import type { JudgePreference } from './useEvaluation.ts'
+import {
+  COMPARE_WINNER_KEYS,
+  CompareDefectsSection,
+  CompareVerdictCard,
+  formatPartialItems,
+} from './CompareSummaryBlocks.ts'
+import { PatchPlanSection } from './PatchPlanSection.ts'
 
 export type EvaluationPaneProps = {
   t: Translate
@@ -29,6 +37,10 @@ export type EvaluationPaneProps = {
   onLevelChange: (level: EvaluationLevel) => void
   /** compare 记录局部降级时重试失败项。 */
   onRetryCompare: () => void
+  /** 内存中是否持有当次对比实测输入，可独立重跑对比评估。 */
+  canRerunCompare?: boolean
+  /** 按当前档位用内存中的对比实测输入重跑 compare 评估。 */
+  onRerunCompare?: () => void
   judge: JudgePreference
   onJudgeChange: (preference: JudgePreference) => void
   mainSelection: { provider: string; model: string; reasoningEffort: string | null }
@@ -60,28 +72,34 @@ export type EvaluationPaneProps = {
   rewriting: boolean
   onApplyPatches: (versionId: string | null, text: string, patchIds: string[]) => void
   onRewrite: (context: RewriteEvaluationContext) => void
+  /** 对比实测缺陷一键带入迭代反馈（compare 报告不提供评估重写入口）。 */
+  onBringDefect?: (text: string) => void
+  /** 有版本链时附加的「带入聚焦说明」动作。 */
+  onBringDefectToFocus?: (text: string) => void
+  /** 是否存在版本链：决定缺陷默认回流到定向迭代还是聚焦说明。 */
+  hasChain?: boolean
+  /** 当前版本相对原提示词丢失的硬约束，拼入评估重写的静态检查证据。 */
+  constraintMissing?: readonly ConstraintItem[]
 }
 
-const SKIP_REASON_KEYS: Record<PatchSkipReason, MessageKey> = {
-  oldTextNotFound: 'patchSkipOldTextNotFound',
-  occurrenceOutOfRange: 'patchSkipOccurrenceOutOfRange',
-  noChange: 'patchSkipNoChange',
-  duplicateId: 'patchSkipDuplicateId',
-}
+export type PatchSelection = { evalId: string | null; ids: string[]; previewOpen: boolean }
 
-type PatchSelection = { evalId: string | null; ids: string[]; previewOpen: boolean }
-
-function patchReasonLabel(t: Translate, reason: PatchSkipReason): string {
-  return t(SKIP_REASON_KEYS[reason])
-}
-
-/** 把静态预检结果压成纯文本问题摘要，作为重写模板的证据输入。 */
-function staticCheckLines(precheck: StaticCheckResult): string[] {
-  return precheck.issues.map((issue) => `${issue.severity}: ${issue.code}${issue.detail ? ` — ${issue.detail}` : ''}`)
-}
-
-function modelKey(provider: string, model: string): string {
-  return `${provider}\u0000${model}`
+/** 以函数式方式切换单个补丁勾选：基线列表按上次记录的 evalId 判定，避免同帧连续切换互相覆盖。 */
+export function togglePatchSelection(
+  previous: PatchSelection,
+  evaluationId: string | null,
+  patchPlan: readonly PatchSuggestion[],
+  id: string,
+  checked: boolean,
+): PatchSelection {
+  const base: PatchSelection =
+    previous.evalId === evaluationId
+      ? previous
+      : { evalId: evaluationId, ids: patchPlan.map((patch) => patch.id), previewOpen: false }
+  return {
+    ...base,
+    ids: checked ? [...base.ids, id] : base.ids.filter((item) => item !== id),
+  }
 }
 
 function modelLabel(item: CatalogModel): string {
@@ -138,6 +156,8 @@ export function EvaluationPane({
   level,
   onLevelChange,
   onRetryCompare,
+  canRerunCompare = false,
+  onRerunCompare,
   judge,
   onJudgeChange,
   mainSelection,
@@ -164,6 +184,10 @@ export function EvaluationPane({
   rewriting,
   onApplyPatches,
   onRewrite,
+  onBringDefect,
+  onBringDefectToFocus,
+  hasChain = true,
+  constraintMissing = [],
 }: EvaluationPaneProps): ReactNode {
   const [elapsedMs, setElapsedMs] = useState(0)
   const [selection, setSelection] = useState<PatchSelection>({ evalId: null, ids: [], previewOpen: false })
@@ -183,6 +207,7 @@ export function EvaluationPane({
   const dimensionDefs = EVALUATION_DIMENSIONS[recordMode]
   const status = evaluation?.status ?? 'complete'
   const degraded = evaluation !== null && status !== 'complete'
+  const partial = evaluation !== null && recordMode === 'compare' && status === 'partial'
   const score = typeof evaluation?.score === 'number' ? evaluation.score : null
   const dimensions = evaluation?.dimensions ?? []
   const advice = evaluation?.advice ?? []
@@ -196,15 +221,42 @@ export function EvaluationPane({
   const updateSelection = (patch: Partial<PatchSelection>): void => {
     setSelection({ ...currentSelection, ...patch })
   }
+  const togglePatch = (id: string, checked: boolean): void => {
+    setSelection((previous) => togglePatchSelection(previous, evaluationId, patchPlan, id, checked))
+  }
   const selectedPatchIds = currentSelection.ids.filter((id) => patchPlan.some((patch) => patch.id === id))
+  // 内联 Diff 预览打开时按 Escape 收起；有更高层弹窗（role=dialog）时不抢占。
+  useEffect(() => {
+    if (!currentSelection.previewOpen) return
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (document.querySelector('[role="dialog"]')) return
+      setSelection((previous) =>
+        previous.evalId === evaluationId && previous.previewOpen ? { ...previous, previewOpen: false } : previous,
+      )
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [currentSelection.previewOpen, evaluationId])
   const busy = evaluating || rewriting || readonly
   const dimMap = new Map<string, EvaluationDimensionRecord>(dimensions.map((dim) => [dim.id, dim]))
   const judgeName = judgeDisplay(evaluation?.judge, mainSelection, t('evalFollowMain'))
+  const compareLevelBadge =
+    recordMode === 'compare'
+      ? [
+          ' ',
+          h(
+            Badge,
+            { tone: 'ghost', key: 'level-badge' },
+            (evaluation?.level ?? level) === 'strict' ? t('evalLevelMult') : t('evalJudgeStandard'),
+          ),
+        ]
+      : null
   const selectedModelKey =
     judge.provider && judge.model
-      ? modelKey(judge.provider, judge.model)
+      ? encodeModelKey(judge.provider, judge.model)
       : mainSelection.provider && mainSelection.model
-        ? modelKey(mainSelection.provider, mainSelection.model)
+        ? encodeModelKey(mainSelection.provider, mainSelection.model)
         : ''
 
   const changeOverride = (override: boolean): void => {
@@ -223,9 +275,9 @@ export function EvaluationPane({
   }
 
   const changeModel = (key: string): void => {
-    const [provider, model] = key.split('\u0000')
-    if (!provider || !model) return
-    onJudgeChange({ override: true, provider, model, reasoningEffort: null })
+    const decoded = decodeModelKey(key)
+    if (!decoded) return
+    onJudgeChange({ override: true, provider: decoded.provider, model: decoded.model, reasoningEffort: null })
   }
 
   const copyDiagnostic = (): void => {
@@ -240,6 +292,99 @@ export function EvaluationPane({
       language,
     })
     void copyText(text).then((ok) => onNotify(ok ? t('evalDiagCopied') : t('copyFailed')))
+  }
+
+  if (readonly) {
+    if (!evaluation) {
+      return h(
+        'div',
+        { className: 'po-pane po-evalpane', 'data-testid': 'eval-pane' },
+        h(
+          'div',
+          { className: 'po-evalempty', 'data-testid': 'eval-readonly-empty' },
+          h('p', { className: 'po-evalemptytitle' }, t('histEvalEmptyTitle')),
+          h('p', { className: 'po-evalemptysub' }, t('histEvalEmptySub')),
+        ),
+      )
+    }
+    const ringStyle =
+      score !== null
+        ? {
+            background: `conic-gradient(var(--dsw-alias-state-success-primary) 0 ${score}%, var(--dsw-alias-border-l2) ${score}% 100%)`,
+          }
+        : undefined
+    return h(
+      'div',
+      { className: 'po-pane po-evalpane', 'data-testid': 'eval-pane' },
+      h(
+        'div',
+        { className: 'po-scorecard', 'data-testid': 'eval-readonly-summary' },
+        h(
+          'div',
+          { className: score === null ? 'po-score-ring po-is-partial' : 'po-score-ring', style: ringStyle },
+          h('span', null, score === null ? '—' : score, h('small', null, '/100')),
+        ),
+        h(
+          'div',
+          null,
+          h(
+            'div',
+            { className: 'po-scorelabel' },
+            score === null ? t(partial ? 'evalScoreLabelPartial' : 'evalScoreLabelUnavailable') : t('evalScoreLabel'),
+          ),
+          h(
+            'div',
+            { className: 'po-scorestatus' },
+            h(
+              Badge,
+              { tone: score === null ? 'warn' : 'ok' },
+              t(partial ? 'evalBadgePartial' : score === null ? 'evalBadgeDegraded' : 'evalBadgeComplete'),
+            ),
+            ' ',
+            h(Badge, { tone: 'ghost' }, judgeName),
+          ),
+          h(
+            'div',
+            { className: 'po-scoremeta' },
+            t('evalScoreMeta', {
+              template:
+                recordMode === 'prompt-only'
+                  ? t('evalModePromptOnly')
+                  : recordMode === 'compare'
+                    ? t('evalCompareResultTitle')
+                    : t('evalModeResult'),
+              duration: ((evaluation.durationMs ?? 0) / 1000).toFixed(2),
+            }),
+          ),
+        ),
+      ),
+      h('p', { className: 'po-setnote', 'data-testid': 'eval-hist-note' }, t('histEvalNote')),
+      h(
+        'div',
+        { className: 'po-panefoot', 'data-testid': 'eval-footer' },
+        h(
+          'span',
+          null,
+          t('evalFootLeft', {
+            template:
+              recordMode === 'prompt-only'
+                ? t('evalModePromptOnly')
+                : recordMode === 'compare'
+                  ? t('evalCompareResultTitle')
+                  : t('evalModeResult'),
+            judge: judgeName,
+          }),
+        ),
+        h(
+          'span',
+          null,
+          t('evalFootRight', {
+            ref: refLabel(t, target, evaluation, evaluationTarget),
+            time: formatTime(evaluation.createdAt),
+          }),
+        ),
+      ),
+    )
   }
 
   const children: ReactNode[] = []
@@ -282,7 +427,10 @@ export function EvaluationPane({
               : models.map((item) =>
                   h(
                     'option',
-                    { key: modelKey(item.provider, item.model), value: modelKey(item.provider, item.model) },
+                    {
+                      key: encodeModelKey(item.provider, item.model),
+                      value: encodeModelKey(item.provider, item.model),
+                    },
                     modelLabel(item),
                   ),
                 ),
@@ -298,16 +446,39 @@ export function EvaluationPane({
         onChange: (value: string) => onModeChange(value as EvaluationMode),
         testId: 'eval-mode',
       }),
-      h(SegmentedControl, {
-        label: t('evalLevelAria'),
-        value: level,
-        options: [
-          { value: 'standard' as const, label: t('evalLevelStandard') },
-          { value: 'strict' as const, label: t('evalLevelStrict') },
-        ],
-        onChange: (value: string) => onLevelChange(value as EvaluationLevel),
-        testId: 'eval-level',
-      }),
+      recordMode === 'compare'
+        ? h(SegmentedControl, {
+            label: t('evalLevelAria'),
+            value: level,
+            options: [
+              { value: 'standard' as const, label: t('evalLevelStandard') },
+              {
+                value: 'strict' as const,
+                label: h(
+                  'span',
+                  null,
+                  t('evalLevelStrict'),
+                  level === 'strict' ? h('span', { className: 'po-mult' }, t('evalLevelMult')) : null,
+                ),
+              },
+            ],
+            onChange: (value: string) => onLevelChange(value as EvaluationLevel),
+            testId: 'eval-level',
+          })
+        : null,
+      recordMode === 'compare' && canRerunCompare && onRerunCompare
+        ? h(
+            Button,
+            {
+              variant: 'default',
+              size: 'xs',
+              testId: 'eval-compare-rerun',
+              disabled: evaluating,
+              onClick: onRerunCompare,
+            },
+            t('evalRerunCompare'),
+          )
+        : null,
       h(
         'span',
         { className: 'po-evalnote' },
@@ -358,9 +529,9 @@ export function EvaluationPane({
         : h(
             Button,
             {
-              variant: 'primary',
+              variant: evaluation ? 'default' : 'primary',
               onClick: onRun,
-              disabled: target.text.trim().length === 0,
+              disabled: target.text.trim().length === 0 || precheck.overLimit,
               testId: 'eval-run',
             },
             evaluation ? t('evalReRun') : t('runEvaluation'),
@@ -398,7 +569,38 @@ export function EvaluationPane({
     )
   }
 
-  if (degraded && evaluation) {
+  if (partial && evaluation) {
+    const failed = evaluation.failedItems ?? []
+    const items = formatPartialItems(t, language, failed)
+    children.push(
+      h(
+        'div',
+        { key: 'partial' },
+        h(
+          Banner,
+          {
+            tone: 'warn',
+            role: 'status',
+            className: 'po-evalbanner',
+            testId: 'eval-partial-banner',
+          },
+          h('span', null, t('evalPartialBanner', { count: failed.length, items })),
+          ' ',
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'po-linkbtn',
+              'data-testid': 'eval-partial-retry',
+              onClick: onRetryCompare,
+              disabled: evaluating,
+            },
+            t('evalRetryCompare'),
+          ),
+        ),
+      ),
+    )
+  } else if (degraded && evaluation) {
     children.push(
       h(
         Banner,
@@ -484,20 +686,21 @@ export function EvaluationPane({
           h(
             'div',
             { className: 'po-scorelabel' },
-            score === null ? t('evalScoreLabelUnavailable') : t('evalScoreLabel'),
+            score === null ? t(partial ? 'evalScoreLabelPartial' : 'evalScoreLabelUnavailable') : t('evalScoreLabel'),
           ),
           h(
             'div',
             { className: 'po-scorestatus' },
-            score === null ? t('evalStatusDegraded') : t('evalStatusComplete'),
+            score === null ? t(partial ? 'evalStatusPartial' : 'evalStatusDegraded') : t('evalStatusComplete'),
             ' ',
             h(
               Badge,
               { tone: score === null ? 'warn' : 'ok' },
-              score === null ? t('evalBadgeDegraded') : t('evalBadgeComplete'),
+              partial ? t('evalBadgePartial') : score === null ? t('evalBadgeDegraded') : t('evalBadgeComplete'),
             ),
             ' ',
             h(Badge, { tone: 'ghost' }, judgeName),
+            compareLevelBadge,
           ),
           h(
             'div',
@@ -515,6 +718,95 @@ export function EvaluationPane({
         ),
       ),
     )
+
+    if (recordMode === 'compare') {
+      const compareBlocks: ReactNode[] = []
+      const verdict = evaluation.verdict
+      if (verdict) {
+        compareBlocks.push(
+          h(CompareVerdictCard, {
+            key: 'verdict',
+            t,
+            verdict,
+            level: evaluation.level ?? 'standard',
+            prefix: 'eval',
+          }),
+        )
+      }
+      const pairwise = evaluation.pairwise ?? []
+      if (pairwise.length > 0) {
+        compareBlocks.push(
+          h(
+            'div',
+            { key: 'pairwise', className: 'po-pairwise', 'data-testid': 'eval-pairwise' },
+            h('div', { className: 'po-pphead' }, t('evalPairwiseTitle', { count: pairwise.length })),
+            h(
+              'ul',
+              { className: 'po-advicelist' },
+              pairwise.map((record) =>
+                h(
+                  'li',
+                  { key: record.order },
+                  h(
+                    'strong',
+                    null,
+                    t('evalPairwiseItem', {
+                      order: record.order === 'ab' ? 'AB' : 'BA',
+                      winner: t(COMPARE_WINNER_KEYS[record.winner]),
+                    }),
+                  ),
+                  record.rationale ? h('p', { className: 'po-evidencerationale' }, record.rationale) : null,
+                ),
+              ),
+            ),
+          ),
+        )
+      }
+      const staticCheckLines = evaluation.staticChecks ?? []
+      if (staticCheckLines.length > 0) {
+        compareBlocks.push(
+          h(
+            Collapsible,
+            {
+              key: 'static-checks',
+              className: 'po-evalstaticchecks',
+              summary: t('evalStaticChecksTitle'),
+              meta: t('evalStaticChecksMeta', { count: staticCheckLines.length }),
+              defaultOpen: true,
+            },
+            h(
+              'ul',
+              { className: 'po-advicelist' },
+              staticCheckLines.map((line, index) => h('li', { key: index }, line)),
+            ),
+          ),
+        )
+      }
+      if (evaluation.inflation) {
+        const { originalChars, currentChars, ratio, penalty } = evaluation.inflation
+        compareBlocks.push(
+          h(
+            'p',
+            { key: 'inflation', className: 'po-evalnote', 'data-testid': 'eval-inflation' },
+            t('evalInflationNote', {
+              original: originalChars.toLocaleString('en-US'),
+              current: currentChars.toLocaleString('en-US'),
+              ratio: ratio.toFixed(2),
+              penalty,
+            }),
+          ),
+        )
+      }
+      if (compareBlocks.length > 0) {
+        children.push(
+          h(
+            'div',
+            { key: 'compare-report', className: 'po-compare-report', 'data-testid': 'eval-compare-report' },
+            compareBlocks,
+          ),
+        )
+      }
+    }
 
     const dimRows = dimensionDefs.map((def) => {
       const dim = dimMap.get(def.id)
@@ -578,6 +870,25 @@ export function EvaluationPane({
       ),
     )
 
+    // 对比实测报告：按 Q1 不提供「基于评估结果定向重写」，改为把实测缺陷一键带入迭代反馈。
+    if (recordMode === 'compare' && advice.length > 0 && onBringDefect) {
+      children.push(
+        h(CompareDefectsSection, {
+          key: 'compare-defects',
+          t,
+          prefix: 'eval',
+          defects: advice,
+          defectActions: {
+            hasChain,
+            atCap,
+            busy,
+            onBringDefect,
+            onBringDefectToFocus,
+          },
+        }),
+      )
+    }
+
     if (degraded) {
       children.push(
         h(
@@ -588,41 +899,6 @@ export function EvaluationPane({
       )
     } else {
       const selectedIds = selectedPatchIds
-      const result = applyPatchPlan(targetText, patchPlan, selectedIds)
-      const targetRef = refLabel(t, target, null, null)
-      const previewCaption = atCap
-        ? t('evalPatchPreviewCapLimit', { from: targetRef })
-        : t('evalPatchPreviewCap', { from: targetRef, target: nextVersionNumber })
-      const togglePatch = (id: string, checked: boolean): void => {
-        updateSelection({
-          ids: checked ? [...selectedIds, id] : selectedIds.filter((item) => item !== id),
-        })
-      }
-      const handleApply = (): void => {
-        if (selectedIds.length === 0 || atCap || busy) return
-        const applied = applyPatchPlan(targetText, patchPlan, selectedIds)
-        if (!applied.changed) {
-          onNotify(t('evalPatchAllSkipped'))
-          return
-        }
-        const titles = new Map(patchPlan.map((patch) => [patch.id, patch.title]))
-        const skippedDetail = applied.skipped
-          .map(
-            (outcome) =>
-              `${titles.get(outcome.id) ?? outcome.id}（${patchReasonLabel(t, outcome.reason ?? 'oldTextNotFound')}）`,
-          )
-          .join('、')
-        const summary = t('evalPatchApplied', {
-          applied: applied.applied.length,
-          skipped: applied.skipped.length,
-        })
-        onNotify(skippedDetail ? `${summary}（${skippedDetail}）` : summary)
-        onApplyPatches(
-          targetVersionId,
-          applied.text,
-          applied.applied.map((outcome) => outcome.id),
-        )
-      }
       const handleRewrite = (): void => {
         if (atCap || busy) return
         onRewrite({
@@ -631,140 +907,49 @@ export function EvaluationPane({
           score,
           dimensions: dimensions.map((dim) => ({ id: dim.id, level: dim.level ?? null, rationale: dim.rationale })),
           advice,
-          staticChecks: staticCheckLines(precheck),
+          staticChecks: [...precheckLines(precheck), ...constraintMissingLines(constraintMissing)],
         })
       }
       if (patchPlan.length > 0) {
-        const preview = !currentSelection.previewOpen
-          ? null
-          : h(
-              'div',
-              {
-                key: 'patch-preview',
-                className: 'po-pppreview',
-                'data-testid': 'eval-patch-preview-panel',
-              },
-              selectedIds.length === 0
-                ? h('div', { className: 'po-diffempty' }, t('evalPatchPreviewEmpty'))
-                : [
-                    h('div', { key: 'cap', className: 'po-ppcap' }, previewCaption),
-                    h(
-                      'div',
-                      { key: 'lines', className: 'po-difflines' },
-                      diffTextByLines(targetText, result.text).map((line, index) =>
-                        h(
-                          'div',
-                          { key: index, className: `po-diffline po-diff-${line.type}` },
-                          h(
-                            'span',
-                            { className: 'po-diffsign' },
-                            line.type === 'add' ? '+' : line.type === 'del' ? '−' : ' ',
-                          ),
-                          h(
-                            'span',
-                            { className: 'po-difftext' },
-                            line.segments.map((segment, segIndex) =>
-                              segment.type === 'same'
-                                ? segment.text
-                                : h(
-                                    'mark',
-                                    {
-                                      key: segIndex,
-                                      className: segment.type === 'add' ? 'po-diffmark-add' : 'po-diffmark-del',
-                                    },
-                                    segment.text,
-                                  ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-            )
+        children.push(
+          h(PatchPlanSection, {
+            key: 'patch-plan-section',
+            t,
+            language,
+            patchPlan,
+            selectedIds,
+            previewOpen: currentSelection.previewOpen,
+            atCap,
+            busy,
+            targetText,
+            targetVersionId,
+            targetRefLabel: refLabel(t, target, null, null),
+            nextVersionNumber,
+            onTogglePreview: () => updateSelection({ previewOpen: !currentSelection.previewOpen }),
+            onTogglePatch: togglePatch,
+            onApplyPatches,
+            onNotify,
+          }),
+        )
+      }
+      if (recordMode !== 'compare') {
         children.push(
           h(
             'div',
-            { key: 'patch-plan', className: 'po-pp', 'data-testid': 'eval-patch-plan' },
+            { key: 'rewrite-action', className: 'po-rewritebar' },
             h(
-              'div',
-              { className: 'po-pphead' },
-              h('span', null, t('evalPatchHead', { count: patchPlan.length })),
-              h(
-                'button',
-                {
-                  type: 'button',
-                  className: 'po-linkbtn po-push',
-                  'data-testid': 'eval-patch-preview',
-                  'aria-expanded': currentSelection.previewOpen,
-                  onClick: () => updateSelection({ previewOpen: !currentSelection.previewOpen }),
-                },
-                currentSelection.previewOpen ? t('evalPatchPreviewHide') : t('evalPatchPreviewShow'),
-              ),
-            ),
-            patchPlan.map((patch) =>
-              h(
-                'label',
-                { key: patch.id, className: 'po-ppitem', 'data-testid': `eval-patch-item-${patch.id}` },
-                h('input', {
-                  type: 'checkbox',
-                  'data-testid': `eval-patch-${patch.id}`,
-                  checked: selectedIds.includes(patch.id),
-                  onChange: (event: ChangeEvent<HTMLInputElement>) =>
-                    togglePatch(patch.id, event.currentTarget.checked),
-                }),
-                h(
-                  'span',
-                  { className: 'po-pptext' },
-                  h('strong', null, patch.title),
-                  patch.description ? h('p', null, patch.description) : null,
-                ),
-              ),
-            ),
-            preview,
-            h(
-              'div',
-              { className: 'po-ppfoot' },
-              h(
-                Button,
-                {
-                  variant: 'primary',
-                  onClick: handleApply,
-                  disabled: selectedIds.length === 0 || atCap || busy,
-                  testId: 'eval-patch-apply',
-                },
-                t('evalPatchApply'),
-              ),
-              h(
-                'span',
-                { className: 'po-dim' },
-                atCap
-                  ? t('evalPatchCap', { max: MAX_CHAIN_VERSIONS })
-                  : t('evalPatchSelected', {
-                      selected: selectedIds.length,
-                      total: patchPlan.length,
-                      target: nextVersionNumber,
-                    }),
-              ),
+              Button,
+              {
+                variant: 'default',
+                onClick: handleRewrite,
+                disabled: atCap || busy,
+                testId: 'eval-rewrite',
+              },
+              t('evalRewriteBtn'),
             ),
           ),
         )
       }
-      children.push(
-        h(
-          'div',
-          { key: 'rewrite-action', className: 'po-rewritebar' },
-          h(
-            Button,
-            {
-              variant: 'default',
-              onClick: handleRewrite,
-              disabled: atCap || busy,
-              testId: 'eval-rewrite',
-            },
-            t('evalRewriteBtn'),
-          ),
-        ),
-      )
     }
 
     if (degraded && evaluation.rawOutput) {
@@ -780,6 +965,9 @@ export function EvaluationPane({
           h('pre', { className: 'po-evalrawpre' }, evaluation.rawOutput),
         ),
       )
+    }
+
+    if (degraded && evaluation.diagnostic) {
       children.push(
         h(
           'div',
@@ -793,10 +981,24 @@ export function EvaluationPane({
       )
     }
 
-    const footLeft = t('evalFootLeft', {
-      template: recordMode === 'prompt-only' ? t('evalModePromptOnly') : t('evalModeResult'),
-      judge: judgeName,
-    })
+    const footMeta: string[] = []
+    if (typeof evaluation.durationMs === 'number') {
+      footMeta.push(t('durationValue', { seconds: (evaluation.durationMs / 1000).toFixed(1) }))
+    }
+    if (evaluation.usage && typeof evaluation.usage.totalTokens === 'number') {
+      footMeta.push(t('tokensValue', { count: evaluation.usage.totalTokens }))
+    }
+    if (evaluation.level === 'strict') footMeta.push(t('evalLevelMult'))
+    const footLeft =
+      t('evalFootLeft', {
+        template:
+          recordMode === 'prompt-only'
+            ? t('evalModePromptOnly')
+            : recordMode === 'compare'
+              ? t('evalCompareResultTitle')
+              : t('evalModeResult'),
+        judge: judgeName,
+      }) + (footMeta.length > 0 ? ` · ${footMeta.join(' · ')}` : '')
     const footRight = stale
       ? t('evalFootStale', {
           ref: refLabel(t, target, evaluation, evaluationTarget),
@@ -807,6 +1009,9 @@ export function EvaluationPane({
           time: formatTime(evaluation.createdAt),
         })
     children.push(
+      h(PrecheckRow, { key: 'precheck', t, precheck, className: 'po-precheck-eval', testId: 'eval-precheck' }),
+    )
+    children.push(
       h(
         'div',
         { key: 'evalfoot', className: 'po-panefoot', 'data-testid': 'eval-footer' },
@@ -814,11 +1019,11 @@ export function EvaluationPane({
         h('span', null, footRight),
       ),
     )
+  } else {
+    children.push(
+      h(PrecheckRow, { key: 'precheck', t, precheck, className: 'po-precheck-eval', testId: 'eval-precheck' }),
+    )
   }
-
-  children.push(
-    h(PrecheckRow, { key: 'precheck', t, precheck, className: 'po-precheck-eval', testId: 'eval-precheck' }),
-  )
 
   return h('div', { className: 'po-pane po-evalpane', 'data-testid': 'eval-pane' }, children)
 }

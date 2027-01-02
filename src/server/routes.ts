@@ -12,11 +12,17 @@ import {
   type CompareStreamEvent,
 } from '../shared/contract.ts'
 import { errorStatus, PromptError } from '../core/errors.ts'
-import { buildEvidenceBlock, renderTemplate, type TemplateDefinition } from '../core/template/render.ts'
+import {
+  buildEvidenceBlock,
+  hasForbiddenVariableChar,
+  renderTemplate,
+  type TemplateDefinition,
+} from '../core/template/render.ts'
 import { findTemplate } from './templates.ts'
 import { resolveSelection, streamCompareSide, streamOptimization, type GatewayDeps } from './gateway.ts'
 import type { PluginConfig } from '../shared/contract.ts'
 import { EVALUATION_LIMITS, isValidEvaluationMode, type RewriteEvaluationContext } from '../shared/evaluation.ts'
+import { VARIABLE_PATTERN } from '../core/static/precheck.ts'
 
 export type StreamRequestBody = {
   language?: unknown
@@ -281,16 +287,28 @@ export function parseStreamRequest(
   }
 }
 
+type SseLogger = { warn?(...args: unknown[]): void }
+
 /** 把流事件编码为 SSE 帧；事件名与 type 字段一致，便于调试与测试。 */
-export function encodeSseEvent(event: StreamEvent): string {
+export function encodeSseEvent<T extends { type: string }>(event: T): string {
   return `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`
 }
 
-/** 把流事件生成器包装成 SSE Response；消费端取消时调用 onCancel 并通知生成器收尾。 */
-export function createSseResponse(generator: AsyncGenerator<StreamEvent, void, void>, onCancel?: () => void): Response {
+export type SseResponseOptions<T extends { type: string }> = {
+  logger?: SseLogger
+  onCancel?: () => void
+  /** 生成器抛错时、关闭流前补发的错误事件；未提供时只记录告警并关闭。 */
+  errorEvents?: (error: unknown) => readonly T[]
+}
+
+/** 把流事件生成器包装成 SSE Response；生成器异常会记录告警并尽量下发错误帧，消费端取消时通知生成器收尾。 */
+export function createSseResponse<T extends { type: string }>(
+  generator: AsyncGenerator<T, void, void>,
+  options: SseResponseOptions<T> = {},
+): Response {
   const encoder = new TextEncoder()
   let closed = false
-  let iterator: AsyncIterator<StreamEvent> | undefined
+  let iterator: AsyncIterator<T> | undefined
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       iterator = generator[Symbol.asyncIterator]()
@@ -304,16 +322,20 @@ export function createSseResponse(generator: AsyncGenerator<StreamEvent, void, v
           closed = true
           controller.close()
         }
-      } catch {
+      } catch (error) {
+        options.logger?.warn?.('prompt-studio: sse stream failed', error)
         if (!closed) {
           closed = true
+          for (const event of options.errorEvents?.(error) ?? []) {
+            controller.enqueue(encoder.encode(encodeSseEvent(event)))
+          }
           controller.close()
         }
       }
     },
     cancel() {
       closed = true
-      onCancel?.()
+      options.onCancel?.()
       void iterator?.return?.(undefined).catch(() => undefined)
     },
   })
@@ -324,6 +346,50 @@ export function createSseResponse(generator: AsyncGenerator<StreamEvent, void, v
       'cache-control': 'no-cache, no-transform',
       connection: 'keep-alive',
       'x-accel-buffering': 'no',
+    },
+  })
+}
+
+type StreamAbortContext = {
+  requestId: string
+  streamAbort: AbortController
+  release: () => void
+}
+
+/** 为单次流式请求生成 requestId 与 AbortController，并把请求中止信号转发到上游调用。 */
+function createStreamAbortContext(request: Request): StreamAbortContext {
+  const requestId = globalThis.crypto?.randomUUID?.() ?? `ps-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  const streamAbort = new AbortController()
+  const onRequestAbort = (): void => streamAbort.abort()
+  const release = (): void => {
+    request.signal.removeEventListener('abort', onRequestAbort)
+  }
+  if (request.signal.aborted) streamAbort.abort()
+  else request.signal.addEventListener('abort', onRequestAbort, { once: true })
+  return { requestId, streamAbort, release }
+}
+
+/** 把路由生成器接到请求中止信号上，并包装为共用 SSE Response；取消或结束时清理监听。 */
+function createAbortableSseResponse<T extends { type: string }>(
+  request: Request,
+  logger: SseLogger | undefined,
+  build: (context: { requestId: string; signal: AbortSignal }) => AsyncGenerator<T, void, void>,
+  errorEvents: (error: unknown) => readonly T[],
+): Response {
+  const context = createStreamAbortContext(request)
+  async function* guardedStream(): AsyncGenerator<T, void, void> {
+    try {
+      yield* build({ requestId: context.requestId, signal: context.streamAbort.signal })
+    } finally {
+      context.release()
+    }
+  }
+  return createSseResponse(guardedStream(), {
+    logger,
+    errorEvents,
+    onCancel: () => {
+      context.streamAbort.abort()
+      context.release()
     },
   })
 }
@@ -359,34 +425,21 @@ export function createStreamHandler(
       deps.logger?.warn?.('prompt-studio: request failed', error)
       return jsonError(ERROR_CODES.internalError)
     }
-    const requestId = globalThis.crypto?.randomUUID?.() ?? `ps-${Date.now()}-${Math.random().toString(36).slice(2)}`
-    const streamAbort = new AbortController()
-    const onRequestAbort = (): void => {
-      streamAbort.abort()
-    }
-    if (request.signal.aborted) streamAbort.abort()
-    else request.signal.addEventListener('abort', onRequestAbort, { once: true })
-
-    async function* guardedStream(): AsyncGenerator<StreamEvent, void, void> {
-      try {
-        yield* streamOptimization(deps, {
+    return createAbortableSseResponse<StreamEvent>(
+      request,
+      deps.logger,
+      ({ requestId, signal }) =>
+        streamOptimization(deps, {
           requestId,
           mode: parsed.mode,
           templateId: parsed.template.id,
           renderedTemplate,
           evidence,
           selection,
-          signal: streamAbort.signal,
-        })
-      } finally {
-        request.signal.removeEventListener('abort', onRequestAbort)
-      }
-    }
-
-    return createSseResponse(guardedStream(), () => {
-      streamAbort.abort()
-      request.signal.removeEventListener('abort', onRequestAbort)
-    })
+          signal,
+        }),
+      () => [{ type: 'error', code: ERROR_CODES.internalError }],
+    )
   }
 }
 
@@ -414,7 +467,9 @@ function parseCompareSelection(raw: unknown): CompareSideSelection | undefined {
     if (typeof raw.model !== 'string' || raw.model.length === 0) throw new PromptError(ERROR_CODES.invalidRequest, 400)
     selection.model = raw.model
   }
-  if (raw.reasoningEffort !== undefined && raw.reasoningEffort !== null) {
+  if (raw.reasoningEffort === null) {
+    selection.reasoningEffort = null
+  } else if (raw.reasoningEffort !== undefined) {
     if (typeof raw.reasoningEffort !== 'string') throw new PromptError(ERROR_CODES.invalidRequest, 400)
     selection.reasoningEffort = raw.reasoningEffort
   }
@@ -461,64 +516,17 @@ export function parseCompareRequest(
   }
 }
 
-const VARIABLE_PLACEHOLDER = /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g
-
-/** 把提示词中的 {{变量}} 替换为实际值；缺失变量视为非法输入。 */
+/** 把提示词中的 {{变量}} 替换为实际值；缺失、非字符串、超长或含禁用字符视为非法输入。 */
 function substituteVariables(text: string, variables: Record<string, unknown> | undefined): string {
-  return text.replace(VARIABLE_PLACEHOLDER, (match, name: string) => {
-    const value = variables?.[name]
-    if (value === undefined || value === null || value === '') {
+  return text.replace(VARIABLE_PATTERN, (_match, name: string) => {
+    const value = variables && Object.prototype.hasOwnProperty.call(variables, name) ? variables[name] : undefined
+    if (typeof value !== 'string') throw new PromptError(ERROR_CODES.variableInvalid, 400)
+    const trimmed = value.trim()
+    if (trimmed.length === 0 || trimmed.length > INPUT_LIMITS.maxVariableChars) {
       throw new PromptError(ERROR_CODES.variableInvalid, 400)
     }
-    return String(value)
-  })
-}
-
-export function encodeCompareSseEvent(event: CompareStreamEvent): string {
-  return `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`
-}
-
-function createCompareSseResponse(
-  generator: AsyncGenerator<CompareStreamEvent, void, void>,
-  onCancel?: () => void,
-): Response {
-  const encoder = new TextEncoder()
-  let closed = false
-  let iterator: AsyncIterator<CompareStreamEvent> | undefined
-  const stream = new ReadableStream<Uint8Array>({
-    async start(controller) {
-      iterator = generator[Symbol.asyncIterator]()
-      try {
-        for (;;) {
-          const next = await iterator.next()
-          if (next.done || closed) break
-          controller.enqueue(encoder.encode(encodeCompareSseEvent(next.value)))
-        }
-        if (!closed) {
-          closed = true
-          controller.close()
-        }
-      } catch {
-        if (!closed) {
-          closed = true
-          controller.close()
-        }
-      }
-    },
-    cancel() {
-      closed = true
-      onCancel?.()
-      void iterator?.return?.(undefined).catch(() => undefined)
-    },
-  })
-  return new Response(stream, {
-    status: 200,
-    headers: {
-      'content-type': 'text/event-stream; charset=utf-8',
-      'cache-control': 'no-cache, no-transform',
-      connection: 'keep-alive',
-      'x-accel-buffering': 'no',
-    },
+    if (hasForbiddenVariableChar(trimmed)) throw new PromptError(ERROR_CODES.variableInvalid, 400)
+    return trimmed
   })
 }
 
@@ -596,47 +604,42 @@ export function createCompareStreamHandler(
       deps.logger?.warn?.('prompt-studio: compare request failed', error)
       return jsonError(ERROR_CODES.internalError)
     }
-    const requestId = globalThis.crypto?.randomUUID?.() ?? `ps-${Date.now()}-${Math.random().toString(36).slice(2)}`
-    const streamAbort = new AbortController()
-    const onRequestAbort = (): void => streamAbort.abort()
-    if (request.signal.aborted) streamAbort.abort()
-    else request.signal.addEventListener('abort', onRequestAbort, { once: true })
     const messages = [{ role: 'user' as const, content: [{ type: 'text' as const, text: parsed.testInput }] }]
 
-    async function* guardedStream(): AsyncGenerator<CompareStreamEvent, void, void> {
-      try {
-        yield {
-          type: 'meta',
-          requestId,
-          sides: {
-            original: { provider: left.provider, model: left.model },
-            current: { provider: right.provider, model: right.model },
-          },
-        }
-        yield* mergeCompareStreams({
-          original: streamCompareSide(deps, {
-            side: 'original',
-            selection: left,
-            system: leftSystem,
-            messages,
-            signal: streamAbort.signal,
-          }),
-          current: streamCompareSide(deps, {
-            side: 'current',
-            selection: right,
-            system: rightSystem,
-            messages,
-            signal: streamAbort.signal,
-          }),
-        })
-      } finally {
-        request.signal.removeEventListener('abort', onRequestAbort)
-      }
-    }
-
-    return createCompareSseResponse(guardedStream(), () => {
-      streamAbort.abort()
-      request.signal.removeEventListener('abort', onRequestAbort)
-    })
+    return createAbortableSseResponse<CompareStreamEvent>(
+      request,
+      deps.logger,
+      ({ requestId, signal }) =>
+        (async function* (): AsyncGenerator<CompareStreamEvent, void, void> {
+          yield {
+            type: 'meta',
+            requestId,
+            sides: {
+              original: { provider: left.provider, model: left.model },
+              current: { provider: right.provider, model: right.model },
+            },
+          }
+          yield* mergeCompareStreams({
+            original: streamCompareSide(deps, {
+              side: 'original',
+              selection: left,
+              system: leftSystem,
+              messages,
+              signal,
+            }),
+            current: streamCompareSide(deps, {
+              side: 'current',
+              selection: right,
+              system: rightSystem,
+              messages,
+              signal,
+            }),
+          })
+        })(),
+      () => [
+        { type: 'error', side: 'original', code: ERROR_CODES.internalError },
+        { type: 'error', side: 'current', code: ERROR_CODES.internalError },
+      ],
+    )
   }
 }
