@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-30T14:30:49.148Z",
+  "generatedAt": "2027-01-02T11:37:10.745Z",
   "script": "scripts/verify-host.mjs",
   "command": "pnpm verify:host",
   "hostVersion": "0.3.0-rc.5",
-  "nodeVersion": "v26.15.1",
-  "commit": "324ef0e2851ecefd7fae0bff9c5d5fa3e29da7c4b5da2fb9f174d4f98bb20e4d",
-  "tree": "d92720c41354571aad42b492e77ad50525c28690139bf92af7c363c3c30da625",
+  "nodeVersion": "v24.22.3",
+  "commit": "6ab0f609103ec27c08634e92fe82417e22e317e2e8d8cdd6cf9ff4f8aaf8b997",
+  "tree": "e0130549cc8a838af12ab41744d4bb48af82b73418fc532233f5ab4c4443a1d6",
   "worktreeDirty": false,
   "runtime": "Web（独立临时 DSH_HOME + 打包产物）",
   "testedDesktop": false,
@@ -20,13 +20,13 @@
   },
   "artifact": {
     "bytes": {
-      "server": 57855,
-      "client": 105349
+      "server": 196544,
+      "client": 311682
     },
-    "totalBytes": 163204,
+    "totalBytes": 508226,
     "sha256": {
-      "server": "f0413d07702caeceb0bcdd5fd3999d6b43986469cbd4e4000d2484817372704a",
-      "client": "48e1003d8b26f7480fe4447b3546c7c030967e3144a7b9d12d869cb4cc3a16e4"
+      "server": "e22444f6824c79ad6bf984e188b45a2aac642760c6291d051adc3b4f6820b48b",
+      "client": "53b1c96a36e7a031894dce7baaf6349e15c521b26c9dd2f8e9a53f1630cf321a"
     },
     "clientExternalImports": ["react"],
     "clientInject": [
@@ -57,7 +57,7 @@
     "errors": []
   },
   "server": {
-    "origin": "http://127.0.0.1:1647",
+    "origin": "http://127.0.0.1:46623",
     "slotEntryCrashed": 0,
     "incompatibleVersion": 0,
     "stderrLines": 0
@@ -86,7 +86,7 @@
       "found": true,
       "brandTitle": "Prompt Studio",
       "inputFound": true,
-      "privacyNote": "除非宿主自行保存，你的提示词与改写结果只留在本次会话中。",
+      "privacyNote": "开启「保留历史」时版本链会保存到宿主存储；关闭后（隐私模式）提示词与改写结果只留在本次会话中。",
       "hasCatalogErrorBanner": false
     }
   },
