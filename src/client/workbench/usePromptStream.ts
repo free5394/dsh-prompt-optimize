@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { CONFIG_DEFAULTS, type PromptMode, type RewriteEvaluationContext } from '../../shared/contract.ts'
+import type { CustomTemplate } from '../../shared/custom-templates.ts'
 import { type WorkbenchAction } from '../../core/state/workbench.ts'
 import type { VersionChain } from '../../core/state/versions.ts'
 import type { RpcConnection, RuntimeConfigPatch } from '../api.ts'
@@ -50,7 +51,6 @@ export function usePromptStream(
     state.provider.length > 0 && state.model.length > 0
       ? models.findIndex((item) => item.provider === state.provider && item.model === state.model)
       : -1
-
   return {
     state,
     dispatch: controller.dispatch as (action: WorkbenchAction) => void,
@@ -75,6 +75,7 @@ export function usePromptStream(
     selectMode: (mode: PromptMode) => controller.selectMode(mode),
     selectTemplate: (templateId: string) => controller.selectTemplate(templateId),
     selectIterationTemplate: (templateId: string) => controller.selectIterationTemplate(templateId),
+    updateTemplates: (templates: CustomTemplate[]) => controller.updateTemplates(templates),
     selectModel: (selection: { provider: string; model: string; reasoningEffort: string | null }) =>
       controller.selectModel(selection),
     markUserTouchedMode: () => controller.markUserTouchedMode(),

@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-02T06:41:21.871Z",
+  "generatedAt": "2027-01-02T06:24:25.945Z",
   "script": "scripts/capture-eval.mjs",
   "command": "pnpm capture:eval",
-  "commit": "c88e758b44a18ea8cde723f750041a2417f57dac54686ab98f6cb847ef0f575f",
-  "tree": "03b66c145af78ee0c1e3fd569be200d506159405ceab9afa497509716110445f",
+  "commit": "d4c74caeae8ea34d68408ff6bbd3a9c70ba3d1b88830b3afb5aab5b24d31e4c0",
+  "tree": "1c5ebf393d934838e180d7a2551052b9e1b69f91c85455f0eac1f63e7074920a",
   "worktreeDirty": false,
   "hostVersion": "0.3.0-rc.5",
   "runtime": "Web（独立临时 DSH_HOME + 打包产物 + 本地 mock OpenAI 兼容端点）",
@@ -39,7 +39,7 @@
     {
       "name": "precheck-light-390.png",
       "width": 390,
-      "height": 1139,
+      "height": 1173,
       "dark": false,
       "fullPage": true,
       "horizontalOverflow": false
@@ -47,7 +47,7 @@
     {
       "name": "precheck-dark-390.png",
       "width": 390,
-      "height": 1139,
+      "height": 1173,
       "dark": true,
       "fullPage": true,
       "horizontalOverflow": false
@@ -71,7 +71,7 @@
     {
       "name": "eval-complete-light-390.png",
       "width": 390,
-      "height": 1566,
+      "height": 1600,
       "dark": false,
       "fullPage": true,
       "horizontalOverflow": false
@@ -79,7 +79,7 @@
     {
       "name": "eval-complete-dark-390.png",
       "width": 390,
-      "height": 1566,
+      "height": 1600,
       "dark": true,
       "fullPage": true,
       "horizontalOverflow": false
@@ -103,7 +103,7 @@
     {
       "name": "eval-degraded-1280.png",
       "width": 1280,
-      "height": 1243,
+      "height": 1268,
       "dark": false,
       "fullPage": true,
       "horizontalOverflow": false
@@ -167,7 +167,7 @@
     {
       "name": "compare-partial-light-390.png",
       "width": 390,
-      "height": 2076,
+      "height": 2137,
       "dark": false,
       "fullPage": true,
       "horizontalOverflow": false
@@ -175,7 +175,7 @@
     {
       "name": "compare-partial-dark-390.png",
       "width": 390,
-      "height": 2076,
+      "height": 2137,
       "dark": true,
       "fullPage": true,
       "horizontalOverflow": false

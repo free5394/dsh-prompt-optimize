@@ -146,6 +146,7 @@ test('parseCatalog 收敛不可信目录，非法字段回退安全默认', () =
     maxInputChars: 1234,
     defaultMode: 'system',
     defaultTemplateId: 'builtin-optimize-system',
+    templates: [],
   })
   assert.deepEqual(catalog, {
     defaultSelection: { provider: 'p', model: 'm', reasoningEffort: 'high' },
@@ -157,6 +158,7 @@ test('parseCatalog 收敛不可信目录，非法字段回退安全默认', () =
     defaultMode: 'system',
     defaultTemplateId: 'builtin-optimize-system',
     persistHistory: true,
+    templates: [],
   })
   const fallback = parseCatalog({
     defaultSelection: { provider: 'p' },
@@ -172,6 +174,7 @@ test('parseCatalog 收敛不可信目录，非法字段回退安全默认', () =
     defaultMode: CONFIG_DEFAULTS.defaultMode,
     defaultTemplateId: DEFAULT_TEMPLATE_BY_MODE[CONFIG_DEFAULTS.defaultMode],
     persistHistory: CONFIG_DEFAULTS.persistHistory,
+    templates: [],
   })
   // 跨模式 defaultTemplateId 与低于下限/高于上限的 maxInputChars 均应校正回退
   const crossMode = parseCatalog({

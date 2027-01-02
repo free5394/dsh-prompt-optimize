@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-02T06:42:10.346Z",
+  "generatedAt": "2027-01-02T06:25:18.404Z",
   "script": "scripts/capture-patch-rewrite.mjs",
   "command": "pnpm capture:patch-rewrite",
-  "commit": "c88e758b44a18ea8cde723f750041a2417f57dac54686ab98f6cb847ef0f575f",
-  "tree": "03b66c145af78ee0c1e3fd569be200d506159405ceab9afa497509716110445f",
+  "commit": "d4c74caeae8ea34d68408ff6bbd3a9c70ba3d1b88830b3afb5aab5b24d31e4c0",
+  "tree": "1c5ebf393d934838e180d7a2551052b9e1b69f91c85455f0eac1f63e7074920a",
   "worktreeDirty": false,
   "hostVersion": "0.3.0-rc.5",
   "runtime": "Web（独立临时 DSH_HOME + 打包产物 + 本地 mock OpenAI 兼容端点）",
@@ -51,7 +51,7 @@
     {
       "name": "patch-preview-1280.png",
       "width": 1280,
-      "height": 1169,
+      "height": 1194,
       "dark": false,
       "fullPage": true,
       "horizontalOverflow": false

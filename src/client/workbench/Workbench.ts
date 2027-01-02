@@ -7,12 +7,12 @@ import {
   type PromptErrorCode,
 } from '../../shared/contract.ts'
 import {
-  findTemplateMeta,
-  iterationTemplatesForMode,
-  localize as localizeVariable,
-  TEMPLATE_META,
-  templatesForMode,
-} from '../../shared/template-meta.ts'
+  evaluationTemplatesForCustom,
+  findUnifiedTemplateMeta,
+  iterationTemplatesForModeWithCustom,
+  optimizeTemplatesForMode,
+} from '../../shared/custom-templates.ts'
+import { localize as localizeVariable, TEMPLATE_META } from '../../shared/template-meta.ts'
 import {
   activeVersion,
   canStart,
@@ -34,6 +34,7 @@ import { ControlBar } from './ControlBar.ts'
 import { ConfirmDialog } from './ConfirmDialog.ts'
 import { HistoryPage } from './HistoryPage.ts'
 import { SettingsDialog } from './SettingsDialog.ts'
+import { TemplatesPage } from './TemplatesPage.ts'
 import { InputPane } from './InputPane.ts'
 import { ResultPane } from './ResultPane.ts'
 import { EvaluationPane } from './EvaluationPane.ts'
@@ -48,6 +49,8 @@ const ERROR_MESSAGE_KEYS: Record<PromptErrorCode, MessageKey> = {
   INPUT_EMPTY: 'errorEmpty',
   INPUT_TOO_LONG: 'errorTooLong',
   TEMPLATE_NOT_FOUND: 'errorTemplate',
+  TEMPLATE_INVALID: 'errorTemplateInvalid',
+  TEMPLATE_BUILTIN_READONLY: 'errorTemplateBuiltin',
   VARIABLE_INVALID: 'errorVariable',
   ITERATION_FEEDBACK_INVALID: 'errorIterationFeedback',
   MODEL_UNAVAILABLE: 'errorModel',
@@ -115,6 +118,7 @@ export function Workbench({ t, language, connection, controller }: WorkbenchProp
     selectMode,
     selectTemplate,
     selectIterationTemplate,
+    updateTemplates,
     selectModel,
     markUserTouchedMode,
     restoreHistoryChain,
@@ -142,10 +146,11 @@ export function Workbench({ t, language, connection, controller }: WorkbenchProp
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [focusReveal, setFocusReveal] = useState(0)
 
-  const templates = templatesForMode(state.mode)
-  const iterationTemplates = iterationTemplatesForMode(state.mode)
-  const iterationMeta = findTemplateMeta(state.iterationTemplateId) ?? iterationTemplates[0]
-  const meta = findTemplateMeta(state.templateId) ?? templates[0] ?? TEMPLATE_META[0]
+  const customTemplates = catalog?.templates ?? []
+  const templates = optimizeTemplatesForMode(state.mode, customTemplates)
+  const iterationTemplates = iterationTemplatesForModeWithCustom(state.mode, customTemplates)
+  const iterationMeta = findUnifiedTemplateMeta(state.iterationTemplateId, customTemplates) ?? iterationTemplates[0]
+  const meta = findUnifiedTemplateMeta(state.templateId, customTemplates) ?? templates[0] ?? TEMPLATE_META[0]
   const variables = meta?.variables ?? []
   const running = isRunning(state)
   const overLimit = isOverLimit(state, maxInputChars)
@@ -209,6 +214,7 @@ export function Workbench({ t, language, connection, controller }: WorkbenchProp
     t,
     notify,
     waitForPendingSaves,
+    customTemplates,
   })
   const evaluationTargetPrecheck = runStaticPrecheck(evaluation.target.text, {
     maxChars: maxInputChars,
@@ -322,7 +328,13 @@ export function Workbench({ t, language, connection, controller }: WorkbenchProp
         ),
         h(
           'button',
-          { type: 'button', className: 'po-navlink po-planned', disabled: true, title: t('plannedHint') },
+          {
+            type: 'button',
+            className: page === 'templates' ? 'po-navlink po-is-active' : 'po-navlink',
+            'aria-current': page === 'templates' ? 'page' : undefined,
+            'data-testid': 'nav-templates',
+            onClick: () => navigate('templates'),
+          },
           t('navTemplates'),
         ),
       ),
@@ -354,254 +366,270 @@ export function Workbench({ t, language, connection, controller }: WorkbenchProp
         ),
       ),
     ),
-    page === 'history'
-      ? h(
-          'div',
-          { className: 'po-scroll' },
-          h(
+    page === 'templates'
+      ? h(TemplatesPage, {
+          t,
+          language,
+          connection,
+          templates: customTemplates,
+          selectedTemplateId: state.templateId,
+          selectedIterationTemplateId: state.iterationTemplateId,
+          onTemplatesChange: updateTemplates,
+          onNotify: notify,
+          onLeave: () => navigate('workbench'),
+          blocked: settingsOpen,
+        })
+      : page === 'history'
+        ? h(
             'div',
-            { className: 'po-scroll-body' },
-            h(HistoryPage, {
-              t,
-              language,
-              connection,
-              persistHistory: catalog?.persistHistory ?? true,
-              blocked: settingsOpen,
-              onBeforeLoad: waitForPendingSaves,
-              onLeave: () => navigate('workbench'),
-              onRestore: (chain, versionId) => {
-                restoreHistoryChain(chain, versionId)
-                navigate('workbench')
-              },
-              onCopyVersion: (chain, versionId) => {
-                const ok = copyHistoryVersion(chain, versionId)
-                if (ok) navigate('workbench')
-                return ok
-              },
-              onNotify: notify,
-            }),
-          ),
-        )
-      : h(
-          'div',
-          { className: 'po-scroll' },
-          h(
-            'div',
-            { className: 'po-scroll-body' },
-            h('div', { className: 'po-wb-head' }, h('p', { className: 'po-eyebrow' }, t('eyebrow'))),
-            h(ControlBar, {
-              t,
-              language,
-              mode: state.mode,
-              templates,
-              selectedTemplateId: state.templateId,
-              selectedTemplateMeta: meta,
-              models,
-              selectedModel: modelIndex >= 0 ? models[modelIndex] : undefined,
-              reasoningEffort: state.reasoningEffort,
-              onSelectMode: selectMode,
-              onSelectTemplate: selectTemplate,
-              onSelectModel: selectModel,
-            }),
-            catalogErrorReason
-              ? h(
-                  Banner,
-                  { tone: 'warn', role: 'status' },
-                  t('catalogErrorWithReason', { reason: catalogErrorReason }),
-                  ' ',
-                  h(
-                    'button',
-                    { type: 'button', className: 'po-linkbtn', onClick: () => refreshCatalog(true) },
-                    t('retry'),
-                  ),
-                )
-              : null,
-            historySaveError
-              ? h(Banner, { tone: 'warn', role: 'status' }, t('histSaveError', { reason: historySaveError }))
-              : null,
+            { className: 'po-scroll' },
             h(
               'div',
-              { className: 'po-pageinner' },
+              { className: 'po-scroll-body' },
+              h(HistoryPage, {
+                t,
+                language,
+                connection,
+                persistHistory: catalog?.persistHistory ?? true,
+                blocked: settingsOpen,
+                onBeforeLoad: waitForPendingSaves,
+                onLeave: () => navigate('workbench'),
+                onRestore: (chain, versionId) => {
+                  restoreHistoryChain(chain, versionId)
+                  navigate('workbench')
+                },
+                onCopyVersion: (chain, versionId) => {
+                  const ok = copyHistoryVersion(chain, versionId)
+                  if (ok) navigate('workbench')
+                  return ok
+                },
+                onNotify: notify,
+              }),
+            ),
+          )
+        : h(
+            'div',
+            { className: 'po-scroll' },
+            h(
+              'div',
+              { className: 'po-scroll-body' },
+              h('div', { className: 'po-wb-head' }, h('p', { className: 'po-eyebrow' }, t('eyebrow'))),
+              h(ControlBar, {
+                t,
+                language,
+                mode: state.mode,
+                templates,
+                selectedTemplateId: state.templateId,
+                selectedTemplateMeta: meta,
+                models,
+                selectedModel: modelIndex >= 0 ? models[modelIndex] : undefined,
+                reasoningEffort: state.reasoningEffort,
+                onSelectMode: selectMode,
+                onSelectTemplate: selectTemplate,
+                onSelectModel: selectModel,
+              }),
+              catalogErrorReason
+                ? h(
+                    Banner,
+                    { tone: 'warn', role: 'status' },
+                    t('catalogErrorWithReason', { reason: catalogErrorReason }),
+                    ' ',
+                    h(
+                      'button',
+                      { type: 'button', className: 'po-linkbtn', onClick: () => refreshCatalog(true) },
+                      t('retry'),
+                    ),
+                  )
+                : null,
+              historySaveError
+                ? h(Banner, { tone: 'warn', role: 'status' }, t('histSaveError', { reason: historySaveError }))
+                : null,
               h(
                 'div',
-                { className: 'po-wb-grid' },
-                h(InputPane, {
-                  t,
-                  language,
-                  state,
-                  variables,
-                  maxInputChars,
-                  running,
-                  overLimit,
-                  focusTooLong,
-                  startable,
-                  samplePills: renderSamplePills('po-sample-row', t('sampleCapLeft')),
-                  precheck: inputPrecheck,
-                  onInputChange: (input) => dispatch({ type: 'setInput', input }),
-                  onVariableChange: (name, value) => {
-                    markUserTouchedMode()
-                    dispatch({ type: 'setVariable', name, value })
-                  },
-                  onFocusBriefChange: (focusBrief) => dispatch({ type: 'setFocusBrief', focusBrief }),
-                  focusReveal,
-                  onPaste: () => {
-                    void pasteFromClipboard().then((status) => {
-                      if (status === 'unavailable') {
-                        notify(t('pasteUnavailable'))
-                        // 把焦点交回输入框，用户可直接按 Ctrl/⌘+V 手动粘贴。
-                        const input = document.getElementById('po-input')
-                        if (input instanceof HTMLTextAreaElement) input.focus()
-                      } else if (status === 'empty') {
-                        notify(t('pasteEmpty'))
-                      }
-                    })
-                  },
-                  onClear: clearInputOnly,
-                  onStart: startOptimization,
-                  onStop: stopOptimization,
-                  onEvaluateOnly: () => {
-                    void evaluation.runEvaluation({ switchTab: true })
-                  },
-                  frozenDraft,
-                  onRestoreDraft: restoreFrozenDraft,
-                }),
-                h(ResultPane, {
-                  t,
-                  language,
-                  state,
-                  running,
-                  errorCode,
-                  errorMessage,
-                  copyState,
-                  modalOpen: settingsOpen || pendingOverwrite !== null || refillConflict !== null,
-                  samplePills: renderSamplePills('po-empty-pills', t('sampleCapRight')),
-                  onRetry: retryLastRun,
-                  onCopy: handleCopy,
-                  onIterate: () => startIteration(),
-                  onEvaluate: () => evaluation.setTab('evaluate'),
-                  onRefill: () => requestRefill(),
-                  refillDisabled,
-                  refillDisabledHint,
-                  onIterationFeedbackChange: (feedback) => dispatch({ type: 'setIterationFeedback', feedback }),
-                  iterationTemplates,
-                  iterationTemplateId: state.iterationTemplateId,
-                  iterationTemplateMeta: iterationMeta,
-                  onSelectIterationTemplate: selectIterationTemplate,
-                  onSelectVersion: (versionId) => {
-                    flushPendingSave()
-                    dispatch({ type: 'selectVersion', versionId })
-                  },
-                  onSaveEdit: (versionId, text) => dispatch({ type: 'saveEdit', versionId, text, now: Date.now() }),
-                  onResetEdit: (versionId) => dispatch({ type: 'resetEdit', versionId, now: Date.now() }),
-                  onCopyChain: copyChainFromVersion,
-                  onToggleDiff: (open) => dispatch({ type: 'toggleDiff', open }),
-                  onDiffBaseChange: (base) => dispatch({ type: 'setDiffBase', base }),
-                  onNotify: notify,
-                  activeTab: evaluation.tab,
-                  onSelectTab: evaluation.setTab,
-                  constraintMissing,
-                  evaluationPane: h(EvaluationPane, {
+                { className: 'po-pageinner' },
+                h(
+                  'div',
+                  { className: 'po-wb-grid' },
+                  h(InputPane, {
                     t,
                     language,
-                    evalMode: evaluation.evalMode,
-                    onModeChange: evaluation.setEvalMode,
-                    level: evaluation.level,
-                    onLevelChange: evaluation.setLevel,
-                    onRetryCompare: () => {
-                      void evaluation.runEvaluation({ mode: 'compare', retryEvaluationId: evaluation.evaluation?.id })
+                    state,
+                    variables,
+                    maxInputChars,
+                    running,
+                    overLimit,
+                    focusTooLong,
+                    startable,
+                    samplePills: renderSamplePills('po-sample-row', t('sampleCapLeft')),
+                    precheck: inputPrecheck,
+                    onInputChange: (input) => dispatch({ type: 'setInput', input }),
+                    onVariableChange: (name, value) => {
+                      markUserTouchedMode()
+                      dispatch({ type: 'setVariable', name, value })
                     },
-                    judge: evaluation.judge,
-                    onJudgeChange: evaluation.setJudge,
-                    mainSelection: evaluation.mainSelection,
-                    models: evaluation.models,
-                    testInput: evaluation.testInput,
-                    onTestInputChange: evaluation.setTestInput,
-                    modelOutput: evaluation.modelOutput,
-                    onModelOutputChange: evaluation.setModelOutput,
-                    evaluation: evaluation.evaluation,
-                    evaluating: evaluation.evaluating,
-                    error: evaluation.evalError,
-                    stale: evaluation.stale,
-                    target: evaluation.target,
-                    evaluationTarget: evaluation.evaluationTarget,
-                    precheck: evaluationTargetPrecheck,
-                    onRun: () => {
-                      void evaluation.runEvaluation()
+                    onFocusBriefChange: (focusBrief) => dispatch({ type: 'setFocusBrief', focusBrief }),
+                    focusReveal,
+                    onPaste: () => {
+                      void pasteFromClipboard().then((status) => {
+                        if (status === 'unavailable') {
+                          notify(t('pasteUnavailable'))
+                          // 把焦点交回输入框，用户可直接按 Ctrl/⌘+V 手动粘贴。
+                          const input = document.getElementById('po-input')
+                          if (input instanceof HTMLTextAreaElement) input.focus()
+                        } else if (status === 'empty') {
+                          notify(t('pasteEmpty'))
+                        }
+                      })
                     },
-                    canRerunCompare: evaluation.canRerunCompare,
-                    onRerunCompare: () => {
-                      void evaluation.rerunCompare()
+                    onClear: clearInputOnly,
+                    onStart: startOptimization,
+                    onStop: stopOptimization,
+                    onEvaluateOnly: () => {
+                      void evaluation.runEvaluation({ switchTab: true })
                     },
-                    onStop: evaluation.stopEvaluation,
-                    onNotify: notify,
-                    targetText: patchBaseText,
-                    targetVersionId: patchBaseVersionId,
-                    nextVersionNumber,
-                    atCap: evaluationAtCap,
-                    readonly: state.readonlySnapshot,
-                    rewriting,
-                    onApplyPatches: (versionId, text, patchIds) => {
-                      applyPatches(versionId, text, patchIds)
-                      evaluation.setTab('optimize')
-                    },
-                    onRewrite: (context) => {
-                      startRewrite(context)
-                      evaluation.setTab('optimize')
-                    },
-                    onBringDefect: bringDefect,
-                    onBringDefectToFocus: bringDefectToFocus,
-                    hasChain: state.chain !== null,
-                    constraintMissing,
+                    frozenDraft,
+                    onRestoreDraft: restoreFrozenDraft,
                   }),
-                  comparePane: h(ComparePane, {
+                  h(ResultPane, {
                     t,
                     language,
-                    level: evaluation.level,
-                    onLevelChange: evaluation.setLevel,
-                    models: evaluation.models,
-                    mainSelection: evaluation.mainSelection,
-                    readonly: state.readonlySnapshot,
-                    chainAtCap: evaluationAtCap,
-                    capCopyVersion: state.chain?.versions[state.chain.versions.length - 1],
+                    state,
+                    running,
+                    errorCode,
+                    errorMessage,
+                    copyState,
+                    modalOpen: settingsOpen || pendingOverwrite !== null || refillConflict !== null,
+                    samplePills: renderSamplePills('po-empty-pills', t('sampleCapRight')),
+                    onRetry: retryLastRun,
+                    onCopy: handleCopy,
+                    onIterate: () => startIteration(),
+                    onEvaluate: () => evaluation.setTab('evaluate'),
+                    onRefill: () => requestRefill(),
+                    refillDisabled,
+                    refillDisabledHint,
+                    onIterationFeedbackChange: (feedback) => dispatch({ type: 'setIterationFeedback', feedback }),
+                    iterationTemplates,
+                    iterationTemplateId: state.iterationTemplateId,
+                    iterationTemplateMeta: iterationMeta,
+                    onSelectIterationTemplate: selectIterationTemplate,
+                    onSelectVersion: (versionId) => {
+                      flushPendingSave()
+                      dispatch({ type: 'selectVersion', versionId })
+                    },
+                    onSaveEdit: (versionId, text) => dispatch({ type: 'saveEdit', versionId, text, now: Date.now() }),
+                    onResetEdit: (versionId) => dispatch({ type: 'resetEdit', versionId, now: Date.now() }),
                     onCopyChain: copyChainFromVersion,
-                    nextVersionNumber,
-                    currentRefLabel: currentVersion ? `v${currentVersion.version}` : t('versionOriginal'),
-                    testInput: evaluation.compareTestInput,
-                    onTestInputChange: evaluation.setCompareTestInput,
-                    rightOverride: evaluation.rightOverride,
-                    onRightOverrideChange: evaluation.setRightOverride,
-                    rightSelection: evaluation.rightSelection,
-                    onRightSelectionChange: evaluation.setRightSelection,
-                    testSelection: evaluation.testSelection,
-                    onTestSelectionChange: evaluation.setTestSelection,
-                    originalPrompt: compareOriginalPrompt,
-                    currentPrompt: compareCurrentPrompt,
-                    variableDefaults: compareVariableDefaults,
-                    compareVariables: evaluation.compareVariables,
-                    onCompareVariableChange: evaluation.setCompareVariable,
-                    compare: evaluation.compare,
-                    error: evaluation.compareError,
-                    evaluation: evaluation.evaluation,
-                    onRun: () => {
-                      void evaluation.runCompare()
-                    },
-                    onStop: evaluation.stopCompare,
-                    onSend: () => {
-                      void evaluation.sendCompare()
-                    },
-                    onRetryCompare: () => {
-                      void evaluation.runEvaluation({ mode: 'compare', retryEvaluationId: evaluation.evaluation?.id })
-                    },
-                    onBringDefect: bringDefect,
-                    onBringDefectToFocus: bringDefectToFocus,
-                    hasChain: state.chain !== null,
+                    onToggleDiff: (open) => dispatch({ type: 'toggleDiff', open }),
+                    onDiffBaseChange: (base) => dispatch({ type: 'setDiffBase', base }),
+                    onNotify: notify,
+                    activeTab: evaluation.tab,
+                    onSelectTab: evaluation.setTab,
+                    constraintMissing,
+                    evaluationPane: h(EvaluationPane, {
+                      t,
+                      language,
+                      evalMode: evaluation.evalMode,
+                      onModeChange: evaluation.setEvalMode,
+                      evaluationTemplates: evaluationTemplatesForCustom(customTemplates),
+                      evaluationTemplateId: evaluation.evaluationTemplateId,
+                      onEvaluationTemplateChange: evaluation.setEvaluationTemplateId,
+                      level: evaluation.level,
+                      onLevelChange: evaluation.setLevel,
+                      onRetryCompare: () => {
+                        void evaluation.runEvaluation({ mode: 'compare', retryEvaluationId: evaluation.evaluation?.id })
+                      },
+                      judge: evaluation.judge,
+                      onJudgeChange: evaluation.setJudge,
+                      mainSelection: evaluation.mainSelection,
+                      models: evaluation.models,
+                      testInput: evaluation.testInput,
+                      onTestInputChange: evaluation.setTestInput,
+                      modelOutput: evaluation.modelOutput,
+                      onModelOutputChange: evaluation.setModelOutput,
+                      evaluation: evaluation.evaluation,
+                      evaluating: evaluation.evaluating,
+                      error: evaluation.evalError,
+                      stale: evaluation.stale,
+                      target: evaluation.target,
+                      evaluationTarget: evaluation.evaluationTarget,
+                      precheck: evaluationTargetPrecheck,
+                      onRun: () => {
+                        void evaluation.runEvaluation()
+                      },
+                      canRerunCompare: evaluation.canRerunCompare,
+                      onRerunCompare: () => {
+                        void evaluation.rerunCompare()
+                      },
+                      onStop: evaluation.stopEvaluation,
+                      onNotify: notify,
+                      targetText: patchBaseText,
+                      targetVersionId: patchBaseVersionId,
+                      nextVersionNumber,
+                      atCap: evaluationAtCap,
+                      readonly: state.readonlySnapshot,
+                      rewriting,
+                      onApplyPatches: (versionId, text, patchIds) => {
+                        applyPatches(versionId, text, patchIds)
+                        evaluation.setTab('optimize')
+                      },
+                      onRewrite: (context) => {
+                        startRewrite(context)
+                        evaluation.setTab('optimize')
+                      },
+                      onBringDefect: bringDefect,
+                      onBringDefectToFocus: bringDefectToFocus,
+                      hasChain: state.chain !== null,
+                      constraintMissing,
+                    }),
+                    comparePane: h(ComparePane, {
+                      t,
+                      language,
+                      level: evaluation.level,
+                      onLevelChange: evaluation.setLevel,
+                      models: evaluation.models,
+                      mainSelection: evaluation.mainSelection,
+                      readonly: state.readonlySnapshot,
+                      chainAtCap: evaluationAtCap,
+                      capCopyVersion: state.chain?.versions[state.chain.versions.length - 1],
+                      onCopyChain: copyChainFromVersion,
+                      nextVersionNumber,
+                      currentRefLabel: currentVersion ? `v${currentVersion.version}` : t('versionOriginal'),
+                      testInput: evaluation.compareTestInput,
+                      onTestInputChange: evaluation.setCompareTestInput,
+                      rightOverride: evaluation.rightOverride,
+                      onRightOverrideChange: evaluation.setRightOverride,
+                      rightSelection: evaluation.rightSelection,
+                      onRightSelectionChange: evaluation.setRightSelection,
+                      testSelection: evaluation.testSelection,
+                      onTestSelectionChange: evaluation.setTestSelection,
+                      originalPrompt: compareOriginalPrompt,
+                      currentPrompt: compareCurrentPrompt,
+                      variableDefaults: compareVariableDefaults,
+                      compareVariables: evaluation.compareVariables,
+                      onCompareVariableChange: evaluation.setCompareVariable,
+                      compare: evaluation.compare,
+                      error: evaluation.compareError,
+                      evaluation: evaluation.evaluation,
+                      onRun: () => {
+                        void evaluation.runCompare()
+                      },
+                      onStop: evaluation.stopCompare,
+                      onSend: () => {
+                        void evaluation.sendCompare()
+                      },
+                      onRetryCompare: () => {
+                        void evaluation.runEvaluation({ mode: 'compare', retryEvaluationId: evaluation.evaluation?.id })
+                      },
+                      onBringDefect: bringDefect,
+                      onBringDefectToFocus: bringDefectToFocus,
+                      hasChain: state.chain !== null,
+                    }),
                   }),
-                }),
+                ),
+                h('p', { className: 'po-emptyfoot po-privacy' }, t('privacyNote')),
               ),
-              h('p', { className: 'po-emptyfoot po-privacy' }, t('privacyNote')),
             ),
           ),
-        ),
     h(BottomNav, { t, page, onNavigate: navigate }),
     pendingOverwrite
       ? h(

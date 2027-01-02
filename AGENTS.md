@@ -12,6 +12,8 @@ Default five-role vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `
 
 Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+修改前先按 `docs/agents/domain.md`「关键入口」定位共享契约、核心逻辑、服务端、客户端与测试/证据脚本。
+
 ### 修改计划
 
 实施前把计划写成条目：目标、位置、预期行为、验证命令或断言。见 `docs/agents/plan-template.md`。
@@ -33,7 +35,7 @@ Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/d
 
 ## 验证与证据习惯
 
-1. 改代码后先跑 `pnpm check:fast` 做快速反馈（格式化、静态检查、类型检查与不含证据门禁的单元测试）；提交前跑完整 `pnpm check`。完整 `check` 首段会批量执行这四项快速检查并汇总全部失败项，快速阶段不通过时不会进入构建与证据门禁。产物体积接近上限时用 `pnpm size:report`（默认对比 HEAD）定位模块增量。
-2. 改工作台或评估界面后，先提交代码，再跑 `pnpm evidence:refresh`（全量；`--only=host|chain|eval|patch|quick` 只重拍指定套件，`--changed` 按 git diff 自动选套件，`--list` 列套件，`--dry-run` 只看步骤）重拍 `docs/evidence/` 截图与证据 JSON，并单独提交证据；证据必须来自已提交代码树（`worktreeDirty: false`）。快捷入口与安全回填验收由 `pnpm capture:quick-entry` 产出 `docs/evidence/quick-entry.json` 与 `quick-entry-*.png`。
-3. 新增或重命名交互控件时保留稳定 `data-testid`（`tab-*`、`input-*`、`model-*`、`eval-*`、`compare-pane`/`cmp-*`），同步截图脚本与验收断言；证据工作流与未验边界见 `README.md`「证据与复核」；交付说明按其中的「四要素交付证明」撰写（可复现命令、绑定 commit 的原始证据、反例验证、未验项声明）。
+1. 改代码后先跑 `pnpm check:fast` 做快速反馈（格式化、静态检查、类型检查与不含证据门禁的单元测试）；提交前跑完整 `pnpm check`。完整 `check` 首段会批量执行这四项快速检查并汇总全部失败项，快速阶段不通过时不会进入构建与证据门禁。产物体积接近上限时 `pnpm build` 会在剩余预算不足 2 KiB 时打印警告，并用 `pnpm size:report`（默认对比 HEAD）定位模块增量。
+2. 改工作台或评估界面后，先提交代码，再跑 `pnpm evidence:refresh`（全量；`--only=host|chain|eval|patch|quick` 只重拍指定套件，`--changed` 按 git diff 自动选套件，`--list` 列套件，`--dry-run` 只看步骤；`capture:*` 步骤瞬时失败自动重试一次）重拍 `docs/evidence/` 截图与证据 JSON，并单独提交证据；证据必须来自已提交代码树（`worktreeDirty: false`），且证据记录的产品树须与当前 HEAD 在 `src/`、`locale/`、`cordis.patch.yml`、`icon.svg` 上一致（只改文档、脚本或 `package.json` 不会使旧证据失效）。快捷入口与安全回填验收由 `pnpm capture:quick-entry` 产出 `docs/evidence/quick-entry.json` 与 `quick-entry-*.png`。
+3. 新增或重命名交互控件时保留稳定 `data-testid`（`tab-*`、`input-*`、`model-*`、`eval-*`、`compare-pane`/`cmp-*`），同步截图脚本与验收断言；模板库端到端验证用 `pnpm verify:templates`（需 `DSH_PACKAGE_PATH`）；证据工作流与未验边界见 `README.md`「证据与复核」；交付说明按其中的「四要素交付证明」撰写（可复现命令、绑定 commit 的原始证据、反例验证、未验项声明）。
 4. 改到可能涉及上游代码的实现时，按 `README.md`「证据与复核」运行 `pnpm run check:agpl -- --archive <tar.gz>`（或默认缓存 `~/.cache/po-agpl/prompt-optimizer-2.19.4.tar.gz`）离线查重并更新 `docs/evidence/agpl-dedup.json`；`pnpm check` 已包含只读门禁 `verify:agpl`，证据摘要过期会失败。

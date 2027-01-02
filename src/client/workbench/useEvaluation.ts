@@ -6,11 +6,12 @@ import type {
   PromptErrorCode,
   UsageSummary,
 } from '../../shared/contract.ts'
-import type {
-  EvaluatePromptPayload,
-  EvaluationLevel,
-  EvaluationMode,
-  EvaluationRecord,
+import {
+  EVALUATION_TEMPLATE_IDS,
+  type EvaluatePromptPayload,
+  type EvaluationLevel,
+  type EvaluationMode,
+  type EvaluationRecord,
 } from '../../shared/evaluation.ts'
 import { isEvaluationStale } from '../../core/evaluation/fingerprint.ts'
 import {
@@ -19,6 +20,7 @@ import {
   type ResolvedEvaluationTarget,
 } from '../../core/evaluation/target.ts'
 import { currentEffectiveText, type WorkbenchState } from '../../core/state/workbench.ts'
+import type { CustomTemplate } from '../../shared/custom-templates.ts'
 import {
   findTemplateMeta,
   localize as localizeVariable,
@@ -312,6 +314,7 @@ export type UseEvaluationArgs = {
   t: Translate
   notify: (message: string) => void
   waitForPendingSaves: () => Promise<void>
+  customTemplates: readonly CustomTemplate[]
 }
 
 export function useEvaluation({
@@ -322,12 +325,30 @@ export function useEvaluation({
   t,
   notify,
   waitForPendingSaves,
+  customTemplates,
 }: UseEvaluationArgs) {
   const [tab, setTab] = useState<EvaluationTab>('optimize')
   const [evalMode, setEvalModeState] = useState<'prompt-only' | 'result'>('prompt-only')
+  const [evaluationTemplateId, setEvaluationTemplateIdState] = useState<string>(
+    () => EVALUATION_TEMPLATE_IDS['prompt-only'],
+  )
+  const evaluationTemplateIdRef = useRef(evaluationTemplateId)
+  evaluationTemplateIdRef.current = evaluationTemplateId
+  const customTemplatesRef = useRef(customTemplates)
+  customTemplatesRef.current = customTemplates
+  const setEvaluationTemplateId = useCallback((templateId: string): void => {
+    setEvaluationTemplateIdState(templateId)
+  }, [])
   const setEvalMode = useCallback((mode: EvaluationMode): void => {
     // Tab 2 的模式选择器只保留 prompt-only / result；compare 报告按记录自身 mode 区分。
-    if (mode === 'prompt-only' || mode === 'result') setEvalModeState(mode)
+    if (mode !== 'prompt-only' && mode !== 'result') return
+    setEvalModeState(mode)
+    setEvaluationTemplateIdState((previous) => {
+      const builtinIds = Object.values(EVALUATION_TEMPLATE_IDS)
+      if (builtinIds.includes(previous as (typeof builtinIds)[number])) return EVALUATION_TEMPLATE_IDS[mode]
+      const stillExists = customTemplatesRef.current.some((item) => item.id === previous)
+      return stillExists ? previous : EVALUATION_TEMPLATE_IDS[mode]
+    })
   }, [])
   const [comparePreference, setComparePreferenceState] = useState<ComparePreference>(() => readComparePreference())
   const [judge, setJudgeState] = useState<JudgePreference>(() => readJudgePreference())
@@ -588,6 +609,19 @@ export function useEvaluation({
     }
   }, [])
 
+  useEffect(() => {
+    const selected = evaluationTemplateIdRef.current
+    const builtinIds = Object.values(EVALUATION_TEMPLATE_IDS) as string[]
+    if (builtinIds.includes(selected)) {
+      const expected = EVALUATION_TEMPLATE_IDS[evalModeRef.current]
+      if (selected !== expected) setEvaluationTemplateIdState(expected)
+      return
+    }
+    if (!customTemplates.some((item) => item.id === selected && item.templateType === 'evaluate')) {
+      setEvaluationTemplateIdState(EVALUATION_TEMPLATE_IDS[evalModeRef.current])
+    }
+  }, [customTemplates])
+
   const runEvaluation = useCallback(
     async (options?: {
       mode?: EvaluationMode
@@ -627,7 +661,15 @@ export function useEvaluation({
         mode,
         prompt: resolved.text,
         level: levelRef.current,
-        ...(options?.retryEvaluationId ? { retryEvaluationId: options.retryEvaluationId } : {}),
+        ...(options?.retryEvaluationId
+          ? { retryEvaluationId: options.retryEvaluationId }
+          : {
+              templateId: customTemplatesRef.current.some(
+                (item) => item.id === evaluationTemplateIdRef.current && item.templateType === 'evaluate',
+              )
+                ? evaluationTemplateIdRef.current
+                : EVALUATION_TEMPLATE_IDS[mode],
+            }),
         ...(resolved.target === 'input' ? {} : { target: resolved.target }),
         ...(resolved.chainId ? { chainId: resolved.chainId } : {}),
         ...(resolved.versionId ? { versionId: resolved.versionId } : {}),
@@ -717,6 +759,8 @@ export function useEvaluation({
     setTab,
     evalMode,
     setEvalMode,
+    evaluationTemplateId,
+    setEvaluationTemplateId,
     level,
     setLevel,
     judge,

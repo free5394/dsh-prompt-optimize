@@ -1,4 +1,9 @@
-import { EVALUATION_LIMITS, EVALUATION_TEMPLATE_IDS, type EvaluationMode } from '../shared/evaluation.ts'
+import {
+  EVALUATION_LIMITS,
+  EVALUATION_TEMPLATE_INFO,
+  EVALUATION_TEMPLATE_IDS,
+  type EvaluationMode,
+} from '../shared/evaluation.ts'
 import { EVALUATION_RUBRICS } from '../core/evaluation/rubric.ts'
 
 export type EvaluationTemplateDefinition = {
@@ -117,18 +122,9 @@ function composeBody(mode: EvaluationMode, language: 'zh' | 'en'): string {
 }
 
 const DEFINITIONS: Array<{ mode: EvaluationMode; name: { zh: string; en: string } }> = [
-  {
-    mode: 'prompt-only',
-    name: { zh: '仅评提示词 · 五维锚定 Rubric', en: 'Prompt-only · five-dimension anchored rubric' },
-  },
-  {
-    mode: 'result',
-    name: { zh: '结合实测输出 · 四维锚定 Rubric', en: 'With test output · four-dimension anchored rubric' },
-  },
-  {
-    mode: 'compare',
-    name: { zh: '对比评估 · 五维锚定 Rubric', en: 'Comparative evaluation · five-dimension anchored rubric' },
-  },
+  { mode: 'prompt-only', name: EVALUATION_TEMPLATE_INFO['prompt-only'].name },
+  { mode: 'result', name: EVALUATION_TEMPLATE_INFO.result.name },
+  { mode: 'compare', name: EVALUATION_TEMPLATE_INFO.compare.name },
 ]
 
 /** 内置评估模板：ID 稳定，中英文共用同一 ID；模板正文由 Rubric 单一来源生成。 */
@@ -150,6 +146,34 @@ export function findEvaluationTemplate(mode: EvaluationMode): EvaluationTemplate
 
 export function findEvaluationTemplateById(id: string): EvaluationTemplateDefinition | undefined {
   return EVALUATION_TEMPLATES.find((entry) => entry.id === id)
+}
+
+/**
+ * 内置评估模板中可自定义的「评审角色与侧重点」= 正文首行；
+ * 锁定段 = 其余全部内容（安全边界、模式说明、Rubric、输出协议），自定义评估模板永远不能改写。
+ */
+export function evaluationReviewerText(mode: EvaluationMode, language: 'zh' | 'en'): string {
+  return composeBody(mode, language).split('\n')[0] ?? ''
+}
+
+export function evaluationLockedBody(mode: EvaluationMode, language: 'zh' | 'en'): string {
+  return composeBody(mode, language).split('\n').slice(1).join('\n')
+}
+
+/** 自定义评估模板正文：用户评审角色/侧重在前，锁定段由引擎强制拼接在后。 */
+export function buildCustomEvaluationBody(mode: EvaluationMode, language: 'zh' | 'en', reviewerText: string): string {
+  const locked = evaluationLockedBody(mode, language)
+  const reviewer = reviewerText.trim()
+  return reviewer.length > 0 ? `${reviewer}\n${locked}` : composeBody(mode, language)
+}
+
+/**
+ * 自定义评估模板只允许改写评审角色/侧重。剥离用户文本里残留的 `<evidence>` 标签，
+ * 防止伪造证据隔离块；其余内容与引擎强制拼接的锁定段共存，锁定段始终位于文末。
+ */
+export function sanitizeCustomReviewerText(raw: string): string {
+  const withoutEvidence = raw.replace(/<\/?evidence\s*>/gi, '')
+  return withoutEvidence.trim()
 }
 
 /** 严格档成对评判的内部系统提示词（不进入模板库、不可选择，参与 AGPL 查重）。 */

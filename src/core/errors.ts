@@ -20,7 +20,10 @@ export function errorStatus(code: PromptErrorCode): number {
     case ERROR_CODES.inputTooLong:
     case ERROR_CODES.variableInvalid:
     case ERROR_CODES.iterationFeedbackInvalid:
+    case ERROR_CODES.templateInvalid:
       return 400
+    case ERROR_CODES.templateBuiltinReadonly:
+      return 403
     case ERROR_CODES.payloadTooLarge:
       return 413
     case ERROR_CODES.templateNotFound:

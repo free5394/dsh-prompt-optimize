@@ -596,7 +596,7 @@ test('compare 服务：单子项硬超时按 partial 处理而非整体报错', 
   const result = await evaluatePrompt(
     {
       gateway: { llm: hangingLlm, defaultModel: defaultModel('deepseek', 'chat') },
-      history: {} as never,
+      history: { listTemplates: async () => [] } as never,
       compareItemTimeoutMs: 30,
     },
     comparePayload({ level: 'strict' }),

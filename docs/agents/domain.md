@@ -58,3 +58,12 @@
 - `docs/dev/prototype-15/src/i18n.json`：冻结原型的文案对照。
 
 改完运行 `pnpm verify:prototype`。
+
+## 关键入口
+
+- **共享契约**：`src/shared/contract.ts`、`src/shared/template-meta.ts`、`src/shared/custom-templates.ts`、`src/shared/evaluation.ts`、`src/shared/history.ts`。
+- **核心模板逻辑**：`src/core/template/render.ts`（变量替换与证据隔离）、`src/core/template/custom.ts`（自定义模板校验与元数据适配）。
+- **服务端**：`src/server/index.ts`（插件入口与 RPC 分发）、`routes.ts`（流请求解析）、`gateway.ts`（模型调用与 SSE）、`evaluation.ts` / `evaluation-templates.ts`（评估引擎与协议锁定）、`template-library.ts` / `template-validation.ts`（模板仓库与白名单校验）、`history.ts`（`storageDomain` 持久化）。
+- **客户端**：`src/client/workbench/Workbench.ts`（页面装配与导航）、`TemplatesPage.ts`（模板库与编辑/导入模态）、`TemplateDropdown.ts`、`EvaluationPane.ts` / `useEvaluation.ts`、`usePromptStream.ts`、`src/client/api.ts`（RPC 客户端）；样式改 `src/client/workbench/extra-styles.css`，文案改 `src/client/messages.json`。
+- **测试与证据**：`tests/*.test.ts`、`tests/evidence/evidence.test.ts`；`scripts/verify-host.mjs`、`scripts/verify-templates.mjs`（隔离宿主端到端）、`scripts/capture-*.mjs`、`scripts/evidence-refresh.mjs`、`scripts/lib/host-session.mjs`；产物证据在 `docs/evidence/`。
+- **冻结原型与活文档**：`docs/dev/prototype-15/src/`（只读设计源）、`README.md`、`DESIGN.md`、`GLOSSARY.md`、`docs/architecture.md`、`docs/DETAIL.md`、`docs/DETAIL.zh.md`。

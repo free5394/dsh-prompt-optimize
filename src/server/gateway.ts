@@ -189,6 +189,7 @@ export async function buildCatalog(
     defaultMode,
     defaultTemplateId: resolveDefaultTemplateId(defaultMode, config.defaultTemplateId),
     persistHistory: typeof config.persistHistory === 'boolean' ? config.persistHistory : CONFIG_DEFAULTS.persistHistory,
+    templates: [],
   }
 }
 
@@ -283,6 +284,8 @@ export type StreamOptimizationParams = {
   mode: PromptMode
   templateId: string
   renderedTemplate: string
+  /** 自定义模板的多角色消息；原始证据始终作为独立 user 消息追加在末尾。 */
+  templateMessages?: Array<{ role: 'user' | 'assistant'; content: Array<{ type: 'text'; text: string }> }>
   evidence: string
   selection: GatewaySelection
   signal?: AbortSignal
@@ -478,7 +481,8 @@ export async function* streamOptimization(
     provider: selection.provider,
     model: selection.model,
   }
-  const messages: Array<{ role: 'user'; content: Array<{ type: 'text'; text: string }> }> = [
+  const messages: Array<{ role: 'user' | 'assistant'; content: Array<{ type: 'text'; text: string }> }> = [
+    ...(params.templateMessages ?? []),
     { role: 'user', content: [{ type: 'text', text: params.evidence }] },
   ]
   let latestUsage: UsageSummary | null = null

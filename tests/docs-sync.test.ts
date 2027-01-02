@@ -174,6 +174,9 @@ async function fixture(): Promise<string> {
   )
   await cp(path.join(root, 'scripts/agpl-allowlist.json'), path.join(directory, 'scripts/agpl-allowlist.json'))
   await cp(path.join(root, 'docs/preview.svg'), path.join(directory, 'docs/preview.svg'))
+  await cp(path.join(root, 'locale'), path.join(directory, 'locale'), { recursive: true })
+  await cp(path.join(root, 'cordis.patch.yml'), path.join(directory, 'cordis.patch.yml'))
+  await cp(path.join(root, 'icon.svg'), path.join(directory, 'icon.svg'))
   return directory
 }
 

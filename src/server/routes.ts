@@ -19,6 +19,13 @@ import {
   type TemplateDefinition,
 } from '../core/template/render.ts'
 import { findTemplate } from './templates.ts'
+import {
+  customTemplateToDefinition,
+  renderCustomTemplate,
+  type CustomTemplateMessage,
+} from '../core/template/custom.ts'
+import type { CustomTemplate } from '../shared/custom-templates.ts'
+import type { TemplateLibrary } from './template-library.ts'
 import { resolveSelection, streamCompareSide, streamOptimization, type GatewayDeps } from './gateway.ts'
 import type { PluginConfig } from '../shared/contract.ts'
 import { EVALUATION_LIMITS, isValidEvaluationMode, type RewriteEvaluationContext } from '../shared/evaluation.ts'
@@ -42,6 +49,8 @@ export type ParsedStreamRequest = {
   language: 'zh' | 'en'
   mode: PromptMode
   template: TemplateDefinition
+  /** 命中自定义模板时保留原始定义，供渲染多角色消息与变量使用。 */
+  customTemplate: CustomTemplate | undefined
   input: string
   focusBrief: string
   feedback: string
@@ -209,6 +218,7 @@ export function parseStreamRequest(
   body: Record<string, unknown>,
   config: PluginConfig,
   acceptLanguage: string | null,
+  customTemplates: readonly CustomTemplate[] = [],
 ): ParsedStreamRequest {
   const language = resolveLanguage(body.language, acceptLanguage)
   let mode: PromptMode
@@ -217,6 +227,7 @@ export function parseStreamRequest(
   else throw new PromptError(ERROR_CODES.invalidRequest, 400)
 
   let template: TemplateDefinition | undefined
+  let customTemplate: CustomTemplate | undefined
   if (body.templateId === undefined) {
     const configured = findTemplate(config.defaultTemplateId)
     template =
@@ -225,7 +236,20 @@ export function parseStreamRequest(
         : findTemplate(DEFAULT_TEMPLATE_BY_MODE[mode])
   } else if (typeof body.templateId === 'string') {
     template = findTemplate(body.templateId)
-    if (template && template.purpose === 'optimize' && template.mode !== mode) template = undefined
+    if (template) {
+      if (template.purpose === 'optimize' && template.mode !== mode) template = undefined
+    } else {
+      const custom = customTemplates.find((item) => item.id === body.templateId)
+      if (custom) {
+        const adapted = customTemplateToDefinition(custom)
+        const compatible =
+          adapted && (adapted.purpose === 'iterate' || (adapted.purpose === 'optimize' && adapted.mode === mode))
+        if (compatible) {
+          template = adapted
+          customTemplate = custom
+        }
+      }
+    }
   } else {
     throw new PromptError(ERROR_CODES.invalidRequest, 400)
   }
@@ -279,6 +303,7 @@ export function parseStreamRequest(
     language,
     mode,
     template,
+    customTemplate,
     input,
     focusBrief,
     feedback,
@@ -398,22 +423,31 @@ function createAbortableSseResponse<T extends { type: string }>(
 export function createStreamHandler(
   deps: GatewayDeps,
   getConfig: () => PluginConfig,
+  templateLibrary?: TemplateLibrary,
 ): (request: Request) => Promise<Response> {
   return async (request: Request): Promise<Response> => {
     let parsed: ParsedStreamRequest
     let selection: Awaited<ReturnType<typeof resolveSelection>>
     let renderedTemplate: string
+    let templateMessages: CustomTemplateMessage[] | undefined
     let evidence: string
     try {
       const body = await readJsonBody(request, INPUT_LIMITS.maxRequestBodyBytes)
       const config = getConfig()
-      parsed = parseStreamRequest(body, config, request.headers.get('accept-language'))
+      const customTemplates = templateLibrary ? await templateLibrary.list() : []
+      parsed = parseStreamRequest(body, config, request.headers.get('accept-language'), customTemplates)
       selection = await resolveSelection(deps, {
         provider: body.provider,
         model: body.model,
         reasoningEffort: body.reasoningEffort,
       })
-      renderedTemplate = renderTemplate(parsed.template, parsed.variables, parsed.language)
+      if (parsed.customTemplate) {
+        const rendered = renderCustomTemplate(parsed.customTemplate, parsed.variables)
+        renderedTemplate = rendered.system
+        templateMessages = rendered.messages
+      } else {
+        renderedTemplate = renderTemplate(parsed.template, parsed.variables, parsed.language)
+      }
       evidence =
         parsed.template.purpose === 'rewrite'
           ? buildEvidenceBlock({ input: parsed.input, evaluation: parsed.rewriteContext })
@@ -434,6 +468,7 @@ export function createStreamHandler(
           mode: parsed.mode,
           templateId: parsed.template.id,
           renderedTemplate,
+          templateMessages,
           evidence,
           selection,
           signal,

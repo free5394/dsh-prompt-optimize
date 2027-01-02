@@ -57,6 +57,22 @@ const runGit = (repository: string, args: string[]) => {
   execFileSync('git', ['-C', repository, ...args], { stdio: 'ignore' })
 }
 
+// 只有运行时代码与静态资源会改变构建产物；脚本、测试、文档与包清单不使截图证据失效。
+const PRODUCT_PATHS = ['src', 'locale', 'cordis.patch.yml', 'icon.svg']
+
+const productTreeEntries = (repository: string, tree: string): Map<string, string> | null => {
+  const output = git(repository, ['ls-tree', '-r', '--full-tree', tree, '--', ...PRODUCT_PATHS])
+  if (output === null) return null
+  const entries = new Map<string, string>()
+  for (const line of output.split('\n')) {
+    if (!line) continue
+    const tab = line.indexOf('\t')
+    if (tab < 0) continue
+    entries.set(line.slice(tab + 1), line.slice(0, tab))
+  }
+  return entries
+}
+
 /**
  * 确定性证据门禁：docs/evidence 下每份 JSON 必须可追溯到生成命令/脚本/提交与提交树，
  * 截图为非空 PNG，全链路记录的浏览器错误与 390px 横向溢出为空，AGPL 结论带完整离线溯源字段。
@@ -123,11 +139,14 @@ export async function checkEvidence(repository: string, { useGit = true } = {}):
       const commit = String(report.commit)
       const tree = String(report.tree)
       const commitTree = git(repository, ['rev-parse', '--verify', '--quiet', `${commit}^{tree}`])
+      let recordedTree: string | null = null
       if (commitTree !== null) {
         if (commitTree !== tree) errors.push(`${relative}: tree 与 commit ${commit} 的实际树对象不一致`)
+        else recordedTree = tree
       } else {
         const treeType = git(repository, ['cat-file', '-t', tree])
-        if (treeType !== 'tree') {
+        if (treeType === 'tree') recordedTree = tree
+        else {
           if (shallow) {
             errors.push(
               `${relative}: 浅克隆缺少 commit ${commit} 或 tree ${tree} 对象，请以完整历史检出（fetch-depth: 0）后再校验证据`,
@@ -136,6 +155,24 @@ export async function checkEvidence(repository: string, { useGit = true } = {}):
             errors.push(`${relative}: tree ${tree} 不是树对象`)
           }
           // 完整仓库中 commit 与 tree 都可能已被压缩合并丢弃，此时保留记录、不误报。
+        }
+      }
+      const headTree = git(repository, ['rev-parse', '--verify', '--quiet', 'HEAD^{tree}'])
+      if (recordedTree !== null && headTree !== null) {
+        const recordedEntries = productTreeEntries(repository, recordedTree)
+        const currentEntries = productTreeEntries(repository, headTree)
+        if (recordedEntries && currentEntries) {
+          const changed: string[] = []
+          const paths = new Set([...recordedEntries.keys(), ...currentEntries.keys()])
+          for (const filePath of paths) {
+            if (recordedEntries.get(filePath) !== currentEntries.get(filePath)) changed.push(filePath)
+          }
+          if (changed.length > 0) {
+            const sorted = changed.toSorted()
+            errors.push(
+              `${relative}: 产品路径与当前 HEAD 不一致（${sorted.join('、')}）；请先提交代码，再运行 pnpm evidence:refresh 刷新证据`,
+            )
+          }
         }
       }
     }
@@ -378,5 +415,64 @@ test('证据门禁：提交不是 HEAD 祖先但 tree 一致时通过，tree 不
   } finally {
     await rm(directory, { recursive: true, force: true })
     await rm(clone, { recursive: true, force: true })
+  }
+})
+
+test('证据门禁：产品代码变化后旧证据报错，只改文档、脚本与包清单时通过', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'po-evidence-fresh-'))
+  try {
+    await mkdir(path.join(directory, 'src'), { recursive: true })
+    await mkdir(path.join(directory, 'scripts'), { recursive: true })
+    await mkdir(path.join(directory, 'docs', 'evidence'), { recursive: true })
+    await writeFile(
+      path.join(directory, 'package.json'),
+      JSON.stringify({ scripts: { evidence: 'node scripts/evidence.mjs' } }),
+    )
+    await writeFile(path.join(directory, 'scripts', 'evidence.mjs'), '// 测试夹具\n')
+    await writeFile(path.join(directory, 'src', 'app.ts'), 'export const value = 1\n')
+    runGit(directory, ['init', '-q', '-b', 'main'])
+    runGit(directory, ['config', 'user.email', 'evidence@example.com'])
+    runGit(directory, ['config', 'user.name', 'Evidence Test'])
+    runGit(directory, ['add', '.'])
+    runGit(directory, ['commit', '-q', '-m', 'initial'])
+    const baseCommit = String(git(directory, ['rev-parse', 'HEAD']))
+    const baseTree = String(git(directory, ['rev-parse', 'HEAD^{tree}']))
+    await writeEvidenceFixture(directory, baseCommit, baseTree)
+    runGit(directory, ['add', '.'])
+    runGit(directory, ['commit', '-q', '-m', 'evidence'])
+    assert.deepEqual(await checkEvidence(directory), [])
+
+    await writeFile(path.join(directory, 'docs', 'README.md'), '# 文档\n')
+    await writeFile(path.join(directory, 'scripts', 'evidence.mjs'), '// 测试夹具更新\n')
+    await writeFile(
+      path.join(directory, 'package.json'),
+      JSON.stringify({ scripts: { evidence: 'node scripts/evidence.mjs', other: 'node -v' } }),
+    )
+    runGit(directory, ['add', '.'])
+    runGit(directory, ['commit', '-q', '-m', 'docs-scripts'])
+    assert.deepEqual(await checkEvidence(directory), [], '只改文档、脚本与包清单不应使证据失效')
+
+    await writeFile(path.join(directory, 'src', 'app.ts'), 'export const value = 2\n')
+    runGit(directory, ['add', '.'])
+    runGit(directory, ['commit', '-q', '-m', 'change-product'])
+    const stale = await checkEvidence(directory)
+    assert.ok(
+      stale.some(
+        (error) =>
+          error.includes('产品路径与当前 HEAD 不一致') &&
+          error.includes('src/app.ts') &&
+          error.includes('pnpm evidence:refresh'),
+      ),
+      stale.join('\n'),
+    )
+
+    const headCommit = String(git(directory, ['rev-parse', 'HEAD']))
+    const headTree = String(git(directory, ['rev-parse', 'HEAD^{tree}']))
+    await writeEvidenceFixture(directory, headCommit, headTree)
+    runGit(directory, ['add', '.'])
+    runGit(directory, ['commit', '-q', '-m', 'refresh-evidence'])
+    assert.deepEqual(await checkEvidence(directory), [])
+  } finally {
+    await rm(directory, { recursive: true, force: true })
   }
 })

@@ -1,6 +1,8 @@
 import {
   CONFIG_DEFAULTS,
+  DEFAULT_TEMPLATE_BY_MODE,
   ERROR_CODES,
+  ITERATION_TEMPLATE_ID,
   isValidIterationFeedback,
   REWRITE_TEMPLATE_ID,
   type CatalogResponse,
@@ -8,6 +10,12 @@ import {
   type PromptStreamRequest,
   type RewriteEvaluationContext,
 } from '../../shared/contract.ts'
+import {
+  isIterationTemplateAvailable,
+  isOptimizeTemplateAvailable,
+  retainedVariablesForTemplate,
+  type CustomTemplate,
+} from '../../shared/custom-templates.ts'
 import { resolveDefaultTemplateId } from '../../shared/template-meta.ts'
 import {
   activeVersion,
@@ -273,6 +281,23 @@ export class PromptStudioController {
     if (next === previous) return
     this.patch({ state: next })
     this.handleChainChange(previous, next)
+    this.syncTemplateSelection()
+  }
+
+  /** 自定义模板被删除或类型与当前模式不符时，将对应槽位回退到内置默认模板。 */
+  private syncTemplateSelection(): void {
+    if (this.disposed) return
+    const catalog = this.snapshot.catalog
+    if (!catalog) return
+    const custom = catalog.templates
+    const state = this.snapshot.state
+    if (!isOptimizeTemplateAvailable(state.templateId, state.mode, custom)) {
+      const fallback = DEFAULT_TEMPLATE_BY_MODE[state.mode]
+      this.dispatch({ type: 'setTemplate', templateId: fallback, variables: {} })
+    }
+    if (!isIterationTemplateAvailable(state.iterationTemplateId, state.mode, custom)) {
+      this.dispatch({ type: 'setIterationTemplate', templateId: ITERATION_TEMPLATE_ID })
+    }
   }
 
   private enqueueSave(chain: VersionChain): void {
@@ -357,6 +382,7 @@ export class PromptStudioController {
       .then((loaded) => {
         if (this.disposed || this.catalogAbort !== controller) return
         this.patch({ catalog: loaded, catalogLoading: false, catalogErrorReason: null })
+        this.syncTemplateSelection()
         if (!this.userTouchedModel && loaded.defaultSelection) {
           this.dispatch({
             type: 'setModel',
@@ -623,6 +649,7 @@ export class PromptStudioController {
         this.refreshCatalog(true)
       } else {
         this.patch({ catalog: { ...this.snapshot.catalog!, ...next } })
+        this.syncTemplateSelection()
       }
       // 空白且用户未手动切换过时，让新的默认类型与默认模板立即反映到工作台。
       const state = this.snapshot.state
@@ -652,7 +679,19 @@ export class PromptStudioController {
 
   selectTemplate = (templateId: string): void => {
     this.userTouchedMode = true
-    this.dispatch({ type: 'setTemplate', templateId })
+    const custom = this.snapshot.catalog?.templates ?? []
+    this.dispatch({
+      type: 'setTemplate',
+      templateId,
+      variables: retainedVariablesForTemplate(templateId, this.snapshot.state.variables, custom),
+    })
+  }
+
+  updateTemplates = (templates: CustomTemplate[]): void => {
+    const catalog = this.snapshot.catalog
+    if (!catalog) return
+    this.patch({ catalog: { ...catalog, templates } })
+    this.syncTemplateSelection()
   }
 
   selectIterationTemplate = (templateId: string): void => {

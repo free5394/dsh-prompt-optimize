@@ -1,7 +1,7 @@
 import { createElement as h, type ReactNode } from 'react'
 import type { Translate } from '../locales.ts'
 
-export type WorkbenchPage = 'workbench' | 'history'
+export type WorkbenchPage = 'workbench' | 'history' | 'templates'
 
 export type BottomNavProps = {
   t: Translate
@@ -9,7 +9,7 @@ export type BottomNavProps = {
   onNavigate: (page: WorkbenchPage) => void
 }
 
-/** 窄屏（≤760px）底部导航栏：工作台与历史可切换，模板库置灰标后续版本。 */
+/** 窄屏（≤760px）底部导航栏：工作台、历史与模板库可切换。 */
 export function BottomNav({ t, page, onNavigate }: BottomNavProps): ReactNode {
   const item = (target: WorkbenchPage, icon: string, label: string): ReactNode =>
     h(
@@ -28,11 +28,6 @@ export function BottomNav({ t, page, onNavigate }: BottomNavProps): ReactNode {
     { className: 'po-bottomnav', 'aria-label': t('bottomNavAria') },
     item('workbench', '✦', t('navWorkspace')),
     item('history', '◷', t('navHistory')),
-    h(
-      'button',
-      { type: 'button', className: 'po-planned', disabled: true, title: t('plannedHint') },
-      h('b', null, '▤'),
-      t('navTemplates'),
-    ),
+    item('templates', '▤', t('navTemplates')),
   )
 }

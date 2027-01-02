@@ -22,6 +22,11 @@
     { "value": "Default template", "reason": "通用 UI 标签：默认模板" },
     { "value": "system prompt", "reason": "通用英文短语：系统提示词" },
     { "value": "{count} variables", "reason": "通用 UI 标签：变量计数" },
-    { "value": "manual review", "reason": "通用状态标签：人工复核" }
+    { "value": "manual review", "reason": "通用状态标签：人工复核" },
+    { "value": "Edit template", "reason": "通用 UI 标签：编辑模板" },
+    { "value": "Template type", "reason": "通用 UI 标签：模板类型" },
+    { "value": "Evaluation template", "reason": "通用 UI 标签：评估模板" },
+    { "value": "Default value", "reason": "通用 UI 标签：默认值" },
+    { "value": "Add variable", "reason": "通用 UI 标签：添加变量" }
   ]
 }
