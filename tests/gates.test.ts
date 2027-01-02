@@ -15,6 +15,7 @@ import {
   EVIDENCE_REFRESH_NEXT_STEP,
   EVIDENCE_REFRESH_STEPS,
   selectEvidenceSteps,
+  selectSuitesForChanges,
 } from '../scripts/evidence-refresh.mjs'
 import { classifyHit, resolveInput, tarExtractArgs } from '../scripts/check-agpl.mjs'
 
@@ -297,6 +298,18 @@ test('evidence:refresh 支持只重拍指定套件', () => {
   ])
   assert.throws(() => selectEvidenceSteps(['--only=nope']), /未知证据套件: nope/)
   assert.throws(() => selectEvidenceSteps(['--only']), /--only=host,eval/)
+})
+
+test('evidence:refresh 支持按变更文件选择套件', () => {
+  assert.deepEqual(selectSuitesForChanges(['src/client/workbench/EvaluationPane.ts']), ['eval'])
+  assert.deepEqual(selectSuitesForChanges(['src/client/messages.json']), undefined)
+  assert.deepEqual(selectSuitesForChanges([]), undefined)
+  assert.deepEqual(selectEvidenceSteps(['--changed'], ['src/client/workbench/EvaluationPane.ts']), [
+    'build',
+    'check:agpl',
+    'capture:eval',
+    'verify:evidence',
+  ])
 })
 
 test('AGPL 解压参数按 tar 实现选择，命中分类区分白名单、通用标识符、代码片段与文案', () => {
