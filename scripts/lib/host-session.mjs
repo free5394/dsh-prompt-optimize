@@ -343,6 +343,7 @@ export async function launchHeadlessChromium({ executable, profileDir, windowSiz
     const tail = browserStderr.trim().split('\n').slice(-6).join(' | ')
     throw new Error(
       `${error instanceof Error ? error.message : String(error)}${tail ? `（浏览器输出：${redact(tail)}）` : ''}`,
+      { cause: error },
     )
   }
 }
