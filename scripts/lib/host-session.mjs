@@ -306,37 +306,45 @@ export async function launchHeadlessChromium({ executable, profileDir, windowSiz
     { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true },
   )
   let browserStderr = ''
-  const browserSocket = await new Promise((resolveSocket, rejectSocket) => {
-    const timer = setTimeout(() => rejectSocket(new Error('等待浏览器调试端口超时')), 20000)
-    browser.stderr.on('data', (chunk) => {
-      browserStderr = (browserStderr + chunk).slice(-20000)
-      const match = browserStderr.match(/DevTools listening on (ws:\/\/[^\s]+)/)
-      if (match) {
+  try {
+    const browserSocket = await new Promise((resolveSocket, rejectSocket) => {
+      const timer = setTimeout(() => rejectSocket(new Error('等待浏览器调试端口超时')), 20000)
+      browser.stderr.on('data', (chunk) => {
+        browserStderr = (browserStderr + chunk).slice(-20000)
+        const match = browserStderr.match(/DevTools listening on (ws:\/\/[^\s]+)/)
+        if (match) {
+          clearTimeout(timer)
+          resolveSocket(match[1])
+        }
+      })
+      browser.once('exit', () => {
         clearTimeout(timer)
-        resolveSocket(match[1])
-      }
+        rejectSocket(new Error('浏览器提前退出'))
+      })
     })
-    browser.once('exit', () => {
-      clearTimeout(timer)
-      rejectSocket(new Error('浏览器提前退出'))
-    })
-  })
-  const debugPort = new URL(browserSocket).port
-  const target = await waitForValue(
-    async () => {
-      try {
-        const targets = await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json()
-        return targets.find((item) => item.type === 'page' && item.webSocketDebuggerUrl)
-      } catch {
-        return undefined
-      }
-    },
-    Boolean,
-    '浏览器页面 target',
-  )
-  const cdp = new Cdp()
-  await cdp.connect(target.webSocketDebuggerUrl)
-  return { browser, cdp }
+    const debugPort = new URL(browserSocket).port
+    const target = await waitForValue(
+      async () => {
+        try {
+          const targets = await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json()
+          return targets.find((item) => item.type === 'page' && item.webSocketDebuggerUrl)
+        } catch {
+          return undefined
+        }
+      },
+      Boolean,
+      '浏览器页面 target',
+    )
+    const cdp = new Cdp()
+    await cdp.connect(target.webSocketDebuggerUrl)
+    return { browser, cdp }
+  } catch (error) {
+    browser.kill('SIGKILL')
+    const tail = browserStderr.trim().split('\n').slice(-6).join(' | ')
+    throw new Error(
+      `${error instanceof Error ? error.message : String(error)}${tail ? `（浏览器输出：${redact(tail)}）` : ''}`,
+    )
+  }
 }
 
 /** 生成侧栏入口定位表达式；click 为 true 时点击入口。 */
