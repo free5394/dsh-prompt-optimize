@@ -79,7 +79,8 @@ export function requireDshPackagePath(env = process.env, { autoDetect = true, se
   if (candidates.length === 0) {
     throw new Error(
       '缺少 DSH_PACKAGE_PATH；请将其指向已安装的 @deepseek-ai/dsh 目录，例如：\n' +
-        '  DSH_PACKAGE_PATH=$(npm root -g)/@deepseek-ai/dsh pnpm verify:host',
+        '  export DSH_PACKAGE_PATH=$(npm root -g)/@deepseek-ai/dsh\n' +
+        '然后重新运行刚才的命令。',
     )
   }
   let installed = ''
@@ -104,7 +105,7 @@ export function requireDshPackagePath(env = process.env, { autoDetect = true, se
   }
   throw new Error(
     '缺少 DSH_PACKAGE_PATH，且未能在 npm/pnpm 全局根中找到 @deepseek-ai/dsh；请显式指定，例如：\n' +
-      `  DSH_PACKAGE_PATH=$(npm root -g)/@deepseek-ai/dsh pnpm verify:host\n` +
+      `  export DSH_PACKAGE_PATH=$(npm root -g)/@deepseek-ai/dsh\n` +
       `  已尝试：${candidates.join('、')}`,
   )
 }

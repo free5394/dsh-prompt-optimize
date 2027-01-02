@@ -4,11 +4,11 @@ import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 import { format as formatMarkdown, resolveConfig } from 'prettier'
 import { readGitState } from './lib/git-state.mjs'
+import { requireDshPackagePath } from './lib/host-session.mjs'
 
 // 从实际安装的 DSH 包解析，而不是本次会话的工具检出目录。
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const installation = process.env.DSH_PACKAGE_PATH && path.resolve(process.env.DSH_PACKAGE_PATH)
-if (!installation) throw new Error('请将 DSH_PACKAGE_PATH 指向已安装的 @deepseek-ai/dsh 目录')
+const { installed: installation } = requireDshPackagePath()
 const {
   commit,
   tree,

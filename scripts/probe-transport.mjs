@@ -4,18 +4,25 @@
  * 当前环境未安装 Desktop，脚本不冒充 Desktop 载体探针。
  */
 import { existsSync, readFileSync } from 'node:fs'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { formatEvidenceJson } from './lib/evidence-json.mjs'
 import { readGitState } from './lib/git-state.mjs'
+import { requireDshPackagePath } from './lib/host-session.mjs'
 import { makeProbe, PROBE } from './lib/probe-host.mjs'
 
 // 清除当前进程的 Git 钩子环境变量，防止同进程加载的宿主服务受其干扰。
 for (const name of ['GIT_DIR', 'GIT_WORK_TREE']) delete process.env[name]
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const outIndex = process.argv.indexOf('--out')
+const outArg = outIndex > -1 ? process.argv[outIndex + 1] : 'docs/evidence/transport-web.json'
+// `--out -` 把完整证据 JSON 写到 stdout，供提交后再落盘重签。
+const stdoutMode = outArg === '-'
+const outPath = stdoutMode ? null : resolve(repository, outArg)
 const {
   commit: sourceCommit,
   tree: sourceTree,
@@ -23,9 +30,7 @@ const {
 } = readGitState(repository, {
   ignore: ['docs/evidence'],
 })
-const installed = process.env.DSH_PACKAGE_PATH ? resolve(process.env.DSH_PACKAGE_PATH) : repository
-if (!existsSync(join(installed, 'package.json')))
-  throw new Error('找不到宿主；请将 DSH_PACKAGE_PATH 指向 @deepseek-ai/dsh 安装目录')
+const { installed } = requireDshPackagePath()
 const rootRequire = createRequire(join(installed, 'package.json'))
 const hostRequire = createRequire(rootRequire.resolve('@deepseek-ai/dsh/package.json'))
 const load = async (name) => import(pathToFileURL(hostRequire.resolve(name)).href)
@@ -71,7 +76,7 @@ const report = {
 let exitCode = 0
 try {
   const credPath = join(scratch, '.credentials.yaml')
-  await writeFile(credPath, '{}\n', { flag: 'wx' })
+  await writeFile(credPath, '{}\n', { flag: 'wx', mode: 0o600 })
   await ctx.plugin(WebServer, { host: '127.0.0.1', port: 0, compression: 'none' })
   await ctx.plugin(LocalCredentials, { path: credPath, watch: false })
   await ctx.plugin(Connection, { trustedHosts: [], maxRequestBodyBytes: 131072 })
@@ -233,6 +238,24 @@ try {
     report.cleanup = `failed: ${error.name}`
     exitCode = 1
   }
-  console.log(JSON.stringify(report, null, 2))
+  if (stdoutMode) {
+    process.stdout.write(await formatEvidenceJson(report, resolve(repository, 'docs/evidence/transport-web.json')))
+  } else {
+    await mkdir(dirname(outPath), { recursive: true })
+    await writeFile(outPath, await formatEvidenceJson(report, outPath), 'utf8')
+    console.log(
+      JSON.stringify(
+        {
+          out: outPath,
+          ok: exitCode === 0,
+          checks: report.checks,
+          error: report.error,
+          cleanup: report.cleanup,
+        },
+        null,
+        2,
+      ),
+    )
+  }
 }
 process.exitCode = exitCode
