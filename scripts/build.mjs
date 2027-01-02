@@ -3,9 +3,9 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import {
-  budgetWarning,
   clientBuildOptions,
   PRODUCT_LIMIT,
+  productSizeWarning,
   serverBuildOptions,
   wrapClientBundle,
 } from './lib/bundle-products.mjs'
@@ -42,7 +42,8 @@ const sizes = await Promise.all(
 const total = sizes.reduce((sum, item) => sum + item.bytes, 0)
 for (const item of sizes) console.log(`${item.file}: ${item.bytes} bytes`)
 console.log(`dist total: ${total} / ${limit} bytes`)
+console.log(`dist remaining: ${limit - total} bytes`)
 if (total > limit) throw new Error(`双端产物超过 ${limit / 1024} KiB: ${total} > ${limit}`)
-const warning = budgetWarning(limit - total)
+const warning = productSizeWarning(total, limit)
 if (warning) console.warn(warning)
 console.log(`production dependencies: ${productionDependencies.length}`)

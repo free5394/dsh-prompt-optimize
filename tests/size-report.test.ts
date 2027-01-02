@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { budgetWarning } from '../scripts/lib/bundle-products.mjs'
+import { productSizeWarning } from '../scripts/lib/bundle-products.mjs'
 import { formatSizeReport } from '../scripts/size-report.mjs'
 
 test('体积报告展示总量、剩余预算与模块增量', () => {
@@ -50,10 +50,10 @@ test('剩余预算不足 2 KiB 时提前警告', () => {
 })
 
 test('构建与体积报告共用剩余预算警告阈值与文案', () => {
-  assert.equal(budgetWarning(2 * 1024), '')
-  assert.equal(budgetWarning(2047), 'warning: 剩余预算不足 2 KiB（2047 bytes），新增代码前先压缩产物')
+  assert.equal(productSizeWarning(0, 2 * 1024), '')
+  assert.equal(productSizeWarning(1, 2 * 1024), 'warning: 剩余预算不足 2 KiB（2047 bytes），新增代码前先压缩产物')
   assert.equal(
-    budgetWarning(1024, (value) => value.toLocaleString('en-US')),
+    productSizeWarning(1024, 2 * 1024, (value) => value.toLocaleString('en-US')),
     'warning: 剩余预算不足 2 KiB（1,024 bytes），新增代码前先压缩产物',
   )
 })

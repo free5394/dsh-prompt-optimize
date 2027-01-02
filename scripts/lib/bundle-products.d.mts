@@ -1,6 +1,6 @@
 export declare const PRODUCT_LIMIT: number
-export declare const PRODUCT_BUDGET_WARN_BYTES: number
-export declare function budgetWarning(left: number, format?: (value: number) => string): string
+export declare const PRODUCT_HEADROOM_WARNING_BYTES: number
+export declare function productSizeWarning(total: number, limit: number, format?: (value: number) => string): string
 export declare function serverBuildOptions(
   sourceDir: string,
   outfile: string,

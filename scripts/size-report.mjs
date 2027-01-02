@@ -10,9 +10,9 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 import {
-  budgetWarning,
   clientBuildOptions,
   PRODUCT_LIMIT,
+  productSizeWarning,
   serverBuildOptions,
   wrapClientBundle,
 } from './lib/bundle-products.mjs'
@@ -43,7 +43,7 @@ export function formatSizeReport({ files, modules, baselineModules, limit }) {
       left >= 0 ? `${number.format(left)} bytes left` : `over by ${number.format(-left)} bytes`
     })`,
   )
-  const warning = budgetWarning(left, (value) => number.format(value))
+  const warning = productSizeWarning(total, limit, (value) => number.format(value))
   if (warning) lines.push(warning)
 
   if (baselineModules) {
