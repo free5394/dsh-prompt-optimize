@@ -87,7 +87,10 @@ function readChangedFiles() {
 export const EVIDENCE_REFRESH_NEXT_STEP =
   '证据已刷新并通过 verify:evidence 检查：先把 docs/evidence/ 的变更单独提交（git add docs/evidence && git commit -m "chore(evidence): 刷新证据"），再运行 pnpm check 完成全量门禁。'
 
-/** 依次执行证据步骤：capture:* 失败重试一次，其余步骤失败即停；返回首个最终失败的退出码。 */
+/**
+ * 依次执行证据步骤：capture:* 失败重试一次，其余步骤失败即停；返回首个最终失败的退出码。
+ * 与 retryStart 按异常判定不同，这里按子进程退出码判定失败，因此保留独立循环。
+ */
 export async function runEvidenceSteps(steps, { runStep = (step) => runPnpmSteps([step]), onRetry } = {}) {
   for (const step of steps) {
     const attempts = step.startsWith('capture:') ? 2 : 1
