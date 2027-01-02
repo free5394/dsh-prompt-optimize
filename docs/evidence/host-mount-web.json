@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-02T11:37:10.745Z",
+  "generatedAt": "2027-01-02T14:06:18.013Z",
   "script": "scripts/verify-host.mjs",
   "command": "pnpm verify:host",
   "hostVersion": "0.3.0-rc.5",
   "nodeVersion": "v24.22.3",
-  "commit": "6ab0f609103ec27c08634e92fe82417e22e317e2e8d8cdd6cf9ff4f8aaf8b997",
-  "tree": "e0130549cc8a838af12ab41744d4bb48af82b73418fc532233f5ab4c4443a1d6",
+  "commit": "3302b5f8c7fdba584c7af1554be1de78c730750633e18884ae97b7ef4bc64489",
+  "tree": "f0bb831f80bc1068b082b1f18c55b73dc2157ba8e1ad3ebd96f988157359be78",
   "worktreeDirty": false,
   "runtime": "Web（独立临时 DSH_HOME + 打包产物）",
   "testedDesktop": false,
@@ -21,19 +21,22 @@
   "artifact": {
     "bytes": {
       "server": 196544,
-      "client": 311682
+      "client": 335895
     },
-    "totalBytes": 508226,
+    "totalBytes": 532439,
     "sha256": {
       "server": "e22444f6824c79ad6bf984e188b45a2aac642760c6291d051adc3b4f6820b48b",
-      "client": "53b1c96a36e7a031894dce7baaf6349e15c521b26c9dd2f8e9a53f1630cf321a"
+      "client": "87b76dd3f11dada6af144a6756e5fd4e714a8845ba27e0b274d44af25f4f2374"
     },
     "clientExternalImports": ["react"],
     "clientInject": [
       "@deepseek-ai/dsh-client-locale",
       "@deepseek-ai/dsh-client-ui-layout",
       "@deepseek-ai/dsh-client-ui-sidebar",
-      "@deepseek-ai/dsh-client-connection"
+      "@deepseek-ai/dsh-client-connection",
+      "@deepseek-ai/dsh-api-session-controller",
+      "@deepseek-ai/dsh-client-ui-conversation",
+      "@deepseek-ai/dsh-client-ui-workspace"
     ],
     "productionDependencies": 0
   },
@@ -57,7 +60,7 @@
     "errors": []
   },
   "server": {
-    "origin": "http://127.0.0.1:46623",
+    "origin": "http://127.0.0.1:32867",
     "slotEntryCrashed": 0,
     "incompatibleVersion": 0,
     "stderrLines": 0

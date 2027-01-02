@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-02T13:28:21.441Z",
+  "generatedAt": "2027-01-02T14:05:58.749Z",
   "script": "scripts/capture-quick-entry.mjs",
   "command": "pnpm run capture:quick-entry",
-  "commit": "50c37804d9d8e3a7bf5a69984b6f46c6743e855935ddc448a61dc515c4f95c2a",
-  "tree": "2553ed0717b7e1d14707955a1d52795f766c5d0fce01a477c37f91be5fc4b3d7",
+  "commit": "3302b5f8c7fdba584c7af1554be1de78c730750633e18884ae97b7ef4bc64489",
+  "tree": "f0bb831f80bc1068b082b1f18c55b73dc2157ba8e1ad3ebd96f988157359be78",
   "worktreeDirty": false,
   "hostVersion": "0.3.0-rc.5",
   "runtime": "Web（独立临时 DSH_HOME + 打包产物 + 本地 mock SSE 模型后端）",
@@ -125,7 +125,7 @@
     {
       "name": "初始进入对话页且存在侧栏会话项",
       "passed": true,
-      "detail": "session:session-6195142e-e16e-4e3a-8a19-242d5d3e764b"
+      "detail": "session:session-ac3768ed-5732-4f36-a640-07818410eb07"
     },
     {
       "name": "空草稿带入后输入框为空",
@@ -255,7 +255,7 @@
     {
       "name": "旧版本链自动留存到历史",
       "passed": true,
-      "detail": "默认通用优化 · 用户提示词\n01-02 21:28\n第二段草稿：用于触发工作台未入链草稿的防覆盖确认。\nv1\n未评估 · 来源 模型生成"
+      "detail": "默认通用优化 · 用户提示词\n01-02 22:05\n第二段草稿：用于触发工作台未入链草稿的防覆盖确认。\nv1\n未评估 · 来源 模型生成"
     },
     {
       "name": "第三段优化触发一次模型流请求",
@@ -315,7 +315,7 @@
     {
       "name": "覆盖回填后切回原会话",
       "passed": true,
-      "detail": "期望 \"session:session-6195142e-e16e-4e3a-8a19-242d5d3e764b\"，实际 \"session:session-6195142e-e16e-4e3a-8a19-242d5d3e764b\""
+      "detail": "期望 \"session:session-ac3768ed-5732-4f36-a640-07818410eb07\"，实际 \"session:session-ac3768ed-5732-4f36-a640-07818410eb07\""
     },
     {
       "name": "会话已切换冲突的覆盖分支回填成功",
