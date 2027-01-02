@@ -1,6 +1,6 @@
 /**
  * 统一刷新 docs/evidence 证据：构建产物 → AGPL 查重 → 真实宿主截图与证据。
- * 运行：pnpm evidence:refresh（需 DSH_PACKAGE_PATH）。代码改动须先提交，证据才能绑定干净代码树。
+ * 运行：pnpm evidence:refresh（`DSH_PACKAGE_PATH` 缺省时自动搜索全局安装）。代码改动须先提交，证据才能绑定干净代码树。
  */
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
