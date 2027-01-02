@@ -19,6 +19,9 @@ for (const name of ['GIT_DIR', 'GIT_WORK_TREE']) delete process.env[name]
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const outIndex = process.argv.indexOf('--out')
+if (outIndex > -1 && (!process.argv[outIndex + 1] || process.argv[outIndex + 1].startsWith('--'))) {
+  throw new Error('--out 需要文件路径或 -（标准输出）')
+}
 const outArg = outIndex > -1 ? process.argv[outIndex + 1] : 'docs/evidence/transport-web.json'
 // `--out -` 把完整证据 JSON 写到 stdout，供提交后再落盘重签。
 const stdoutMode = outArg === '-'
