@@ -26,24 +26,42 @@ export const selectValue = (selector, value) => `(() => {
 
 /** 打开侧栏工作台并等待挂载；默认关闭宿主首启弹窗。 */
 export async function openWorkbench(session, { dismissOverlays = true, settleMs = 1200 } = {}) {
-  await session.cdp.send('Page.navigate', { url: session.entry })
-  await waitForValue(
-    () => session.evaluate('document.readyState'),
-    (value) => value === 'complete' || value === 'interactive',
-    '页面可交互',
-  )
-  await waitForValue(
-    () => session.evaluate(sidebarEntryExpression()),
-    (value) => value.found,
-    '侧栏入口出现',
-  )
-  await session.evaluate(sidebarEntryExpression({ click: true }))
-  await waitForValue(() => session.evaluate(`Boolean(document.querySelector('.po-root'))`), Boolean, '工作台挂载')
-  if (!dismissOverlays) return
-  const evaluate = (expression) => session.evaluate(expression)
-  await dismissHostOverlays(evaluate)
-  await sleep(settleMs)
-  await dismissHostOverlays(evaluate)
+  const attempts = 3
+  let lastError
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      await session.cdp.send('Page.navigate', { url: session.entry })
+      await waitForValue(
+        () => session.evaluate('document.readyState'),
+        (value) => value === 'complete' || value === 'interactive',
+        '页面可交互',
+        15000,
+      )
+      await waitForValue(
+        () => session.evaluate(sidebarEntryExpression()),
+        (value) => value.found,
+        '侧栏入口出现',
+        20000,
+      )
+      await session.evaluate(sidebarEntryExpression({ click: true }))
+      await waitForValue(
+        () => session.evaluate(`Boolean(document.querySelector('.po-root'))`),
+        Boolean,
+        '工作台挂载',
+        15000,
+      )
+      if (!dismissOverlays) return
+      const evaluate = (expression) => session.evaluate(expression)
+      await dismissHostOverlays(evaluate)
+      await sleep(settleMs)
+      await dismissHostOverlays(evaluate)
+      return
+    } catch (error) {
+      lastError = error
+      if (attempt < attempts) await sleep(1000)
+    }
+  }
+  throw lastError
 }
 
 /**
