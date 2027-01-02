@@ -167,10 +167,8 @@ export async function checkEvidence(repository: string, { useGit = true } = {}):
           }
           if (changed.length > 0) {
             const sorted = changed.toSorted()
-            const preview = sorted.slice(0, 5).join('、')
-            const more = sorted.length > 5 ? ` 等 ${sorted.length} 个文件` : ''
             errors.push(
-              `${relative}: 产品路径与当前 HEAD 不一致（${preview}${more}）；请先提交代码，再运行 pnpm evidence:refresh 刷新证据`,
+              `${relative}: 产品路径与当前 HEAD 不一致（${sorted.join('、')}）；请先提交代码，再运行 pnpm evidence:refresh 刷新证据`,
             )
           }
         }
