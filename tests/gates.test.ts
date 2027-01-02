@@ -116,6 +116,57 @@ test('locale 门禁在缺键、失效详情路径时失败，删除真实键后�
   }
 })
 
+test('locale 门禁拒绝运行时词典与展示元数据里的重复键', async () => {
+  const runtime: LocaleRuntime = { en: { used: 'Used' }, zh: { used: '已用' } }
+  const fixture = await createLocaleFixture(runtime)
+  try {
+    await writeFile(
+      path.join(fixture, 'src/client/messages.json'),
+      `{
+  "en": {
+    "used": "First",
+    "used": "Second"
+  },
+  "zh": {
+    "used": "甲",
+    "\\u0075sed": "乙"
+  }
+}
+`,
+    )
+    const runtimeErrors = (await checkLocaleKeys(fixture)).errors
+    assert.ok(
+      runtimeErrors.includes('runtime: src/client/messages.json 存在重复键 en.used（第 4 行，首次第 3 行）'),
+      runtimeErrors.join('\n'),
+    )
+    assert.ok(
+      runtimeErrors.includes('runtime: src/client/messages.json 存在重复键 zh.used（第 8 行，首次第 7 行）'),
+      runtimeErrors.join('\n'),
+    )
+
+    await writeLocaleRuntime(fixture, runtime)
+    await writeFile(
+      path.join(fixture, 'locale/en.json'),
+      `{
+  "meta": {
+    "title": "en",
+    "title": "duplicate",
+    "description": "text",
+    "detail": "docs/en.md"
+  }
+}
+`,
+    )
+    const metadataErrors = (await checkLocaleKeys(fixture)).errors
+    assert.ok(
+      metadataErrors.includes('metadata: locale/en.json 存在重复键 meta.title（第 4 行，首次第 3 行）'),
+      metadataErrors.join('\n'),
+    )
+  } finally {
+    await rm(fixture, { recursive: true, force: true })
+  }
+})
+
 test('browserPath 找不到浏览器时列出实际探测过的路径列表', () => {
   assert.throws(
     () =>
