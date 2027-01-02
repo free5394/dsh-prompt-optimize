@@ -16,6 +16,28 @@ export const redact = (value) =>
 
 export const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
 
+/** 拼接并脱敏宿主日志尾部；用于启动超时与失败诊断，避免把令牌或长日志整段输出。 */
+export function serverLogTail(stderr = '', stdout = '', maxChars = 1200) {
+  const text = `${stderr ?? ''}\n${stdout ?? ''}`.trim()
+  return text ? redact(text).slice(-maxChars) : ''
+}
+
+/** 执行可能瞬时失败的启动操作；失败时调用 onRetry 清理现场并重试，最终失败保留尝试次数。 */
+export async function retryStart(operation, { attempts = 2, label = '启动', onRetry } = {}) {
+  const total = Math.max(1, Math.floor(attempts))
+  let lastError
+  for (let attempt = 1; attempt <= total; attempt += 1) {
+    try {
+      return await operation(attempt)
+    } catch (error) {
+      lastError = error
+      if (attempt < total) await onRetry?.({ attempt, total, error })
+    }
+  }
+  const base = lastError instanceof Error ? lastError.message : String(lastError)
+  throw new Error(`${label}失败（已尝试 ${total} 次）：${redact(base)}`, { cause: lastError })
+}
+
 function readCommandText(command, args, env) {
   try {
     const result = spawnSync(command, args, {
@@ -280,8 +302,30 @@ export class Cdp {
   }
 }
 
-/** 启动无头 Chromium 并建立 CDP 连接；供 startIsolatedHost 与 manual-host 冒烟共用。 */
-export async function launchHeadlessChromium({ executable, profileDir, windowSize = '1280,900', extraArgs = [] } = {}) {
+/**
+ * 启动无头 Chromium 并建立 CDP 连接；供 startIsolatedHost 与 manual-host 冒烟共用。
+ * 调试端口偶发启动超时时换一个独立 profile 目录重试一次，仍失败则保留原始浏览器输出。
+ */
+export async function launchHeadlessChromium(options = {}) {
+  const { profileDir } = options
+  return retryStart(
+    async (attempt) => {
+      const attemptProfile = attempt === 1 ? profileDir : `${profileDir}-attempt-${attempt}`
+      await mkdir(attemptProfile, { recursive: true })
+      return launchHeadlessChromiumOnce({ ...options, profileDir: attemptProfile })
+    },
+    {
+      attempts: 2,
+      label: '浏览器启动',
+      onRetry: ({ attempt, error }) => {
+        const base = error instanceof Error ? error.message : String(error)
+        console.error(`[host] 浏览器启动失败（第 ${attempt} 次），重试：${redact(base)}`)
+      },
+    },
+  )
+}
+
+async function launchHeadlessChromiumOnce({ executable, profileDir, windowSize = '1280,900', extraArgs = [] } = {}) {
   const browser = spawn(
     executable,
     [
@@ -340,6 +384,7 @@ export async function launchHeadlessChromium({ executable, profileDir, windowSiz
     return { browser, cdp }
   } catch (error) {
     browser.kill('SIGKILL')
+    await stop(browser)
     const tail = browserStderr.trim().split('\n').slice(-6).join(' | ')
     throw new Error(
       `${error instanceof Error ? error.message : String(error)}${tail ? `（浏览器输出：${redact(tail)}）` : ''}`,
@@ -440,24 +485,50 @@ export async function startIsolatedHost({
     }
     const profilePackage = JSON.parse(await readFile(join(profileDir, 'package.json'), 'utf8'))
 
-    server = spawn(process.execPath, [binPath, '--profile', profile, '--port', '0', '--no-open'], {
-      cwd: repository,
-      env,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true,
-    })
-    server.stdout.on('data', (chunk) => (serverStdout = (serverStdout + chunk).slice(-30000)))
-    server.stderr.on('data', (chunk) => (serverStderr = (serverStderr + chunk).slice(-30000)))
-    let entry
-    const deadline = Date.now() + 45000
-    while (!entry && Date.now() < deadline) {
-      if (server.exitCode !== null) {
-        throw new Error(`临时宿主提前退出：${redact(serverStderr || serverStdout).slice(-500)}`)
+    const launchServer = async () => {
+      const child = spawn(process.execPath, [binPath, '--profile', profile, '--port', '0', '--no-open'], {
+        cwd: repository,
+        env,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+      })
+      server = child
+      serverStdout = ''
+      serverStderr = ''
+      child.stdout.on('data', (chunk) => {
+        if (server === child) serverStdout = (serverStdout + chunk).slice(-30000)
+      })
+      child.stderr.on('data', (chunk) => {
+        if (server === child) serverStderr = (serverStderr + chunk).slice(-30000)
+      })
+      let entry
+      const deadline = Date.now() + 45000
+      while (!entry && Date.now() < deadline) {
+        if (child.exitCode !== null) {
+          throw new Error(`临时宿主提前退出：${redact(serverStderr || serverStdout).slice(-500)}`)
+        }
+        entry = serverStdout.match(/dsh web: (http:\/\/127\.0\.0\.1:\d+\/\?token=\S+)/)?.[1]
+        if (!entry) await sleep(150)
       }
-      entry = serverStdout.match(/dsh web: (http:\/\/127\.0\.0\.1:\d+\/\?token=\S+)/)?.[1]
-      if (!entry) await sleep(150)
+      if (!entry) {
+        const tail = serverLogTail(serverStderr, serverStdout)
+        throw new Error(`等待临时宿主入口 URL 超时${tail ? `；宿主日志尾部：${tail}` : ''}`)
+      }
+      return entry
     }
-    if (!entry) throw new Error('等待临时宿主入口 URL 超时')
+    const entry = await retryStart(launchServer, {
+      attempts: 2,
+      label: '临时宿主启动',
+      onRetry: async ({ attempt, error }) => {
+        const base = error instanceof Error ? error.message : String(error)
+        const tail = serverLogTail(serverStderr, serverStdout, 400)
+        console.error(
+          `[host] 临时宿主启动失败（第 ${attempt} 次），重试：${redact(base)}${tail ? `\n宿主日志尾部：\n${tail}` : ''}`,
+        )
+        await stop(server)
+        server = undefined
+      },
+    })
     const origin = new URL(entry).origin
 
     const executable = browserPath()
@@ -556,7 +627,7 @@ export async function withIsolatedHost(options, callback) {
   } catch (error) {
     const base = error instanceof Error ? error.message : String(error)
     const logs = session?.getServerLogs?.()
-    const tail = redact(`${logs?.stderr ?? ''}\n${logs?.stdout ?? ''}`.trim()).slice(-1200)
+    const tail = serverLogTail(logs?.stderr, logs?.stdout)
     failure = new Error(tail ? `${base}\n宿主日志尾部：\n${tail}` : base, { cause: error })
   } finally {
     if (session) {

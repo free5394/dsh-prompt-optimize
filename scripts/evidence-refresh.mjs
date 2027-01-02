@@ -87,7 +87,22 @@ function readChangedFiles() {
 export const EVIDENCE_REFRESH_NEXT_STEP =
   '证据已刷新并通过 verify:evidence 检查：先把 docs/evidence/ 的变更单独提交（git add docs/evidence && git commit -m "chore(evidence): 刷新证据"），再运行 pnpm check 完成全量门禁。'
 
-function runRefresh() {
+/** 依次执行证据步骤：capture:* 失败重试一次，其余步骤失败即停；返回首个最终失败的退出码。 */
+export async function runEvidenceSteps(steps, { runStep = (step) => runPnpmSteps([step]), onRetry } = {}) {
+  for (const step of steps) {
+    const attempts = step.startsWith('capture:') ? 2 : 1
+    let status = 1
+    for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      status = await runStep(step, attempt)
+      if (status === 0) break
+      if (attempt < attempts) await onRetry?.({ step, attempt, attempts, status })
+    }
+    if (status !== 0) return status
+  }
+  return 0
+}
+
+async function runRefresh() {
   const argv = process.argv.slice(2)
   if (argv.includes('--list')) {
     console.log(`证据套件: ${Object.keys(EVIDENCE_SUITES).join('、')}`)
@@ -115,7 +130,15 @@ function runRefresh() {
     process.exitCode = 1
     return
   }
-  const status = runPnpmSteps(steps, { onStep: (step) => console.log(`[evidence] pnpm run ${step}`) })
+  const status = await runEvidenceSteps(steps, {
+    runStep: (step) => {
+      console.log(`[evidence] pnpm run ${step}`)
+      return runPnpmSteps([step])
+    },
+    onRetry: ({ step, attempt, attempts }) => {
+      console.error(`[evidence] ${step} 失败（第 ${attempt}/${attempts} 次），重试一次`)
+    },
+  })
   if (status !== 0) {
     process.exitCode = status
     return
@@ -123,4 +146,9 @@ function runRefresh() {
   console.log(`[evidence] ${EVIDENCE_REFRESH_NEXT_STEP}`)
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) runRefresh()
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  runRefresh().catch((error) => {
+    console.error(`[evidence] ${error instanceof Error ? error.message : String(error)}`)
+    process.exitCode = 1
+  })
+}
