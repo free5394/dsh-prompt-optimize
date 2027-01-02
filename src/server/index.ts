@@ -12,6 +12,11 @@ import {
   RPC_ENDPOINT_HISTORY_LIST,
   RPC_ENDPOINT_HISTORY_SAVE,
   RPC_ENDPOINT_EVALUATE,
+  RPC_ENDPOINT_TEMPLATES_SAVE,
+  RPC_ENDPOINT_TEMPLATES_DELETE,
+  RPC_ENDPOINT_TEMPLATES_CLONE,
+  RPC_ENDPOINT_TEMPLATES_IMPORT,
+  RPC_ENDPOINT_TEMPLATES_EXPORT,
   STREAM_ROUTE_PATH,
   COMPARE_STREAM_ROUTE_PATH,
   ERROR_CODES,
@@ -29,6 +34,7 @@ import {
 import { HistoryError, HistoryService, type HostStorageDomainService } from './history.ts'
 import { createCompareStreamHandler, createStreamHandler } from './routes.ts'
 import { evaluatePrompt, PartialCompareCache } from './evaluation.ts'
+import { TemplateLibrary } from './template-library.ts'
 
 export type PromptOptimizeConfig = {
   defaultMode: Volatile<PluginConfig['defaultMode']>
@@ -147,6 +153,7 @@ export function apply(ctx: HostPluginContext, config: PromptOptimizeConfig): voi
     isPersistEnabled: () => getConfig().persistHistory,
     logger: ctx.logger,
   })
+  const templates = new TemplateLibrary(history)
   const partialCache = new PartialCompareCache()
   let lastPersistHistory = getConfig().persistHistory
   const effect = (callback: () => (() => void) | void, label: string): void => {
@@ -168,7 +175,7 @@ export function apply(ctx: HostPluginContext, config: PromptOptimizeConfig): voi
         path: STREAM_ROUTE_PATH,
         methods: ['POST'],
         requestBody: 'streaming',
-        fetch: createStreamHandler(deps, getConfig),
+        fetch: createStreamHandler(deps, getConfig, templates),
       }),
     'prompt-studio: stream route',
   )
@@ -200,7 +207,8 @@ export function apply(ctx: HostPluginContext, config: PromptOptimizeConfig): voi
         if (endpoint === RPC_ENDPOINT_CATALOG) {
           try {
             signal.throwIfAborted()
-            return { ok: true, value: await buildCatalog(deps, getConfig()) }
+            const catalog = await buildCatalog(deps, getConfig())
+            return { ok: true, value: { ...catalog, templates: await templates.list() } }
           } catch (error) {
             deps.logger?.warn?.('prompt-studio: catalog failed', error)
             return {
@@ -292,6 +300,46 @@ export function apply(ctx: HostPluginContext, config: PromptOptimizeConfig): voi
             }
           }
         }
+        if (endpoint === RPC_ENDPOINT_TEMPLATES_SAVE) {
+          try {
+            signal.throwIfAborted()
+            return { ok: true, value: await templates.save(payload) }
+          } catch (error) {
+            return templateErrorResult(error, deps.logger?.warn)
+          }
+        }
+        if (endpoint === RPC_ENDPOINT_TEMPLATES_DELETE) {
+          try {
+            signal.throwIfAborted()
+            return { ok: true, value: await templates.remove(payload) }
+          } catch (error) {
+            return templateErrorResult(error, deps.logger?.warn)
+          }
+        }
+        if (endpoint === RPC_ENDPOINT_TEMPLATES_CLONE) {
+          try {
+            signal.throwIfAborted()
+            return { ok: true, value: await templates.clone(payload) }
+          } catch (error) {
+            return templateErrorResult(error, deps.logger?.warn)
+          }
+        }
+        if (endpoint === RPC_ENDPOINT_TEMPLATES_IMPORT) {
+          try {
+            signal.throwIfAborted()
+            return { ok: true, value: await templates.importJson(payload) }
+          } catch (error) {
+            return templateErrorResult(error, deps.logger?.warn)
+          }
+        }
+        if (endpoint === RPC_ENDPOINT_TEMPLATES_EXPORT) {
+          try {
+            signal.throwIfAborted()
+            return { ok: true, value: await templates.exportJson(payload) }
+          } catch (error) {
+            return templateErrorResult(error, deps.logger?.warn)
+          }
+        }
         if (endpoint === RPC_ENDPOINT_EVALUATE) {
           try {
             signal.throwIfAborted()
@@ -340,6 +388,18 @@ export function apply(ctx: HostPluginContext, config: PromptOptimizeConfig): voi
       }),
     'prompt-studio: rpc catalog',
   )
+}
+
+function templateErrorResult(error: unknown, warn: GatewayLogger['warn']): HostRpcResult {
+  if (error instanceof PromptError) {
+    return { ok: false, error: { code: error.code, message: error.code, details: {} } }
+  }
+  if (error instanceof HistoryError) return historyErrorResult(error, warn)
+  warn?.('prompt-studio: template operation failed', error)
+  return {
+    ok: false,
+    error: { code: ERROR_CODES.templateInvalid, message: ERROR_CODES.templateInvalid, details: {} },
+  }
 }
 
 function isRecordPayload(payload: unknown): payload is Record<string, unknown> {

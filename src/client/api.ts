@@ -10,6 +10,11 @@ import {
   RPC_ENDPOINT_HISTORY_DELETE,
   RPC_ENDPOINT_HISTORY_LIST,
   RPC_ENDPOINT_HISTORY_SAVE,
+  RPC_ENDPOINT_TEMPLATES_SAVE,
+  RPC_ENDPOINT_TEMPLATES_DELETE,
+  RPC_ENDPOINT_TEMPLATES_CLONE,
+  RPC_ENDPOINT_TEMPLATES_IMPORT,
+  RPC_ENDPOINT_TEMPLATES_EXPORT,
   STREAM_CLIENT_URL,
   COMPARE_STREAM_CLIENT_URL,
   type CatalogModel,
@@ -35,6 +40,12 @@ import {
 } from '../shared/history.ts'
 import type { EvaluatePromptPayload, EvaluatePromptResult } from '../shared/evaluation.ts'
 import { resolveDefaultTemplateId } from '../shared/template-meta.ts'
+import {
+  parseCustomTemplateList,
+  parseCustomTemplateRecord,
+  type CustomTemplate,
+  type CustomTemplateInput,
+} from '../shared/custom-templates.ts'
 import type { WorkbenchState } from '../core/state/workbench.ts'
 import type { VersionChain } from '../core/state/versions.ts'
 import type { Translate } from './locales.ts'
@@ -161,7 +172,8 @@ export function parseCatalog(value: unknown): CatalogResponse | null {
   const defaultSelection = parseSelection(value.defaultSelection)
   const persistHistory =
     typeof value.persistHistory === 'boolean' ? value.persistHistory : CONFIG_DEFAULTS.persistHistory
-  return { defaultSelection, models, maxInputChars, defaultMode, defaultTemplateId, persistHistory }
+  const templates = parseCustomTemplateList(value.templates)
+  return { defaultSelection, models, maxInputChars, defaultMode, defaultTemplateId, persistHistory, templates }
 }
 
 function rpcErrorCode(result: { error?: { code?: string; message?: string } }, fallback: string): string {
@@ -290,6 +302,88 @@ export async function updateConfig(
     maxInputChars: resolveMaxInputChars(config.maxInputChars),
     persistHistory: typeof config.persistHistory === 'boolean' ? config.persistHistory : CONFIG_DEFAULTS.persistHistory,
   }
+}
+
+/** 解析模板写操作的统一返回体；坏载荷直接拒绝，避免界面渲染未校验的模板。 */
+function parseTemplateMutation(result: { value?: unknown }): { template: CustomTemplate; templates: CustomTemplate[] } {
+  if (!isRecord(result.value)) throw new ClientApiError('invalidPayload')
+  let template: CustomTemplate
+  try {
+    template = parseCustomTemplateRecord(result.value.template)
+  } catch {
+    throw new ClientApiError('invalidPayload')
+  }
+  const templates = parseCustomTemplateList(result.value.templates)
+  return { template, templates }
+}
+
+function parseTemplatesOnly(result: { value?: unknown }): CustomTemplate[] {
+  if (!isRecord(result.value)) throw new ClientApiError('invalidPayload')
+  return parseCustomTemplateList(result.value.templates)
+}
+
+/** 新建或更新一条自定义模板；服务端执行白名单与语义校验后持久化。 */
+export async function saveCustomTemplate(
+  connection: RpcConnection | undefined,
+  template: CustomTemplateInput,
+): Promise<{ template: CustomTemplate; templates: CustomTemplate[] }> {
+  const call = connection?.rpc?.call
+  if (!call) throw new ClientApiError('connectionUnavailable')
+  const result = await call(RPC_CHANNEL, RPC_ENDPOINT_TEMPLATES_SAVE, { template })
+  if (!result.ok) throw new ClientApiError('rpcError', rpcErrorCode(result, 'prompt-studio/template-failed'))
+  return parseTemplateMutation(result)
+}
+
+/** 删除一条自定义模板；内置模板由服务端拒绝。 */
+export async function deleteCustomTemplate(
+  connection: RpcConnection | undefined,
+  id: string,
+): Promise<CustomTemplate[]> {
+  const call = connection?.rpc?.call
+  if (!call) throw new ClientApiError('connectionUnavailable')
+  const result = await call(RPC_CHANNEL, RPC_ENDPOINT_TEMPLATES_DELETE, { id })
+  if (!result.ok) throw new ClientApiError('rpcError', rpcErrorCode(result, 'prompt-studio/template-failed'))
+  return parseTemplatesOnly(result)
+}
+
+/** 复制内置或自定义模板为新的自定义模板。 */
+export async function cloneCustomTemplate(
+  connection: RpcConnection | undefined,
+  id: string,
+  language: 'zh' | 'en',
+): Promise<{ template: CustomTemplate; templates: CustomTemplate[] }> {
+  const call = connection?.rpc?.call
+  if (!call) throw new ClientApiError('connectionUnavailable')
+  const result = await call(RPC_CHANNEL, RPC_ENDPOINT_TEMPLATES_CLONE, { id, language })
+  if (!result.ok) throw new ClientApiError('rpcError', rpcErrorCode(result, 'prompt-studio/template-failed'))
+  return parseTemplateMutation(result)
+}
+
+/** 导入单条标准模板 JSON；含内置 ID 拒绝，自定义 ID 冲突自动派生新 ID。 */
+export async function importCustomTemplate(
+  connection: RpcConnection | undefined,
+  json: string,
+  language: 'zh' | 'en',
+): Promise<{ template: CustomTemplate; templates: CustomTemplate[] }> {
+  const call = connection?.rpc?.call
+  if (!call) throw new ClientApiError('connectionUnavailable')
+  const result = await call(RPC_CHANNEL, RPC_ENDPOINT_TEMPLATES_IMPORT, { json, language })
+  if (!result.ok) throw new ClientApiError('rpcError', rpcErrorCode(result, 'prompt-studio/template-failed'))
+  return parseTemplateMutation(result)
+}
+
+/** 导出单条自定义模板为标准 JSON 文本。 */
+export async function exportCustomTemplate(
+  connection: RpcConnection | undefined,
+  id: string,
+  language: 'zh' | 'en' = 'zh',
+): Promise<string> {
+  const call = connection?.rpc?.call
+  if (!call) throw new ClientApiError('connectionUnavailable')
+  const result = await call(RPC_CHANNEL, RPC_ENDPOINT_TEMPLATES_EXPORT, { id, language })
+  if (!result.ok) throw new ClientApiError('rpcError', rpcErrorCode(result, 'prompt-studio/template-failed'))
+  if (!isRecord(result.value) || typeof result.value.json !== 'string') throw new ClientApiError('invalidPayload')
+  return result.value.json
 }
 
 /** 通过宿主连接层读取模型目录；失败时抛出脱敏结构化错误，由界面按语言格式化。 */

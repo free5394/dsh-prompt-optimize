@@ -1,5 +1,5 @@
 import type { TemplateDefinition } from '../core/template/render.ts'
-import type { TemplateId } from '../shared/contract.ts'
+import type { TemplateId, TemplatePurpose } from '../shared/contract.ts'
 import { TEMPLATE_META, type LocalizedText } from '../shared/template-meta.ts'
 
 /** 内置原创模板正文（四条优化模板 + 一条定向迭代模板 + 一条评估驱动重写模板）；元数据统一来自 TEMPLATE_META，避免双处手工维护。 */
@@ -182,15 +182,17 @@ Rewrite rules:
   },
 }
 
-export const TEMPLATES: readonly TemplateDefinition[] = TEMPLATE_META.map((meta) => ({
-  id: meta.id,
-  mode: meta.mode,
-  purpose: meta.purpose,
-  name: meta.name,
-  description: meta.description,
-  variables: meta.variables.map((variable) => ({ name: variable.name, defaultValue: variable.defaultValue })),
-  body: TEMPLATE_BODIES[meta.id],
-}))
+export const TEMPLATES: readonly TemplateDefinition[] = TEMPLATE_META.filter((meta) => meta.purpose !== 'evaluate').map(
+  (meta) => ({
+    id: meta.id,
+    mode: meta.mode,
+    purpose: meta.purpose as TemplatePurpose,
+    name: meta.name,
+    description: meta.description,
+    variables: meta.variables.map((variable) => ({ name: variable.name, defaultValue: variable.defaultValue })),
+    body: TEMPLATE_BODIES[meta.id as keyof typeof TEMPLATE_BODIES],
+  }),
+)
 
 export function findTemplate(id: string): TemplateDefinition | undefined {
   return TEMPLATES.find((template) => template.id === id)

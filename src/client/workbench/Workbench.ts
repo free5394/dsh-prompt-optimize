@@ -46,6 +46,8 @@ const ERROR_MESSAGE_KEYS: Record<PromptErrorCode, MessageKey> = {
   INPUT_EMPTY: 'errorEmpty',
   INPUT_TOO_LONG: 'errorTooLong',
   TEMPLATE_NOT_FOUND: 'errorTemplate',
+  TEMPLATE_INVALID: 'errorTemplateInvalid',
+  TEMPLATE_BUILTIN_READONLY: 'errorTemplateBuiltin',
   VARIABLE_INVALID: 'errorVariable',
   ITERATION_FEEDBACK_INVALID: 'errorIterationFeedback',
   MODEL_UNAVAILABLE: 'errorModel',

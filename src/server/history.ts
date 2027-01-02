@@ -204,6 +204,71 @@ export class HistoryService {
     })
   }
 
+  /**
+   * 列出全部自定义模板；模板不属于隐私历史，统一持久化到 storageDomain 的 templates 表。
+   * 存储不可用或记录损坏时降级为空列表/跳过该条，避免目录加载被单条坏记录阻断。
+   */
+  async listTemplates(): Promise<TemplateRecord[]> {
+    try {
+      return await this.run(async () => {
+        const tables = await this.ensureOpen()
+        const templates: TemplateRecord[] = []
+        for (const [key, raw] of this.entries(tables.templates)) {
+          const parsed = templateRecordSchema.safeParse(raw)
+          if (!parsed.success) {
+            this.warn(`跳过损坏的模板记录（${key}）：${parsed.error.message}`)
+            continue
+          }
+          if (parsed.data.id !== key) {
+            this.warn(`跳过键与记录不一致的模板记录（${key}）。`)
+            continue
+          }
+          templates.push(parsed.data)
+        }
+        return templates
+      })
+    } catch (error) {
+      this.warn('读取自定义模板失败，已按空模板库处理。', error)
+      return []
+    }
+  }
+
+  /** 读取单条自定义模板；缺失、损坏或存储不可用返回 null。 */
+  async getTemplate(id: string): Promise<TemplateRecord | null> {
+    try {
+      return await this.run(async () => {
+        const tables = await this.ensureOpen()
+        const raw: unknown = tables.templates.get(id)
+        if (raw === undefined) return null
+        const parsed = templateRecordSchema.safeParse(raw)
+        if (!parsed.success || parsed.data.id !== id) return null
+        return parsed.data
+      })
+    } catch (error) {
+      this.warn('读取自定义模板失败。', error)
+      return null
+    }
+  }
+
+  /** 保存（新建或覆盖）单条自定义模板；持久化到 storageDomain。 */
+  async saveTemplate(template: TemplateRecord): Promise<TemplateRecord> {
+    return this.run(async () => {
+      const tables = await this.ensureOpen()
+      await tables.templates.put(template.id, template)
+      return template
+    })
+  }
+
+  /** 删除单条自定义模板；返回是否确实删除了已有记录。 */
+  async deleteTemplate(id: string): Promise<boolean> {
+    return this.run(async () => {
+      const tables = await this.ensureOpen()
+      const existed = tables.templates.get(id) !== undefined
+      if (existed) await tables.templates.delete(id)
+      return existed
+    })
+  }
+
   /** 删除单条版本链及其关联评估；隐私模式仅删内存，持久模式仅操作持久化域。 */
   async deleteChain(id: unknown): Promise<boolean> {
     if (typeof id !== 'string' || !isValidHistoryKey(id)) {
