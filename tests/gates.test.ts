@@ -9,11 +9,12 @@ import { fileURLToPath } from 'node:url'
 import { checkHostDeps } from '../scripts/lib/host-deps.mjs'
 import { checkLocaleKeys } from '../scripts/check-locale-keys.mjs'
 import { browserPath } from '../scripts/lib/chromium.mjs'
-import { redact, requireDshPackagePath } from '../scripts/lib/host-session.mjs'
+import { redact, requireDshPackagePath, retryStart, serverLogTail } from '../scripts/lib/host-session.mjs'
 import { CI_FAST_STEPS, CI_STEPS, ciEnvironment } from '../scripts/ci.mjs'
 import {
   EVIDENCE_REFRESH_NEXT_STEP,
   EVIDENCE_REFRESH_STEPS,
+  runEvidenceSteps,
   selectEvidenceSteps,
   selectSuitesForChanges,
 } from '../scripts/evidence-refresh.mjs'
@@ -111,6 +112,57 @@ test('locale 门禁在缺键、失效详情路径时失败，删除真实键后�
     await writeFile(path.join(fixture, 'src/client/index.ts'), 't("used")')
     await rm(path.join(fixture, 'docs/zh.md'))
     assert.ok((await checkLocaleKeys(fixture)).errors.some((error: string) => error.includes('docs/zh.md')))
+  } finally {
+    await rm(fixture, { recursive: true, force: true })
+  }
+})
+
+test('locale 门禁拒绝运行时词典与展示元数据里的重复键', async () => {
+  const runtime: LocaleRuntime = { en: { used: 'Used' }, zh: { used: '已用' } }
+  const fixture = await createLocaleFixture(runtime)
+  try {
+    await writeFile(
+      path.join(fixture, 'src/client/messages.json'),
+      `{
+  "en": {
+    "used": "First",
+    "used": "Second"
+  },
+  "zh": {
+    "used": "甲",
+    "\\u0075sed": "乙"
+  }
+}
+`,
+    )
+    const runtimeErrors = (await checkLocaleKeys(fixture)).errors
+    assert.ok(
+      runtimeErrors.includes('runtime: src/client/messages.json 存在重复键 en.used（第 4 行，首次第 3 行）'),
+      runtimeErrors.join('\n'),
+    )
+    assert.ok(
+      runtimeErrors.includes('runtime: src/client/messages.json 存在重复键 zh.used（第 8 行，首次第 7 行）'),
+      runtimeErrors.join('\n'),
+    )
+
+    await writeLocaleRuntime(fixture, runtime)
+    await writeFile(
+      path.join(fixture, 'locale/en.json'),
+      `{
+  "meta": {
+    "title": "en",
+    "title": "duplicate",
+    "description": "text",
+    "detail": "docs/en.md"
+  }
+}
+`,
+    )
+    const metadataErrors = (await checkLocaleKeys(fixture)).errors
+    assert.ok(
+      metadataErrors.includes('metadata: locale/en.json 存在重复键 meta.title（第 4 行，首次第 3 行）'),
+      metadataErrors.join('\n'),
+    )
   } finally {
     await rm(fixture, { recursive: true, force: true })
   }
@@ -266,6 +318,8 @@ test('快速门禁只跑格式化、静态检查、类型检查与不含证据�
   assert.equal(manifest.scripts['capture:eval'], 'node scripts/capture-eval.mjs')
   assert.equal(manifest.scripts['capture:patch-rewrite'], 'node scripts/capture-patch-rewrite.mjs')
   assert.equal(manifest.scripts['evidence:refresh'], 'node scripts/evidence-refresh.mjs')
+  assert.equal(manifest.scripts['verify:templates'], 'node scripts/verify-templates.mjs')
+  assert.ok(existsSync(path.join(root, 'scripts/verify-templates.mjs')))
 })
 
 test('evidence:refresh 按顺序刷新全部证据并提示下一步', () => {
@@ -310,6 +364,103 @@ test('evidence:refresh 支持按变更文件选择套件', () => {
     'capture:eval',
     'verify:evidence',
   ])
+})
+
+test('启动重试在失败后重试一次并保留尝试次数与脱敏原因', async () => {
+  const calls: number[] = []
+  const retries: Array<[number, number, string]> = []
+  const value = await retryStart(
+    async (attempt: number) => {
+      calls.push(attempt)
+      if (attempt === 1) throw new Error('瞬时失败')
+      return 'ok'
+    },
+    {
+      attempts: 2,
+      label: '浏览器启动',
+      onRetry: ({ attempt, total, error }: { attempt: number; total: number; error: unknown }) => {
+        retries.push([attempt, total, error instanceof Error ? error.message : String(error)])
+      },
+    },
+  )
+  assert.equal(value, 'ok')
+  assert.deepEqual(calls, [1, 2])
+  assert.deepEqual(retries, [[1, 2, '瞬时失败']])
+
+  const failedCalls: number[] = []
+  await assert.rejects(
+    () =>
+      retryStart(
+        async (attempt: number) => {
+          failedCalls.push(attempt)
+          throw new Error('等待浏览器调试端口超时 ?token=abc123')
+        },
+        {
+          attempts: 2,
+          label: '浏览器启动',
+          onRetry: async () => {
+            await Promise.resolve()
+          },
+        },
+      ),
+    (error: unknown) => {
+      assert.ok(error instanceof Error)
+      assert.match(error.message, /浏览器启动失败（已尝试 2 次）：等待浏览器调试端口超时/)
+      assert.match(error.message, /token=\[redacted\]/)
+      assert.doesNotMatch(error.message, /abc123/)
+      return true
+    },
+  )
+  assert.deepEqual(failedCalls, [1, 2])
+})
+
+test('宿主日志尾部按上限截取并脱敏令牌', () => {
+  const tail = serverLogTail('启动失败 ?token=abc123', 'stdout 行', 120)
+  assert.match(tail, /启动失败/)
+  assert.match(tail, /token=\[redacted\]/)
+  assert.doesNotMatch(tail, /abc123/)
+  assert.equal(serverLogTail('a'.repeat(500), '', 40).length, 40)
+  assert.equal(serverLogTail('', '  '), '')
+})
+
+test('证据刷新对 capture 步骤失败重试一次，其他步骤不重试', async () => {
+  const runs: string[] = []
+  const retries: Array<[string, number, number]> = []
+  const status = await runEvidenceSteps(['build', 'capture:host', 'capture:eval', 'verify:evidence'], {
+    runStep: async (step: string, attempt: number) => {
+      runs.push(`${step}#${attempt}`)
+      return step === 'capture:host' && attempt === 1 ? 1 : 0
+    },
+    onRetry: ({ step, attempt, attempts }: { step: string; attempt: number; attempts: number }) => {
+      retries.push([step, attempt, attempts])
+    },
+  })
+  assert.equal(status, 0)
+  assert.deepEqual(runs, ['build#1', 'capture:host#1', 'capture:host#2', 'capture:eval#1', 'verify:evidence#1'])
+  assert.deepEqual(retries, [['capture:host', 1, 2]])
+})
+
+test('证据刷新在重试仍失败或非 capture 步骤失败时停止并返回非零退出码', async () => {
+  const runs: string[] = []
+  const status = await runEvidenceSteps(['build', 'capture:eval', 'verify:evidence'], {
+    runStep: async (step: string, attempt: number) => {
+      runs.push(`${step}#${attempt}`)
+      return step === 'capture:eval' ? 2 : 0
+    },
+  })
+  assert.equal(status, 2)
+  assert.deepEqual(runs, ['build#1', 'capture:eval#1', 'capture:eval#2'])
+
+  const buildRuns: string[] = []
+  const buildStatus = await runEvidenceSteps(['build', 'verify:evidence'], {
+    runStep: async (step: string, attempt: number) => {
+      buildRuns.push(`${step}#${attempt}`)
+      return step === 'build' ? 3 : 0
+    },
+  })
+  assert.equal(buildStatus, 3)
+  assert.deepEqual(buildRuns, ['build#1'])
+  assert.equal(await runEvidenceSteps([]), 0)
 })
 
 test('AGPL 解压参数按 tar 实现选择，命中分类区分白名单、通用标识符、代码片段与文案', () => {

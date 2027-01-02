@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-01T16:50:44.060Z",
+  "generatedAt": "2027-01-02T06:17:31.721Z",
   "script": "scripts/check-agpl.mjs",
   "command": "pnpm run check:agpl -- --archive <prompt-optimizer-2.19.4.tar.gz>",
-  "commit": "35a6d58b1cf3489b633f994db10888a0ae4d953dba0519b29ea17820e41625f6",
-  "tree": "4aa7b5f0d23a2ecd640fc10c249fc5b288796901dd29708fa39b590322780b7e",
+  "commit": "d4c74caeae8ea34d68408ff6bbd3a9c70ba3d1b88830b3afb5aab5b24d31e4c0",
+  "tree": "1c5ebf393d934838e180d7a2551052b9e1b69f91c85455f0eac1f63e7074920a",
   "worktreeDirty": false,
   "reproduce": "curl -L -o prompt-optimizer-2.19.4.tar.gz https://github.com/linshenkx/prompt-optimizer/archive/refs/tags/v2.19.4.tar.gz && pnpm run check:agpl -- --archive prompt-optimizer-2.19.4.tar.gz",
   "comparisonTarget": "prompt-optimizer@v2.19.4（linshenkx/prompt-optimizer 源码归档，本地离线解包）",
@@ -18,8 +18,8 @@
     "tarballBytes": 46556856
   },
   "upstreamFilesScanned": 2109,
-  "ownSourceFilesScanned": 72,
-  "ownStringLiteralsChecked": 1614,
+  "ownSourceFilesScanned": 77,
+  "ownStringLiteralsChecked": 1842,
   "verbatimHits": [
     {
       "file": "src/client/api.ts",
@@ -177,6 +177,36 @@
       "kind": "allowlisted"
     },
     {
+      "file": "src/client/messages.json",
+      "value": "templateExport",
+      "kind": "generic-token"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "Edit template",
+      "kind": "allowlisted"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "Template type",
+      "kind": "allowlisted"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "Evaluation template",
+      "kind": "allowlisted"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "Default value",
+      "kind": "allowlisted"
+    },
+    {
+      "file": "src/client/messages.json",
+      "value": "Add variable",
+      "kind": "allowlisted"
+    },
+    {
       "file": "src/client/primitives/Panel.ts",
       "value": "aria-labelledby",
       "kind": "generic-token"
@@ -224,6 +254,31 @@
     {
       "file": "src/client/workbench/ModelPicker.ts",
       "value": "aria-expanded",
+      "kind": "generic-token"
+    },
+    {
+      "file": "src/client/workbench/TemplatesPage.ts",
+      "value": "optimize-user",
+      "kind": "generic-token"
+    },
+    {
+      "file": "src/client/workbench/TemplatesPage.ts",
+      "value": "optimize-system",
+      "kind": "generic-token"
+    },
+    {
+      "file": "src/client/workbench/TemplatesPage.ts",
+      "value": "TEMPLATE_INVALID",
+      "kind": "generic-token"
+    },
+    {
+      "file": "src/client/workbench/TemplatesPage.ts",
+      "value": "TEMPLATE_NOT_FOUND",
+      "kind": "generic-token"
+    },
+    {
+      "file": "src/client/workbench/TemplatesPage.ts",
+      "value": "data-selected",
       "kind": "generic-token"
     },
     {
@@ -363,17 +418,22 @@
     },
     {
       "file": "src/shared/contract.ts",
-      "value": "TEMPLATE_NOT_FOUND",
-      "kind": "generic-token"
-    },
-    {
-      "file": "src/shared/contract.ts",
       "value": "MODEL_UNAVAILABLE",
       "kind": "generic-token"
     },
     {
       "file": "src/shared/contract.ts",
       "value": "INTERNAL_ERROR",
+      "kind": "generic-token"
+    },
+    {
+      "file": "src/shared/custom-templates.ts",
+      "value": "templateType",
+      "kind": "generic-token"
+    },
+    {
+      "file": "src/shared/custom-templates.ts",
+      "value": "defaultValue",
       "kind": "generic-token"
     },
     {
@@ -392,9 +452,9 @@
       "kind": "generic-token"
     }
   ],
-  "genericTokenHits": 51,
+  "genericTokenHits": 58,
   "codeFragmentHits": 2,
-  "allowlistedHits": 21,
+  "allowlistedHits": 26,
   "proseHits": [],
   "conclusion": "未发现任何自然语言文案/提示词片段与上游 v2.19.4 逐字相同；命中的为通用技术标识符（HTTP 头、ARIA 属性、i18n key 片段、错误码、字段名、MIME 类型声明）、代码片段与白名单通用 UI 短标签，不构成 AGPL 文案复制。",
   "limits": "仅逐字比对字符串字面量；不覆盖改名后的算法结构相似性；通用技术词（如 JSON 字段名）若命中会在 verbatimHits 中列出供人工判断。"

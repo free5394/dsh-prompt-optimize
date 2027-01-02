@@ -1,6 +1,7 @@
 import { access, readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { findDuplicateKeys } from './lib/json-duplicates.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -29,7 +30,13 @@ function compareLanguages(label, languages, errors) {
 /** 校验包根下的运行时词典和宿主展示元数据。 */
 export async function checkLocaleKeys(packageRoot = root) {
   const errors = []
-  const runtime = JSON.parse(await readFile(path.join(packageRoot, 'src/client/messages.json'), 'utf8'))
+  const runtimeSource = await readFile(path.join(packageRoot, 'src/client/messages.json'), 'utf8')
+  const runtime = JSON.parse(runtimeSource)
+  for (const duplicate of findDuplicateKeys(runtimeSource)) {
+    errors.push(
+      `runtime: src/client/messages.json 存在重复键 ${duplicate.path}（第 ${duplicate.line} 行，首次第 ${duplicate.firstLine} 行）`,
+    )
+  }
   const runtimeLanguages = Object.fromEntries(
     Object.entries(runtime).map(([language, messages]) => [language, flatten(messages)]),
   )
@@ -39,7 +46,13 @@ export async function checkLocaleKeys(packageRoot = root) {
   const metadata = {}
   for (const language of ['en', 'zh']) {
     try {
-      metadata[language] = JSON.parse(await readFile(path.join(packageRoot, `locale/${language}.json`), 'utf8'))
+      const source = await readFile(path.join(packageRoot, `locale/${language}.json`), 'utf8')
+      metadata[language] = JSON.parse(source)
+      for (const duplicate of findDuplicateKeys(source)) {
+        errors.push(
+          `metadata: locale/${language}.json 存在重复键 ${duplicate.path}（第 ${duplicate.line} 行，首次第 ${duplicate.firstLine} 行）`,
+        )
+      }
     } catch {
       errors.push(`metadata: locale/${language}.json 缺失或无效`)
     }

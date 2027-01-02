@@ -1,3 +1,4 @@
+import type { CustomTemplate } from './custom-templates.ts'
 import type { RewriteEvaluationContext } from './evaluation.ts'
 export type { RewriteEvaluationContext }
 
@@ -85,6 +86,11 @@ export const RPC_ENDPOINT_HISTORY_DELETE = 'history/delete'
 export const RPC_ENDPOINT_HISTORY_CLEAR = 'history/clear'
 export const RPC_ENDPOINT_CONFIG_UPDATE = 'config/update'
 export const RPC_ENDPOINT_EVALUATE = 'evaluate'
+export const RPC_ENDPOINT_TEMPLATES_SAVE = 'templates/save'
+export const RPC_ENDPOINT_TEMPLATES_DELETE = 'templates/delete'
+export const RPC_ENDPOINT_TEMPLATES_CLONE = 'templates/clone'
+export const RPC_ENDPOINT_TEMPLATES_IMPORT = 'templates/import'
+export const RPC_ENDPOINT_TEMPLATES_EXPORT = 'templates/export'
 
 /** 输入与模板变量的硬限制；默认输入上限仍由配置项 maxInputChars 提供。 */
 export const INPUT_LIMITS = {
@@ -126,6 +132,8 @@ export const ERROR_CODES = {
   providerAborted: 'PROVIDER_ABORTED',
   providerError: 'PROVIDER_ERROR',
   internalError: 'INTERNAL_ERROR',
+  templateInvalid: 'TEMPLATE_INVALID',
+  templateBuiltinReadonly: 'TEMPLATE_BUILTIN_READONLY',
 } as const
 export type PromptErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES]
 
@@ -195,6 +203,8 @@ export type CatalogResponse = {
   defaultTemplateId: TemplateId
   /** 是否保留历史（隐私模式下为 false，历史只留在内存中）。 */
   persistHistory: boolean
+  /** 已保存的自定义模板；内置模板由客户端静态元数据与评估内置定义提供。 */
+  templates: CustomTemplate[]
 }
 
 export type StreamEvent =

@@ -182,7 +182,11 @@ export function TemplateDropdown({
                     h(
                       'span',
                       { className: 'po-tpldropmeta' },
-                      isSelected ? `${t('templateBuiltinTag')} ✓` : t('templateBuiltinTag'),
+                      isSelected
+                        ? `${item.owner === 'custom' ? t('templateLabelCustom') : t('templateBuiltinTag')} ✓`
+                        : item.owner === 'custom'
+                          ? t('templateLabelCustom')
+                          : t('templateBuiltinTag'),
                     ),
                   )
                 }),

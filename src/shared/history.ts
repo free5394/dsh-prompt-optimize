@@ -11,6 +11,7 @@ import {
   type EvaluationRecord,
 } from './evaluation.ts'
 import type { VersionChain, VersionNode, VersionSource } from './versions.ts'
+import { parseCustomTemplateRecord, type CustomTemplate } from './custom-templates.ts'
 
 /** 历史版本链条数上限；超过后按 updatedAt 淘汰最旧记录。 */
 export const HISTORY_MAX_CHAINS = 100
@@ -29,12 +30,8 @@ export const VERSION_SOURCES: readonly VersionSource[] = ['optimize', 'iterate',
 
 export type { EvaluationRecord } from './evaluation.ts'
 
-/** 自定义模板记录；#5 仅预留表与校验，模板管理由后续工单接入。 */
-export type TemplateRecord = {
-  id: string
-  name?: string
-  createdAt: number
-} & Record<string, unknown>
+/** 自定义模板持久化记录；与模板库白名单字段同构并附带创建/更新时间。 */
+export type TemplateRecord = CustomTemplate
 
 export type HistorySnapshot = {
   chains: VersionChain[]
@@ -370,13 +367,11 @@ export const evaluationRecordSchema: RecordSchema<EvaluationRecord> = makeSchema
 })
 
 export const templateRecordSchema: RecordSchema<TemplateRecord> = makeSchema((value) => {
-  if (!isRecord(value)) fail('模板记录必须是对象')
-  const id = requireString(value, 'id', '模板记录 id')
-  if (!isValidHistoryKey(id)) fail('模板记录 id 只能包含字母、数字、下划线与连字符')
-  const name = optionalString(value, 'name', '模板名称')
-  const createdAt = requireFiniteNumber(value, 'createdAt', '模板记录创建时间')
-  if (createdAt < 0) fail('模板记录创建时间不能为负数')
-  return name === undefined ? { ...value, id, createdAt } : { ...value, id, name, createdAt }
+  try {
+    return parseCustomTemplateRecord(value)
+  } catch (error) {
+    fail(error instanceof Error ? error.message : '模板记录格式无效')
+  }
 })
 
 /** 按版本链引用清理评估记录时使用的判定：评估记录属于指定版本链。 */

@@ -17,6 +17,34 @@ export const EVALUATION_TEMPLATE_IDS: Record<EvaluationMode, string> = {
   compare: 'builtin-evaluate-compare',
 }
 
+/** 内置评估模板的展示元数据；客户端用于模板库卡片与评估面板模板下拉。 */
+export const EVALUATION_TEMPLATE_INFO: Record<
+  EvaluationMode,
+  { name: { zh: string; en: string }; description: { zh: string; en: string } }
+> = {
+  'prompt-only': {
+    name: { zh: '仅评提示词 · 五维锚定 Rubric', en: 'Prompt-only · five-dimension anchored rubric' },
+    description: {
+      zh: '只评估提示词本身，不依赖任何模型输出。',
+      en: 'Evaluates the prompt itself without relying on model output.',
+    },
+  },
+  result: {
+    name: { zh: '结合实测输出 · 四维锚定 Rubric', en: 'With test output · four-dimension anchored rubric' },
+    description: {
+      zh: '结合测试输入与模型输出评估提示词的实际效果。',
+      en: 'Evaluates the prompt together with the test input and model output.',
+    },
+  },
+  compare: {
+    name: { zh: '对比评估 · 五维锚定 Rubric', en: 'Comparative evaluation · five-dimension anchored rubric' },
+    description: {
+      zh: '匿名对比两份候选提示词，输出胜负与置信度。',
+      en: 'Compares two anonymized candidate prompts and reports the verdict and confidence.',
+    },
+  },
+}
+
 export const EVALUATION_LIMITS = {
   maxQuoteChars: 600,
   maxRationaleChars: 2000,

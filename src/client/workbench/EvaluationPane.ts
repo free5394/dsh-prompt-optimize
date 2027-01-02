@@ -14,6 +14,7 @@ import type { ResolvedEvaluationTarget } from '../../core/evaluation/target.ts'
 import type { StaticCheckResult } from '../../core/static/precheck.ts'
 import { constraintMissingLines, precheckLines } from '../../core/static/precheck.ts'
 import type { ConstraintItem } from '../../core/static/constraint-diff.ts'
+import { localize, type TemplateMeta } from '../../shared/template-meta.ts'
 import { copyText } from '../api.ts'
 import type { Translate } from '../locales.ts'
 import { Badge, Banner, Button, Collapsible, SegmentedControl } from '../primitives/index.ts'
@@ -33,6 +34,10 @@ export type EvaluationPaneProps = {
   language: 'zh' | 'en'
   evalMode: EvaluationMode
   onModeChange: (mode: EvaluationMode) => void
+  /** 当前可用的评估模板：当前模式内置默认 + 自定义 evaluate 模板。 */
+  evaluationTemplates?: readonly TemplateMeta[]
+  evaluationTemplateId?: string
+  onEvaluationTemplateChange?: (templateId: string) => void
   level: EvaluationLevel
   onLevelChange: (level: EvaluationLevel) => void
   /** compare 记录局部降级时重试失败项。 */
@@ -153,6 +158,9 @@ export function EvaluationPane({
   language,
   evalMode,
   onModeChange,
+  evaluationTemplates = [],
+  evaluationTemplateId = EVALUATION_TEMPLATE_IDS['prompt-only'],
+  onEvaluationTemplateChange,
   level,
   onLevelChange,
   onRetryCompare,
@@ -389,6 +397,16 @@ export function EvaluationPane({
 
   const children: ReactNode[] = []
 
+  const builtinEvaluationId = EVALUATION_TEMPLATE_IDS[recordMode]
+  const visibleEvaluationTemplates = evaluationTemplates.filter(
+    (template) => template.owner === 'custom' || template.id === builtinEvaluationId,
+  )
+  const selectedEvaluationTemplateId = visibleEvaluationTemplates.some(
+    (template) => template.id === evaluationTemplateId,
+  )
+    ? evaluationTemplateId
+    : builtinEvaluationId
+
   children.push(
     h(
       'div',
@@ -446,6 +464,32 @@ export function EvaluationPane({
         onChange: (value: string) => onModeChange(value as EvaluationMode),
         testId: 'eval-mode',
       }),
+      visibleEvaluationTemplates.length > 0
+        ? h(
+            'label',
+            null,
+            t('evalTemplateLabel'),
+            ' ',
+            h(
+              'select',
+              {
+                className: 'po-evalselect',
+                'aria-label': t('evalTemplateLabel'),
+                'data-testid': 'eval-template',
+                value: selectedEvaluationTemplateId,
+                onChange: (event: ChangeEvent<HTMLSelectElement>) =>
+                  onEvaluationTemplateChange?.(event.currentTarget.value),
+              },
+              visibleEvaluationTemplates.map((template) =>
+                h(
+                  'option',
+                  { key: template.id, value: template.id },
+                  `${localize(template.name, language)}${template.owner === 'custom' ? ` · ${t('templateLabelCustom')}` : ''}`,
+                ),
+              ),
+            ),
+          )
+        : null,
       recordMode === 'compare'
         ? h(SegmentedControl, {
             label: t('evalLevelAria'),

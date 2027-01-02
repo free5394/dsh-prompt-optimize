@@ -18,13 +18,16 @@ export type TemplateVariableMeta = {
 }
 
 export type TemplateMeta = {
-  id: TemplateId
+  id: string
   /** 'any' 表示同时适用于用户提示词与系统提示词（定向迭代模板）。 */
   mode: PromptMode | 'any'
-  purpose: TemplatePurpose
+  /** 'evaluate' 用于评估模板；核心渲染只消费 optimize/iterate/rewrite。 */
+  purpose: TemplatePurpose | 'evaluate'
   name: LocalizedText
   description: LocalizedText
   variables: readonly TemplateVariableMeta[]
+  /** 模板来源；省略视作内置，用于下拉与卡片标签。 */
+  owner?: 'builtin' | 'custom'
 }
 
 /** 模板元数据（不含提示词正文，客户端可安全引用）。 */
@@ -172,7 +175,7 @@ export function localize(text: LocalizedText, language: 'zh' | 'en'): string {
 export function resolveDefaultTemplateId(mode: PromptMode, configured: unknown): TemplateId {
   if (typeof configured === 'string') {
     const meta = findTemplateMeta(configured)
-    if (meta && meta.purpose === 'optimize' && meta.mode === mode) return meta.id
+    if (meta && meta.purpose === 'optimize' && meta.mode === mode) return meta.id as TemplateId
   }
   return DEFAULT_TEMPLATE_BY_MODE[mode]
 }

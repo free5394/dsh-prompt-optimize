@@ -42,10 +42,12 @@ import {
 } from '../core/evaluation/rubric.ts'
 import { collectCompletion, resolveSelection, type CompletionResult, type GatewayDeps } from './gateway.ts'
 import {
+  buildCustomEvaluationBody,
   buildPairwiseSystemPrompt,
-  findEvaluationTemplate,
   findEvaluationTemplateById,
+  sanitizeCustomReviewerText,
 } from './evaluation-templates.ts'
+import { customBodyToText, type CustomTemplate } from '../shared/custom-templates.ts'
 import type { HistoryService } from './history.ts'
 
 export type EvaluationLogger = {
@@ -91,7 +93,11 @@ function invalid(): never {
   throw new PromptError(ERROR_CODES.invalidRequest, 400)
 }
 
-function parseRequest(raw: unknown, maxInputChars: number): ValidatedEvaluationInput {
+function parseRequest(
+  raw: unknown,
+  maxInputChars: number,
+  customTemplates: readonly CustomTemplate[] = [],
+): ValidatedEvaluationInput {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) invalid()
   const record = raw as Record<string, unknown>
   const language = record.language === 'en' ? 'en' : 'zh'
@@ -155,10 +161,16 @@ function parseRequest(raw: unknown, maxInputChars: number): ValidatedEvaluationI
   let templateId = EVALUATION_TEMPLATE_IDS[mode]
   if (record.templateId !== undefined) {
     if (typeof record.templateId !== 'string') invalid()
-    const template = findEvaluationTemplateById(record.templateId)
-    if (!template) throw new PromptError(ERROR_CODES.templateNotFound, 404)
-    if (template.mode !== mode) invalid()
-    templateId = template.id
+    const builtin = findEvaluationTemplateById(record.templateId)
+    if (builtin) {
+      if (builtin.mode !== mode) invalid()
+      templateId = builtin.id
+    } else if (customTemplates.some((entry) => entry.id === record.templateId && entry.templateType === 'evaluate')) {
+      // 自定义评估模板跨 prompt-only / result / compare 三模式通用，评审角色与侧重由模板提供，锁定段由引擎拼接。
+      templateId = record.templateId
+    } else {
+      throw new PromptError(ERROR_CODES.templateNotFound, 404)
+    }
   }
   return {
     language,
@@ -178,6 +190,26 @@ function parseRequest(raw: unknown, maxInputChars: number): ValidatedEvaluationI
     model: record.model,
     reasoningEffort: record.reasoningEffort,
   }
+}
+
+type EvaluationSystemResolution = { ok: true; system: string } | { ok: false; reason: string }
+
+/** 解析内置或自定义评估模板为最终 system 提示词；自定义模板只贡献评审角色/侧重，锁定段由引擎强制拼接。 */
+function resolveEvaluationSystem(
+  templateId: string,
+  mode: EvaluationMode,
+  language: 'zh' | 'en',
+  customTemplates: readonly CustomTemplate[],
+): EvaluationSystemResolution {
+  const builtin = findEvaluationTemplateById(templateId)
+  if (builtin) {
+    if (builtin.mode !== mode) return { ok: false, reason: ERROR_CODES.templateNotFound }
+    return { ok: true, system: builtin.body[language] }
+  }
+  const custom = customTemplates.find((entry) => entry.id === templateId && entry.templateType === 'evaluate')
+  if (!custom) return { ok: false, reason: ERROR_CODES.templateNotFound }
+  const reviewer = sanitizeCustomReviewerText(customBodyToText(custom.body))
+  return { ok: true, system: buildCustomEvaluationBody(mode, language, reviewer) }
 }
 
 function degradedDiagnostic(
@@ -433,13 +465,14 @@ async function runCompareSummary(
   pairwise: readonly ComparePairwiseRecord[],
   timeoutMs: number,
   signal: AbortSignal | undefined,
+  customTemplates: readonly CustomTemplate[] = [],
 ): Promise<SummaryAttempt> {
-  const template = findEvaluationTemplateById(templateId)
-  if (!template) {
-    return { ok: false, reason: ERROR_CODES.templateNotFound, retryCount: 0, usage: null, rawText: '', failedLevel: 5 }
+  const resolution = resolveEvaluationSystem(templateId, input.mode, input.language, customTemplates)
+  if (!resolution.ok) {
+    return { ok: false, reason: resolution.reason, retryCount: 0, usage: null, rawText: '', failedLevel: 5 }
   }
   const evidence = buildCompareSummaryEvidence(toCompareEvidenceInput(input), pairwise)
-  const system = template.body[input.language]
+  const system = resolution.system
   const messages: JudgeMessages = [{ role: 'user', content: [{ type: 'text', text: evidence }] }]
   try {
     const run = await runJudgeWithRetry(deps, selection, system, messages, {
@@ -589,6 +622,7 @@ async function evaluateCompare(
   templateId: string,
   signal: AbortSignal | undefined,
   previous: EvaluationRecord | null = null,
+  customTemplates: readonly CustomTemplate[] = [],
 ): Promise<{ record: EvaluationRecord; retryCount: number }> {
   const startedAt = Date.now()
   const timeoutMs = deps.compareItemTimeoutMs ?? DEFAULT_COMPARE_ITEM_TIMEOUT_MS
@@ -637,7 +671,16 @@ async function evaluateCompare(
       .map((order) => pairwiseByOrder.get(order))
       .filter((record): record is ComparePairwiseRecord => record !== undefined)
     if (failedItems.length === 0) {
-      const summary = await runCompareSummary(deps, input, selection, templateId, pairwise, timeoutMs, signal)
+      const summary = await runCompareSummary(
+        deps,
+        input,
+        selection,
+        templateId,
+        pairwise,
+        timeoutMs,
+        signal,
+        customTemplates,
+      )
       retryCount += summary.retryCount
       usage = mergeUsage(usage, summary.usage)
       rawText = summary.rawText
@@ -648,7 +691,7 @@ async function evaluateCompare(
       }
     }
   } else {
-    const summary = await runCompareSummary(deps, input, selection, templateId, [], timeoutMs, signal)
+    const summary = await runCompareSummary(deps, input, selection, templateId, [], timeoutMs, signal, customTemplates)
     retryCount += summary.retryCount
     usage = mergeUsage(usage, summary.usage)
     rawText = summary.rawText
@@ -747,7 +790,8 @@ export async function evaluatePrompt(
   options: { signal?: AbortSignal } = {},
 ): Promise<EvaluatePromptResult> {
   const maxInputChars = resolveMaxInputChars(deps.maxInputChars)
-  const input = parseRequest(raw, maxInputChars)
+  const customTemplates = await deps.history.listTemplates()
+  const input = parseRequest(raw, maxInputChars, customTemplates)
 
   let previous: EvaluationRecord | null = null
   let previousFromCache = false
@@ -769,8 +813,9 @@ export async function evaluatePrompt(
     }
   }
 
-  const template = findEvaluationTemplate(input.mode)
-  if (input.templateId !== template.id) throw new PromptError(ERROR_CODES.templateNotFound, 404)
+  const systemResolution = resolveEvaluationSystem(input.templateId, input.mode, input.language, customTemplates)
+  if (!systemResolution.ok) throw new PromptError(ERROR_CODES.templateNotFound, 404)
+  const resolvedSystem = systemResolution.system
   const selection = await resolveSelection(deps.gateway, {
     provider: input.provider,
     model: input.model,
@@ -782,7 +827,15 @@ export async function evaluatePrompt(
   if (input.mode === 'compare') {
     const reusablePrevious =
       previous && canReusePreviousPairwise(previous, input, selection, cachedFingerprint) ? previous : null
-    const outcome = await evaluateCompare(deps, input, selection, template.id, options.signal, reusablePrevious)
+    const outcome = await evaluateCompare(
+      deps,
+      input,
+      selection,
+      input.templateId,
+      options.signal,
+      reusablePrevious,
+      customTemplates,
+    )
     record = outcome.record
     retryCount = outcome.retryCount
   } else {
@@ -791,7 +844,7 @@ export async function evaluatePrompt(
         ? { prompt: input.prompt, testInput: input.testInput, modelOutput: input.modelOutput }
         : { prompt: input.prompt },
     )
-    const system = template.body[input.language]
+    const system = resolvedSystem
     const baseMessages = [{ role: 'user' as const, content: [{ type: 'text' as const, text: evidence }] }]
     const startedAt = Date.now()
 
@@ -836,7 +889,7 @@ export async function evaluatePrompt(
       chainId,
       createdAt: Date.now(),
       mode: input.mode,
-      templateId: template.id,
+      templateId: input.templateId,
       contentFingerprint: contentFingerprint(input.prompt),
       judge,
       status,
@@ -856,7 +909,7 @@ export async function evaluatePrompt(
       record.dimensions = []
       record.advice = parsed.advice
       record.rawOutput = parsed.rawText
-      record.diagnostic = degradedDiagnostic(parsed, retryCount, selection, template.id)
+      record.diagnostic = degradedDiagnostic(parsed, retryCount, selection, input.templateId)
     }
   }
 
