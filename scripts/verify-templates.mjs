@@ -5,15 +5,8 @@
  */
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { selectValue, setNativeValue } from './lib/capture.mjs'
-import {
-  dismissHostOverlays,
-  redact,
-  sidebarEntryExpression,
-  sleep,
-  waitForValue,
-  withIsolatedHost,
-} from './lib/host-session.mjs'
+import { openWorkbench, selectValue, setNativeValue } from './lib/capture.mjs'
+import { redact, sleep, waitForValue, withIsolatedHost } from './lib/host-session.mjs'
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 let exitCode = 0
@@ -51,29 +44,12 @@ try {
         await click('.po-topnav .po-navlink')
         await wait(`Boolean(document.querySelector('.po-wb-head'))`, '工作台挂载')
       }
-      const closeHostDialogs = async () => {
-        for (let i = 0; i < 6; i++) {
-          if ((await dismissHostOverlays(ev)) === false) break
-          await sleep(250)
-        }
-      }
-
-      const loadWorkbench = async () => {
-        await session.cdp.send('Page.navigate', { url: session.entry })
-        await wait(`document.readyState === 'interactive' || document.readyState === 'complete'`, '页面可交互')
-        await waitForValue(
-          () => session.evaluate(sidebarEntryExpression()),
-          (value) => value.found,
-          '侧栏入口出现',
+      const cardIdByName = (name) =>
+        ev(
+          `(() => { const card = [...document.querySelectorAll('[data-testid^="template-card-"]')].find((el) => el.innerText.includes(${JSON.stringify(name)})); return card?.getAttribute('data-testid')?.replace('template-card-', '') ?? '' })()`,
         )
-        await session.evaluate(sidebarEntryExpression({ click: true }))
-        await wait(`Boolean(document.querySelector('.po-root'))`, '工作台挂载')
-        await closeHostDialogs()
-        await sleep(400)
-        await closeHostDialogs()
-      }
 
-      await loadWorkbench()
+      await openWorkbench(session)
 
       // 1. 进入模板库并确认原型筛选项/按钮存在
       await openLibrary()
@@ -93,16 +69,14 @@ try {
       await click('[data-testid="template-editor-save"]')
       await wait(`document.body.innerText.includes('端到端自定义模板')`, '保存后卡片出现')
       check('新建自定义模板保存后出现在模板库', await textHas('端到端自定义模板'))
-      const customId = await ev(
-        `(() => { const card = [...document.querySelectorAll('[data-testid^="template-card-"]')].find((el) => el.innerText.includes('端到端自定义模板')); return card?.getAttribute('data-testid')?.replace('template-card-', '') ?? '' })()`,
-      )
+      const customId = await cardIdByName('端到端自定义模板')
       check(
         '自定义模板卡片带导出操作',
         await ev(`Boolean(document.querySelector('[data-testid="template-export-${customId}"]'))`),
       )
 
       // 3. 刷新页面确认持久化恢复
-      await loadWorkbench()
+      await openWorkbench(session)
       await openLibrary()
       await wait(`document.body.innerText.includes('端到端自定义模板')`, '重载后模板仍在', 15000)
       check('重载后自定义模板从 storageDomain 恢复', await textHas('端到端自定义模板'))
@@ -197,9 +171,7 @@ try {
 
       // 8. 清理评估模板
       await openLibrary()
-      const evalCardId = await ev(
-        `(() => { const card = [...document.querySelectorAll('[data-testid^="template-card-"]')].find((el) => el.innerText.includes('端到端评估模板')); return card?.getAttribute('data-testid')?.replace('template-card-', '') ?? '' })()`,
-      )
+      const evalCardId = await cardIdByName('端到端评估模板')
       if (evalCardId) {
         await click(`[data-testid="template-delete-${evalCardId}"]`)
         await wait(`Boolean(document.querySelector('[data-testid="templates-delete-dialog"]'))`, '删除确认弹窗')
