@@ -317,6 +317,8 @@ test('快速门禁只跑格式化、静态检查、类型检查与不含证据�
   assert.equal(manifest.scripts['capture:eval'], 'node scripts/capture-eval.mjs')
   assert.equal(manifest.scripts['capture:patch-rewrite'], 'node scripts/capture-patch-rewrite.mjs')
   assert.equal(manifest.scripts['evidence:refresh'], 'node scripts/evidence-refresh.mjs')
+  assert.equal(manifest.scripts['verify:templates'], 'node scripts/verify-templates.mjs')
+  assert.ok(existsSync(path.join(root, 'scripts/verify-templates.mjs')))
 })
 
 test('evidence:refresh 按顺序刷新全部证据并提示下一步', () => {
