@@ -53,13 +53,13 @@ export function formatSizeReport({ files, modules, baselineModules, limit }) {
       if (!modules.some((item) => item.file === file)) growth.set(file, -baseline.get(file))
     const rows = [...growth.entries()]
       .filter(([, bytes]) => bytes !== 0)
-      .sort((leftRow, rightRow) => rightRow[1] - leftRow[1] || leftRow[0].localeCompare(rightRow[0]))
+      .toSorted((leftRow, rightRow) => rightRow[1] - leftRow[1] || leftRow[0].localeCompare(rightRow[0]))
       .slice(0, 10)
     lines.push('top module growth:')
     if (rows.length === 0) lines.push('  (no change)')
     for (const [file, bytes] of rows) lines.push(`  ${file} ${bytes > 0 ? '+' : ''}${number.format(bytes)}`)
   } else {
-    const rows = [...modules].sort((leftRow, rightRow) => rightRow.bytes - leftRow.bytes).slice(0, 10)
+    const rows = [...modules].toSorted((leftRow, rightRow) => rightRow.bytes - leftRow.bytes).slice(0, 10)
     lines.push('top modules by bytes:')
     for (const item of rows) lines.push(`  ${item.file} ${number.format(item.bytes)}`)
   }
