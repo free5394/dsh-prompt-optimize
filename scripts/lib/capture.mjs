@@ -29,8 +29,8 @@ export async function openWorkbench(session, { dismissOverlays = true, settleMs 
   await session.cdp.send('Page.navigate', { url: session.entry })
   await waitForValue(
     () => session.evaluate('document.readyState'),
-    (value) => value === 'complete',
-    '页面加载',
+    (value) => value === 'complete' || value === 'interactive',
+    '页面可交互',
   )
   await waitForValue(
     () => session.evaluate(sidebarEntryExpression()),

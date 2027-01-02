@@ -89,8 +89,8 @@ try {
       await session.cdp.send('Page.navigate', { url: session.entry })
       await waitForValue(
         () => session.evaluate('document.readyState'),
-        (value) => value === 'complete',
-        '真实宿主页面加载',
+        (value) => value === 'complete' || value === 'interactive',
+        '真实宿主页面可交互',
       )
       await dismissHostOverlays((expression) => session.evaluate(expression))
       const sidebar = await waitForValue(

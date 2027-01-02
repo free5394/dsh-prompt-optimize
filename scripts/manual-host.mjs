@@ -362,8 +362,8 @@ async function smoke(flags) {
     await cdp.send('Page.navigate', { url: state.entry })
     await waitForValue(
       () => evaluate('document.readyState'),
-      (value) => value === 'complete',
-      '页面加载',
+      (value) => value === 'complete' || value === 'interactive',
+      '页面可交互',
     )
     // 宿主首次运行会弹「预览版说明」；先自动关闭，避免遮罩拦截真实指针点击。
     await dismissHostOverlays(evaluate)
