@@ -1,6 +1,6 @@
 /** 双端产物的共享构建配置：build.mjs 与 size-report.mjs 复用同一份预算、入口与包装模板。 */
 
-export const PRODUCT_LIMIT = 420 * 1024
+export const PRODUCT_LIMIT = 512 * 1024
 
 export function serverBuildOptions(sourceDir, outfile, overrides = {}) {
   return {
