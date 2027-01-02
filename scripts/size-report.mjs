@@ -9,7 +9,13 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
-import { clientBuildOptions, PRODUCT_LIMIT, serverBuildOptions, wrapClientBundle } from './lib/bundle-products.mjs'
+import {
+  budgetWarning,
+  clientBuildOptions,
+  PRODUCT_LIMIT,
+  serverBuildOptions,
+  wrapClientBundle,
+} from './lib/bundle-products.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const LIMIT = PRODUCT_LIMIT
@@ -37,7 +43,8 @@ export function formatSizeReport({ files, modules, baselineModules, limit }) {
       left >= 0 ? `${number.format(left)} bytes left` : `over by ${number.format(-left)} bytes`
     })`,
   )
-  if (left < 2 * 1024) lines.push(`warning: 剩余预算不足 2 KiB（${number.format(left)} bytes），新增代码前先压缩产物`)
+  const warning = budgetWarning(left, (value) => number.format(value))
+  if (warning) lines.push(warning)
 
   if (baselineModules) {
     const baseline = new Map(baselineModules.map((item) => [item.file, item.bytes]))

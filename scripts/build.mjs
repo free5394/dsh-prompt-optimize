@@ -2,7 +2,13 @@ import { readFile, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
-import { clientBuildOptions, PRODUCT_LIMIT, serverBuildOptions, wrapClientBundle } from './lib/bundle-products.mjs'
+import {
+  budgetWarning,
+  clientBuildOptions,
+  PRODUCT_LIMIT,
+  serverBuildOptions,
+  wrapClientBundle,
+} from './lib/bundle-products.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const outdir = path.join(root, 'dist')
@@ -37,4 +43,6 @@ const total = sizes.reduce((sum, item) => sum + item.bytes, 0)
 for (const item of sizes) console.log(`${item.file}: ${item.bytes} bytes`)
 console.log(`dist total: ${total} / ${limit} bytes`)
 if (total > limit) throw new Error(`双端产物超过 ${limit / 1024} KiB: ${total} > ${limit}`)
+const warning = budgetWarning(limit - total)
+if (warning) console.warn(warning)
 console.log(`production dependencies: ${productionDependencies.length}`)

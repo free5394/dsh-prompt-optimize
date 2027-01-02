@@ -1,6 +1,13 @@
 /** 双端产物的共享构建配置：build.mjs 与 size-report.mjs 复用同一份预算、入口与包装模板。 */
 
 export const PRODUCT_LIMIT = 512 * 1024
+export const PRODUCT_BUDGET_WARN_BYTES = 2 * 1024
+
+/** 剩余预算不足 2 KiB 时返回构建期警告；build 与 size-report 共用阈值和文案。 */
+export function budgetWarning(left, format = (value) => String(value)) {
+  if (left >= PRODUCT_BUDGET_WARN_BYTES) return ''
+  return `warning: 剩余预算不足 2 KiB（${format(left)} bytes），新增代码前先压缩产物`
+}
 
 export function serverBuildOptions(sourceDir, outfile, overrides = {}) {
   return {
